@@ -4,3 +4,7 @@ node_modules/
 .env
 .idx-cache/
 .records-cache/
+
+# Audit bundles (repomix): never commit or deploy
+audit-bundle.xml
+audit-bundle.txt
