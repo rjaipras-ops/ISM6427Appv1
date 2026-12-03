@@ -22,17 +22,11 @@ batch contains.
 
 ## Pending for the next deploy
 
-1. Chat assistant on itoured.com: a chat bubble (bottom right; icon only on phones, above the tab
-   bar, search screen only) that answers home-buying questions and runs searches. /api/assistant
-   (netlify/lib/assistant.mjs) uses Gemini with GEMINI_API_KEY_2 (falls back to GEMINI_API_KEY);
-   filters go through ai-search's sanitize; the page applies them with the same code as the AI
-   search box (resolveAiPatch). The chat shows the count, top 3 homes with "Courtesy of" office
-   attribution, and "See all". No listing data is sent to Google. Caps: ASSISTANT_DAILY_LIMIT 600,
-   ASSISTANT_PER_VISITOR 40. Spanish UI; "Any – $250K" chip labels now translate ("Hasta $250K").
-   Privacy policy updated (Dec 3).
+(Nothing yet.)
 
-(Last deploy, Dec 3 2026: impossible lot sizes (square feet typed as acres) hidden on cards, listing
-pages, filters, sorting and search-engine titles; service worker cache v7.)
+(Last deploy, Dec 3 2026 (second): chat assistant on itoured.com (bubble; answers questions and runs
+searches with Gemini, GEMINI_API_KEY_2); Spanish "Hasta $250K" chip labels; privacy policy (chat);
+service worker cache v8. Earlier Dec 3: impossible lot sizes hidden.)
 
 ## Credits warning
 
@@ -41,7 +35,7 @@ The owner wants to be told when about **60 credits** are left for deploys (4 dep
 credits, so the real balance is on Netlify (Team settings → Billing / Usage), not in this repo.
 Before each deploy, if the owner has given a recent balance, subtract 15 per deploy since then and
 warn at 60 or below. Deploy log (this billing period, resets monthly):
-- Nov 25 2026, Nov 26 2026, Nov 27 2026 (header switch), Dec 3 2026 (lot sizes). A new billing
+- Nov 25 2026, Nov 26 2026, Nov 27 2026 (header switch), Dec 3 2026 (lot sizes), Dec 3 2026 (chat assistant). A new billing
   period may have started in December; check Netlify for the real balance.
 
 ## Landing page (separate Netlify site)
