@@ -1,7 +1,7 @@
 // POST /api/chat — the landing page's home-buying assistant, powered by Google's Gemini API
 // (free tier: aistudio.google.com → Get API key; no billing needed).
 //
-// The API key lives only in Netlify (Site configuration → Environment variables → GEMINI_API_KEY).
+// The API key lives only in Netlify (environment variable GEMINI_API_KEY_2, or GEMINI_API_KEY).
 // It never reaches the browser: the page sends the conversation here, this function calls Gemini
 // and returns the reply text.
 //
@@ -23,8 +23,10 @@
 import { getStore } from "@netlify/blobs";
 
 const API = () => process.env.GEMINI_API_BASE || "https://generativelanguage.googleapis.com";
-// Netlify variable names are case-sensitive; accept the common spellings of the key's name.
-const apiKey = () => (process.env.GEMINI_API_KEY || process.env.Gemini_API_KEY || process.env.gemini_api_key || "").trim();
+// GEMINI_API_KEY_2 is this page's own key (its own free daily allowance); otherwise it falls back to
+// the shared GEMINI_API_KEY. Netlify names are case-sensitive, so common spellings are accepted.
+const apiKey = () => (process.env.GEMINI_API_KEY_2 || process.env.Gemini_API_KEY_2
+  || process.env.GEMINI_API_KEY || process.env.Gemini_API_KEY || process.env.gemini_api_key || "").trim();
 const MODELS = () => [process.env.GEMINI_MODEL, "gemini-2.5-flash-lite", "gemini-3.1-flash-lite", "gemini-3.5-flash-lite"].filter(Boolean);
 const DAILY_LIMIT = () => Number(process.env.CHAT_DAILY_LIMIT) || 300;
 const MAX_MESSAGES = 12;
