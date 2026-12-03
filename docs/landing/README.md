@@ -30,12 +30,20 @@ The first time, choose "Create & configure a new site". Later deploys go to the 
 
 ## Add the free Gemini API key
 
-1. Go to Google AI Studio (aistudio.google.com), sign in, and choose **Get API key**. No billing
-   needed for the free tier. A separate key from itoured.com's AI search keeps the two from sharing
-   the free daily quota.
-2. In Netlify: the landing site → Site configuration → Environment variables → Add variable:
-   `GEMINI_API_KEY` = your key. Mark it secret, scope Functions.
-3. Deploy again (`npx netlify-cli deploy --prod`) so the function picks it up.
+You already have one on itoured.com (`GEMINI_API_KEY`). Netlify settings belong to one site, so the
+landing site only sees it if it's shared. Either:
+
+- **Share it:** in Netlify, Team settings → Environment variables, if the key is listed there as a
+  shared variable for all sites, the landing site already has it. Nothing to do.
+- **Or add it to the landing site:** the landing site → Site configuration → Environment variables →
+  Add variable `GEMINI_API_KEY`, scope Functions. If Netlify hides the old value, copy the key from
+  Google AI Studio (aistudio.google.com → API keys).
+
+Then deploy again (`npx netlify-cli deploy --prod`) so the function picks it up. The name may be
+spelled `GEMINI_API_KEY` or `Gemini_API_KEY`.
+
+Sharing one key means sharing one free daily allowance with itoured.com's AI search. If the chat
+gets busy, make a second free key for the landing site.
 
 Never put the key in `index.html`, in Git, or in a chat message.
 

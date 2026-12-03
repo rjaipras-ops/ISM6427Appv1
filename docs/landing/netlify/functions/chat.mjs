@@ -23,6 +23,8 @@
 import { getStore } from "@netlify/blobs";
 
 const API = () => process.env.GEMINI_API_BASE || "https://generativelanguage.googleapis.com";
+// Netlify variable names are case-sensitive; accept the common spellings of the key's name.
+const apiKey = () => (process.env.GEMINI_API_KEY || process.env.Gemini_API_KEY || process.env.gemini_api_key || "").trim();
 const MODELS = () => [process.env.GEMINI_MODEL, "gemini-2.5-flash-lite", "gemini-3.1-flash-lite", "gemini-3.5-flash-lite"].filter(Boolean);
 const DAILY_LIMIT = () => Number(process.env.CHAT_DAILY_LIMIT) || 300;
 const MAX_MESSAGES = 12;
@@ -129,7 +131,7 @@ async function askGemini(messages) {
   for (const model of MODELS()) {
     const res = await fetch(`${API()}/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
       method: "POST",
-      headers: { "Content-Type": "application/json", "x-goog-api-key": process.env.GEMINI_API_KEY },
+      headers: { "Content-Type": "application/json", "x-goog-api-key": apiKey() },
       body: JSON.stringify(body),
       signal: AbortSignal.timeout(20000),
     });
@@ -147,7 +149,7 @@ async function askGemini(messages) {
 export default async (req) => {
   if (req.method !== "POST") return json({ error: "Use POST." }, 405);
   if (!originAllowed(req)) return json({ error: "Not allowed." }, 403);
-  if (!process.env.GEMINI_API_KEY) return json({ error: "The assistant isn't set up yet. Please use the form on this page." }, 503);
+  if (!apiKey()) return json({ error: "The assistant isn't set up yet. Please use the form on this page." }, 503);
 
   const body = await req.json().catch(() => null);
   const messages = cleanMessages(body?.messages);
