@@ -12,3 +12,9 @@
 | Firecrawl | Research during development only | (developer account) | ~1 credit per page read | not used by the site |
 
 Rules: server-side calls only, cache, cap, fallback, attribution, and the provider's terms.
+
+## Chat assistant (Dec 2026)
+`/api/assistant` (netlify/lib/assistant.mjs): Gemini free tier, key `GEMINI_API_KEY_2` (its own free
+allowance; falls back to `GEMINI_API_KEY`). Sends only the conversation and current filters, never
+listing data. Caps: ASSISTANT_DAILY_LIMIT 600 a day, ASSISTANT_PER_VISITOR 40. Requires an Origin
+header. Tests: tests/assistant.test.mjs (mock Gemini via GEMINI_API_BASE).

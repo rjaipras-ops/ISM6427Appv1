@@ -88,6 +88,7 @@ async function init() {
   window.addEventListener("hashchange", () => $("#account")?.classList.remove("open"));
   route();
   initOptionalFeatures();
+  initAssistant();
   startBackgroundRefresh();
 }
 
@@ -391,6 +392,26 @@ async function countMatches(f) {
   for (const l of S.listings) if (matches(l, f, S.summaries[l.ListingId], keys, mk)) n++;
   return n;
 }
+// Turns filters from the AI (search box or chat assistant) into the site's filters: keeps only places
+// that exist in the listings, and if nothing matches every part of the request, drops the "nice to
+// have" parts one at a time (description keyword first, then lot and size minimums).
+// Returns { f, dropped } or null when nothing usable was understood.
+async function resolveAiPatch(rawPatch) {
+  const patch = { ...(rawPatch || {}) };
+  const places = searchPlaces();
+  const same = (a, b) => a.toLowerCase().replace(/[^a-z0-9]/g, "") === b.toLowerCase().replace(/[^a-z0-9]/g, "");
+  if (patch.counties) { patch.counties = patch.counties.map((c) => places.counties.find((x) => same(x, c))).filter(Boolean); if (!patch.counties.length) delete patch.counties; }
+  if (!Object.keys(patch).length) return null;
+  let f = { ...defaults(), ...patch };
+  const dropped = [];
+  const label = (k) => chipsFor({ ...defaults(), [k]: f[k] }).map((c) => c.label)[0] || k;
+  for (const k of [null, "keyword", "motivated", "lotMin", "sqftMin", "yearMin", "garageMin"]) {
+    if (k) { if (f[k] == null || f[k] === "") continue; dropped.push(label(k)); f = { ...f, [k]: defaults()[k] }; }
+    if (await countMatches(f)) break;
+  }
+  if (dropped.length && !(await countMatches(f))) { f = { ...defaults(), ...patch }; dropped.length = 0; } // relaxing didn't help: show what was asked
+  return { f, dropped };
+}
 async function runAiSearch(text, phrase) {
   const seq = ++aiSearch.seq;
   const n = $("#nlNote");
@@ -401,26 +422,12 @@ async function runAiSearch(text, phrase) {
     if (!res.ok) throw new Error(res.status);
     const ai = await res.json();
     if (seq !== aiSearch.seq) return; // a newer search replaced this one
-    const patch = { ...ai.patch };
-    // Only keep places that exist in the listings; match county names to the site's spelling.
-    const places = searchPlaces();
-    const same = (a, b) => a.toLowerCase().replace(/[^a-z0-9]/g, "") === b.toLowerCase().replace(/[^a-z0-9]/g, "");
-    if (patch.counties) { patch.counties = patch.counties.map((c) => places.counties.find((x) => same(x, c))).filter(Boolean); if (!patch.counties.length) delete patch.counties; }
-    if (!Object.keys(patch).length) { if (phrase.isPrompt) return applyPhraseSearch({ ...phrase, blocked: phrase.blocked || ai.declined }); throw new Error("nothing understood"); }
-    // If nothing matches every part of the request, drop the "nice to have" parts one at a time
-    // (description keyword first, then lot and size minimums) and say which were left out.
-    let f = { ...defaults(), ...patch };
-    const dropped = [];
-    const label = (k) => chipsFor({ ...defaults(), [k]: f[k] }).map((c) => c.label)[0] || k;
-    for (const k of [null, "keyword", "motivated", "lotMin", "sqftMin", "yearMin", "garageMin"]) {
-      if (k) { if (f[k] == null || f[k] === "") continue; dropped.push(label(k)); f = { ...f, [k]: defaults()[k] }; }
-      if (await countMatches(f)) break;
-    }
+    const r = await resolveAiPatch(ai.patch);
     if (seq !== aiSearch.seq) return;
-    if (dropped.length && !(await countMatches(f))) { f = { ...defaults(), ...patch }; dropped.length = 0; } // relaxing didn't help: show what was asked
-    S.f = f;
+    if (!r) { if (phrase.isPrompt) return applyPhraseSearch({ ...phrase, blocked: phrase.blocked || ai.declined }); throw new Error("nothing understood"); }
+    S.f = r.f;
     setFilters({ bounds: null });
-    showSearchNote({ ai: true, understood: chipsFor(S.f).map((c) => c.label), skipped: ai.unsupported || [], dropped, blocked: !!ai.declined || phrase.blocked });
+    showSearchNote({ ai: true, understood: chipsFor(S.f).map((c) => c.label), skipped: ai.unsupported || [], dropped: r.dropped, blocked: !!ai.declined || phrase.blocked });
   } catch {
     if (seq !== aiSearch.seq) return;
     if (phrase.isPrompt) applyPhraseSearch(phrase, { aiFailed: true });
@@ -1851,6 +1858,132 @@ $("#reportForm").addEventListener("submit", async (e) => {
     toast(r.already ? "You've already reported this review." : "Thanks, we'll take a look.");
   } catch (err) { $("#reportStatus").textContent = err.message; }
 });
+
+/* ---------------- chat assistant (netlify/lib/assistant.mjs) ----------------
+   A chat bubble that answers home-buying questions and runs searches. The AI only sees the
+   conversation and the current filters; results, counts and listing details come from the MLS index
+   here in the browser, so no listing data is sent to the AI service. */
+const asst = { history: [], busy: false, el: null };
+const ASST_KEY = "itoured.assistant";
+async function initAssistant() {
+  let on = false;
+  try { on = (await (await fetch("/api/assistant")).json()).enabled; } catch {}
+  if (!on) return;
+  try { asst.history = JSON.parse(sessionStorage.getItem(ASST_KEY) || "[]").slice(-20); } catch { asst.history = []; }
+  const t = isEs
+    ? { open: "Pregúntale a iToured", title: "Asistente de iToured", sub: "IA · puede equivocarse", ph: "Pregunte o describa una casa…", send: "Enviar",
+        hi: "¡Hola! Dígame qué casa busca (zona, precio, habitaciones…) y la busco por usted, o pregúnteme sobre cómo comprar en el sur de la Florida.",
+        chips: ["Condominio de 2 hab. en Broward por menos de $250K", "Casa con piscina cerca de la playa", "¿Qué es una cuota especial (special assessment)?"],
+        note: "No comparta datos personales aquí. Las respuestas las escribe la IA Gemini de Google." }
+    : { open: "Ask iToured", title: "iToured assistant", sub: "AI · can make mistakes", ph: "Ask or describe a home…", send: "Send",
+        hi: "Hi! Tell me what you're looking for (area, price, bedrooms…) and I'll search for you, or ask me anything about buying a home in South Florida.",
+        chips: ["2-bed condo in Broward under $250K", "House with a pool near the beach", "What's a special assessment?"],
+        note: "Please don't share personal details here. Replies are written by Google's Gemini AI." };
+  const wrap = document.createElement("div");
+  wrap.className = "asst";
+  wrap.innerHTML = `
+    <button class="asst-bubble" type="button" aria-controls="asstPanel" aria-expanded="false" translate="no">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3h11A2.5 2.5 0 0 1 20 5.5v8a2.5 2.5 0 0 1-2.5 2.5H10l-4.5 4v-4h0A1.5 1.5 0 0 1 4 14.5z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>
+      <span>${t.open}</span></button>
+    <section class="asst-panel" id="asstPanel" role="dialog" aria-label="${t.title}" hidden>
+      <header class="asst-head"><img src="assets/brand/toured-icon.svg" width="30" height="30" alt="" />
+        <div><b>${t.title}</b><small>${t.sub}</small></div>
+        <button class="asst-x" type="button" aria-label="${isEs ? "Cerrar" : "Close"}">×</button></header>
+      <div class="asst-log" aria-live="polite"></div>
+      <div class="asst-chips" translate="no">${t.chips.map((c) => `<button type="button">${esc(c)}</button>`).join("")}</div>
+      <form class="asst-form"><label class="sr-only" for="asstInput">${t.ph}</label>
+        <textarea id="asstInput" rows="1" maxlength="1000" placeholder="${t.ph}"></textarea>
+        <button type="submit">${t.send}</button></form>
+      <p class="asst-note">${t.note}</p>
+    </section>`;
+  document.body.appendChild(wrap);
+  asst.el = wrap;
+  const panel = wrap.querySelector(".asst-panel"), bubble = wrap.querySelector(".asst-bubble");
+  const log = wrap.querySelector(".asst-log"), input = wrap.querySelector("textarea"), chips = wrap.querySelector(".asst-chips");
+  const save = () => { try { sessionStorage.setItem(ASST_KEY, JSON.stringify(asst.history.slice(-20))); } catch {} };
+  const say = (role, html) => {
+    const d = document.createElement("div");
+    d.className = `asst-msg asst-${role}`;
+    if (role === "me" || role === "bot") d.setAttribute("translate", "no"); // the visitor's and the AI's own words
+    d.innerHTML = html; log.appendChild(d); log.scrollTop = log.scrollHeight; return d;
+  };
+  const text = (s) => esc(s).replace(/\n/g, "<br>");
+  const render = () => { log.innerHTML = ""; say("bot", text(t.hi)); for (const m of asst.history) say(m.role === "user" ? "me" : "bot", text(m.content)); chips.hidden = asst.history.length > 0; };
+  const open = () => { panel.hidden = false; bubble.hidden = true; bubble.setAttribute("aria-expanded", "true"); document.body.classList.add("asst-open"); render(); input.focus(); };
+  const close = () => { panel.hidden = true; bubble.hidden = false; bubble.setAttribute("aria-expanded", "false"); document.body.classList.remove("asst-open"); };
+  bubble.addEventListener("click", open);
+  wrap.querySelector(".asst-x").addEventListener("click", close);
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !panel.hidden) close(); });
+
+  // A search result inside the chat: what was searched, the count, the top three homes, a link to all.
+  const resultHTML = (r, ai) => {
+    const n = S.results.length;
+    const homes = S.results.slice(0, 3).map((l) => `<a class="asst-home" href="#/home/${esc(l.ListingId)}">
+        ${l.primaryPhotoUrl ? `<img src="${esc(l.primaryPhotoUrl)}" alt="" loading="lazy" />` : `<span class="asst-noimg"></span>`}
+        <span><b>${fmt$(l.ListPrice)}</b> · ${l.BedroomsTotal ? `${l.BedroomsTotal} ${isEs ? "hab." : "bd"}, ${l.BathroomsTotalInteger} ${isEs ? "baños" : "ba"}` : esc(l.PropertyType)}
+          <br><span translate="no">${esc(l.StreetAddress || "")}${l.City ? `, ${esc(l.City)}` : ""}</span>
+          <small>${isEs ? "Cortesía de" : "Courtesy of"} <span translate="no">${esc(l.ListOfficeName || "")}</span> · BeachesMLS</small></span></a>`).join("");
+    const chipsTxt = chipsFor(S.f).map((c) => `<span>${esc(c.label)}</span>`).join(" · "); // one element each, so the Spanish site translates them
+    return `<p class="asst-found"><b>${n.toLocaleString(LOCALE)} ${isEs ? (n === 1 ? "casa" : "casas") : (n === 1 ? "home" : "homes")}</b>${chipsTxt ? ` · ${chipsTxt}` : ""}</p>
+      ${r.dropped.length ? `<p class="asst-warn">${isEs ? "Ninguna casa cumplía todo, así que quité:" : "No homes matched everything, so I left out:"} ${r.dropped.map(esc).join("; ")}</p>` : ""}
+      ${ai.unsupported?.length ? `<p class="asst-warn">${isEs ? "No pude aplicar:" : "Couldn't apply:"} ${ai.unsupported.map(esc).join("; ")}</p>` : ""}
+      ${homes}
+      ${n > 3 ? `<button class="asst-all" type="button">${isEs ? `Ver las ${n.toLocaleString(LOCALE)} casas` : `See all ${n.toLocaleString(LOCALE)} homes`}</button>` : ""}`;
+  };
+
+  async function ask(q) {
+    q = q.trim().slice(0, 1000);
+    if (!q || asst.busy) return;
+    asst.busy = true;
+    chips.hidden = true;
+    input.value = "";
+    asst.history.push({ role: "user", content: q });
+    save();
+    say("me", text(q));
+    const typing = say("bot asst-typing", "<i></i><i></i><i></i>");
+    const current = Object.fromEntries(Object.entries(S.f).filter(([k]) => !["bounds", "payDown", "payRate", "commuteQ", "commuteMin", "commuteMode"].includes(k)));
+    try {
+      const res = await fetch("/api/assistant", { method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ messages: asst.history.slice(-12), current }), signal: AbortSignal.timeout(25000) });
+      const d = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(d.error || res.status);
+      typing.remove();
+      asst.history.push({ role: "assistant", content: d.reply });
+      save();
+      const msg = say("bot", text(d.reply));
+      if (d.declined) say("bot asst-warn", isEs ? "iToured no puede buscar según quién vive en una zona ni qué tan segura es. Pruebe con características, precio y ubicación." : "iToured can't search by who lives in an area or by how safe it is. Try home features, price and location instead.");
+      if (d.patch) {
+        if (!document.body.classList.contains("on-search")) { location.hash = "#/"; await new Promise((r) => setTimeout(r, 50)); }
+        const r = await resolveAiPatch(d.patch);
+        if (r) {
+          S.f = r.f;
+          setFilters({ bounds: null });
+          const box = document.createElement("div");
+          box.className = "asst-result";
+          box.innerHTML = resultHTML(r, d);
+          msg.after(box);
+          box.querySelector(".asst-all")?.addEventListener("click", () => { close(); document.querySelector("#cards")?.scrollIntoView({ behavior: "smooth", block: "start" }); });
+          box.querySelectorAll(".asst-home").forEach((a) => a.addEventListener("click", () => { if (innerWidth <= 860) close(); }));
+          log.scrollTop = log.scrollHeight;
+        }
+      }
+    } catch (err) {
+      typing.remove();
+      asst.history.pop();
+      save();
+      const m = String(err.message);
+      say("bot asst-err", m === "limit" || m === "busy" || m === "429"
+        ? (isEs ? "Hay muchas preguntas ahora mismo. Intente de nuevo en un minuto, o use la búsqueda de arriba." : "Lots of questions right now. Please try again in a minute, or use the search box above.")
+        : (isEs ? "El asistente no está disponible ahora. Intente de nuevo." : "The assistant isn't available right now. Please try again."));
+    } finally {
+      asst.busy = false;
+      input.focus();
+    }
+  }
+  wrap.querySelector(".asst-form").addEventListener("submit", (e) => { e.preventDefault(); ask(input.value); });
+  input.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); ask(input.value); } });
+  chips.addEventListener("click", (e) => { const b = e.target.closest("button"); if (b) ask(b.textContent); });
+}
 
 /* ---------------- admin (site owner) ---------------- */
 const admin = { filter: "attention", rows: [], settings: null };

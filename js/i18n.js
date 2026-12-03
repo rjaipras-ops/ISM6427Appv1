@@ -230,6 +230,8 @@ export const PATTERNS = [
   [/^(\d+)% above area$/, "$1 % sobre la zona"],
   [/^Courtesy of (.+)$/, "Cortesía de $1"],
   [/^(\d+) days on market$/, "$1 días en el mercado"],
+  [/^Any – (\$[\d.,]+[KM]?)$/, "Hasta $1"],
+  [/^(\$[\d.,]+[KM]?) – Any$/, "Desde $1"],
   [/^Unclear\. The listing says ([\d,.]+) acres, which doesn't fit the price \(likely an entry error\)\. Check the county record on this page, or ask the listing agent\.$/,
     "No está claro. El anuncio indica $1 acres, lo que no corresponde al precio (probablemente un error de captura). Consulte el registro del condado en esta página o pregunte al agente del anuncio."],
   [/^([\d.]+) acres \(([\d,]+) sqft\)$/, "$1 acres ($2 pies²)"],

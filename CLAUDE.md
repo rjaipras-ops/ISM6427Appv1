@@ -22,7 +22,14 @@ batch contains.
 
 ## Pending for the next deploy
 
-(Nothing yet.)
+1. Chat assistant on itoured.com: a chat bubble (bottom right; icon only on phones, above the tab
+   bar, search screen only) that answers home-buying questions and runs searches. /api/assistant
+   (netlify/lib/assistant.mjs) uses Gemini with GEMINI_API_KEY_2 (falls back to GEMINI_API_KEY);
+   filters go through ai-search's sanitize; the page applies them with the same code as the AI
+   search box (resolveAiPatch). The chat shows the count, top 3 homes with "Courtesy of" office
+   attribution, and "See all". No listing data is sent to Google. Caps: ASSISTANT_DAILY_LIMIT 600,
+   ASSISTANT_PER_VISITOR 40. Spanish UI; "Any – $250K" chip labels now translate ("Hasta $250K").
+   Privacy policy updated (Dec 3).
 
 (Last deploy, Dec 3 2026: impossible lot sizes (square feet typed as acres) hidden on cards, listing
 pages, filters, sorting and search-engine titles; service worker cache v7.)

@@ -52,6 +52,9 @@ Allowed keys (omit any that the request doesn't mention; never guess):
 
 Rules: the site can require a feature but cannot exclude one, so "no pool" goes in "unsupported". If you created a filter or keyword for a wish, do NOT also list that wish in "unsupported". Only set lotMin when the buyer gives a size or clearly asks for a large lot. Do not invent locations. Numbers must be plain numbers.`;
 
+// The filter part of the instructions, shared with the chat assistant (lib/assistant.mjs).
+export const FILTER_GUIDE = INSTRUCTIONS.slice(INSTRUCTIONS.indexOf("Allowed keys"));
+
 const clean = (s, n) => String(s ?? "").replace(/[^\p{L}\p{N} .,'&/+-]/gu, " ").replace(/\s+/g, " ").trim().slice(0, n);
 
 /** Keeps only known filters with sane values. Never trust the model's output directly. */
@@ -74,7 +77,7 @@ export function sanitize(raw) {
   return { patch, unsupported, declined: raw.declined === true };
 }
 
-function parseJSON(text) {
+export function parseJSON(text) {
   const s = String(text || "");
   const a = s.indexOf("{"), b = s.lastIndexOf("}");
   if (a < 0 || b <= a) return null;

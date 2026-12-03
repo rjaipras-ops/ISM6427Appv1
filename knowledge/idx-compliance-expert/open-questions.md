@@ -10,3 +10,6 @@
 6. May listing descriptions be shown machine-translated on the Spanish site?
 7. Is the brokerage name alone at the top (agent name and license in the footer) enough for 20.2.5?
 8. May aggregate market statistics from the IDX feed (counts, median list price, price cuts by city) be published?
+9. The chat assistant shows up to 3 matching listings inside the chat (price, beds/baths, address,
+   "Courtesy of <office> · BeachesMLS", photo thumbnail) with a link to the full listing. Is that
+   enough attribution for a listing shown in a chat window, or must the BMLS logo appear there too?
