@@ -43,8 +43,8 @@ warn at 60 or below. Deploy log (this billing period, resets monthly):
 ## Landing page (separate Netlify site)
 
 `docs/landing/` is a one-page site for the "own a home in South Florida for about $200,000" offer,
-with a Claude chat assistant (`docs/landing/netlify/functions/chat.mjs`, key `ANTHROPIC_API_KEY`
-set in that site's Netlify settings). It is deployed **by hand** with the Netlify CLI from that
+with a free Gemini chat assistant (`docs/landing/netlify/functions/chat.mjs`, key `GEMINI_API_KEY`
+set in that site's Netlify settings; switched from Claude on the owner's request to keep it free). It is deployed **by hand** with the Netlify CLI from that
 folder (see `docs/landing/README.md`), not by pushing to GitHub, and itoured.com blocks `/docs/*`,
 so changes there never need an itoured.com deploy.
 

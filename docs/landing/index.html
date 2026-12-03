@@ -336,7 +336,7 @@
     </div>
   </footer>
 
-  <!-- Home-buying assistant (Claude, via /api/chat; the API key stays on the server) -->
+  <!-- Home-buying assistant (Google Gemini, via /api/chat; the API key stays on the server) -->
   <button class="chat-launch" type="button" data-open-chat aria-controls="chat" aria-expanded="false"><span class="dot" aria-hidden="true"></span>Ask about buying</button>
   <div class="chat" id="chat" role="dialog" aria-label="Home-buying assistant" hidden>
     <div class="chat-head">
@@ -355,7 +355,7 @@
       <textarea id="chatInput" rows="1" maxlength="1200" placeholder="Type your question…"></textarea>
       <button type="submit" id="chatSend">Send</button>
     </form>
-    <p class="chat-note">AI answers can be wrong. Please don't share personal or financial details here. For your situation, <a href="#talk" data-close-chat>talk to an agent</a>.</p>
+    <p class="chat-note">AI answers (Google Gemini) can be wrong. Please don't share personal or financial details here. For your situation, <a href="#talk" data-close-chat>talk to an agent</a>.</p>
   </div>
 
   <script>

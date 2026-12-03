@@ -1,24 +1,29 @@
-// POST /api/chat — the landing page's home-buying assistant, powered by Claude.
+// POST /api/chat — the landing page's home-buying assistant, powered by Google's Gemini API
+// (free tier: aistudio.google.com → Get API key; no billing needed).
 //
-// The Anthropic API key lives only in Netlify (Site configuration → Environment variables →
-// ANTHROPIC_API_KEY). It never reaches the browser: the page sends the conversation here, this
-// function calls Claude and returns the reply text.
+// The API key lives only in Netlify (Site configuration → Environment variables → GEMINI_API_KEY).
+// It never reaches the browser: the page sends the conversation here, this function calls Gemini
+// and returns the reply text.
 //
-// Guard rails, because a public chat endpoint spends real money:
+// Free-tier note: Google may use what people type on the free tier to improve its products, so the
+// chat asks visitors not to share personal details, and the privacy policy should say messages go
+// to Google.
+//
+// Guard rails (the free tier has per-minute and per-day limits, and the endpoint is public):
 //   - only this site may call it (Origin check), POST only
-//   - at most 12 recent messages, 1,200 characters each, are sent to Claude
+//   - at most 12 recent messages, 1,200 characters each, are sent to Gemini
 //   - CHAT_DAILY_LIMIT replies a day for the whole site (default 300), counted in Netlify Blobs
 //   - logs never include what visitors type
 //
 // Optional settings (Netlify environment variables):
-//   CLAUDE_MODEL       default claude-opus-5-5
+//   GEMINI_MODEL       try this model first (otherwise the free "flash-lite" models below, in order)
 //   CHAT_DAILY_LIMIT   default 300
 //   ALLOWED_ORIGINS    extra origins allowed to call this, comma-separated (e.g. a custom domain)
 
-import Anthropic from "@anthropic-ai/sdk";
 import { getStore } from "@netlify/blobs";
 
-const MODEL = () => (process.env.CLAUDE_MODEL || "claude-opus-5-5").trim();
+const API = () => process.env.GEMINI_API_BASE || "https://generativelanguage.googleapis.com";
+const MODELS = () => [process.env.GEMINI_MODEL, "gemini-2.5-flash-lite", "gemini-3.1-flash-lite", "gemini-3.5-flash-lite"].filter(Boolean);
 const DAILY_LIMIT = () => Number(process.env.CHAT_DAILY_LIMIT) || 300;
 const MAX_MESSAGES = 12;
 const MAX_CHARS = 1200;
@@ -111,38 +116,50 @@ async function underDailyLimit() {
   }
 }
 
+class BusyError extends Error {}
+
+/** Reply text from Gemini, trying each model in turn if one isn't available. "" if it was blocked. */
+async function askGemini(messages) {
+  const body = {
+    systemInstruction: { parts: [{ text: SYSTEM }] },
+    contents: messages.map((m) => ({ role: m.role === "assistant" ? "model" : "user", parts: [{ text: m.content }] })),
+    generationConfig: { temperature: 0.4, maxOutputTokens: 2048 },
+  };
+  let last = "no model";
+  for (const model of MODELS()) {
+    const res = await fetch(`${API()}/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "x-goog-api-key": process.env.GEMINI_API_KEY },
+      body: JSON.stringify(body),
+      signal: AbortSignal.timeout(20000),
+    });
+    if (res.status === 404 || res.status === 400) { last = `${model}: ${res.status}`; continue; } // model not available: try the next
+    if (res.status === 429) throw new BusyError("rate limited");
+    if (!res.ok) throw new Error(`Gemini ${res.status}`);
+    const data = await res.json();
+    const cand = data.candidates?.[0];
+    if (data.promptFeedback?.blockReason || !cand || cand.finishReason === "SAFETY") return "";
+    return (cand.content?.parts || []).map((p) => p.text || "").join("").trim();
+  }
+  throw new Error(`No usable Gemini model (${last})`);
+}
+
 export default async (req) => {
   if (req.method !== "POST") return json({ error: "Use POST." }, 405);
   if (!originAllowed(req)) return json({ error: "Not allowed." }, 403);
-  if (!process.env.ANTHROPIC_API_KEY) return json({ error: "The assistant isn't set up yet. Please use the form on this page." }, 503);
+  if (!process.env.GEMINI_API_KEY) return json({ error: "The assistant isn't set up yet. Please use the form on this page." }, 503);
 
   const body = await req.json().catch(() => null);
   const messages = cleanMessages(body?.messages);
   if (!messages) return json({ error: "Please type a question." }, 400);
   if (!(await underDailyLimit())) return json({ error: "The assistant is busy today. Please leave your details in the form and an agent will help you." }, 429);
 
-  const client = new Anthropic(); // reads ANTHROPIC_API_KEY
   try {
-    const response = await client.beta.messages.create({
-      model: MODEL(),
-      max_tokens: 4000,
-      system: SYSTEM,
-      output_config: { effort: "low" }, // chat: quick, concise answers
-      // If Claude declines on a safety classifier, the API retries on a fallback model in the same call.
-      betas: ["server-side-fallback-2026-07-01"],
-      fallbacks: "default",
-      messages,
-    });
-    if (response.stop_reason === "refusal") {
-      return json({ reply: "Sorry, I can't help with that one. I'm happy to answer questions about buying a home in South Florida." });
-    }
-    const reply = response.content.filter((b) => b.type === "text").map((b) => b.text).join("\n").trim();
-    return json({ reply: reply || "Sorry, I didn't catch that. Could you ask another way?" });
+    const reply = await askGemini(messages);
+    return json({ reply: reply || "Sorry, I can't help with that one. I'm happy to answer questions about buying a home in South Florida." });
   } catch (error) {
-    if (error instanceof Anthropic.RateLimitError) return json({ error: "Lots of questions right now. Please try again in a minute." }, 429);
-    if (error instanceof Anthropic.AuthenticationError) console.error("[chat] Anthropic API key rejected");
-    else if (error instanceof Anthropic.APIError) console.error("[chat] Anthropic API error", error.status);
-    else console.error("[chat] request failed:", error?.message);
+    if (error instanceof BusyError) return json({ error: "Lots of questions right now. Please try again in a minute." }, 429);
+    console.error("[chat] request failed:", error?.message); // never log the visitor's text
     return json({ error: "The assistant is unavailable right now. Please try again, or use the form on this page." }, 502);
   }
 };
