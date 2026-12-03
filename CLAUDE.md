@@ -22,14 +22,10 @@ batch contains.
 
 ## Pending for the next deploy
 
-1. Impossible lot sizes (square feet typed into the MLS acres field, e.g. "43560 acres" for a
-   1-acre lot): 20+ acres at under $1,000 an acre is treated as unknown (js/lotsize.js, about 113
-   live listings). Cards say "Lot size unclear"; the listing page says why and points to the county
-   record; they don't match lot-size filters and sort last; search-engine page titles leave the
-   acreage out. The MLS value is never converted. Listing pages show 1+ acre lots in acres.
+(Nothing yet.)
 
-(Last deploy, Nov 27 2026: header language switch (English | Español on tablet/desktop, EN | ES on
-phones) and the phone logo lockup with "LoKation Real Estate" under "iToured".)
+(Last deploy, Dec 3 2026: impossible lot sizes (square feet typed as acres) hidden on cards, listing
+pages, filters, sorting and search-engine titles; service worker cache v7.)
 
 ## Credits warning
 
@@ -38,7 +34,8 @@ The owner wants to be told when about **60 credits** are left for deploys (4 dep
 credits, so the real balance is on Netlify (Team settings → Billing / Usage), not in this repo.
 Before each deploy, if the owner has given a recent balance, subtract 15 per deploy since then and
 warn at 60 or below. Deploy log (this billing period, resets monthly):
-- Nov 25 2026, Nov 26 2026, Nov 27 2026 (header switch).
+- Nov 25 2026, Nov 26 2026, Nov 27 2026 (header switch), Dec 3 2026 (lot sizes). A new billing
+  period may have started in December; check Netlify for the real balance.
 
 ## Landing page (separate Netlify site)
 
