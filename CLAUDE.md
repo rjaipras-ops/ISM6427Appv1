@@ -40,6 +40,14 @@ Before each deploy, if the owner has given a recent balance, subtract 15 per dep
 warn at 60 or below. Deploy log (this billing period, resets monthly):
 - Nov 25 2026, Nov 26 2026, Nov 27 2026 (header switch).
 
+## Landing page (separate Netlify site)
+
+`docs/landing/` is a one-page site for the "own a home in South Florida for about $200,000" offer,
+with a Claude chat assistant (`docs/landing/netlify/functions/chat.mjs`, key `ANTHROPIC_API_KEY`
+set in that site's Netlify settings). It is deployed **by hand** with the Netlify CLI from that
+folder (see `docs/landing/README.md`), not by pushing to GitHub, and itoured.com blocks `/docs/*`,
+so changes there never need an itoured.com deploy.
+
 ## Agent team
 
 Agent definitions are in `.claude/agents/` (orchestrator first for multi-part work; the two

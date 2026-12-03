@@ -1,0 +1,10 @@
+{
+  "name": "south-florida-200k-landing",
+  "private": true,
+  "type": "module",
+  "description": "Landing page for owning a home in South Florida for about $200,000, with a Claude chat assistant (Netlify).",
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.16.0",
+    "@netlify/blobs": "^11.1.12"
+  }
+}
