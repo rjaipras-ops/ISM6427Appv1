@@ -19,13 +19,24 @@ const FOLDER = "/property/dataportal/Documents/PTO Data Portal/Tax Roll Data Fil
 const UA = { "User-Agent": "iToured public-record check (tax roll data files)", Accept: "application/json;odata=nometadata" };
 const DOR_NAME = { "Miami-Dade": "Dade", Broward: "Broward", "Palm Beach": "Palm Beach" };
 
-/** Files in one roll folder, e.g. kind "NAL", roll "2026F" (final) or "2026P" (preliminary). */
-export async function listRollFiles(kind, roll) {
+/**
+ * Files in one roll folder, e.g. kind "NAL", roll "2026F" (final) or "2026P" (preliminary).
+ * The portal sometimes fails a request, so it tries up to 4 times before giving up.
+ */
+export async function listRollFiles(kind, roll, { attempts = 4, waitMs = 5000 } = {}) {
   const folder = `${FOLDER}/${kind}/${roll}`.replace(/'/g, "''");
   const url = encodeURI(`${PORTAL}/_api/web/GetFolderByServerRelativeUrl('${folder}')/Files`) + "?$select=Name,TimeLastModified,Length,ServerRelativeUrl";
-  const res = await fetch(url, { headers: UA });
-  if (!res.ok) throw new Error(`DOR listing ${kind}/${roll}: HTTP ${res.status}`);
-  return (await res.json()).value;
+  for (let i = 1; ; i++) {
+    try {
+      const res = await fetch(url, { headers: UA });
+      if (res.status === 404) return []; // no such roll folder yet (e.g. the final roll before DOR posts it)
+      if (!res.ok) throw new Error(`DOR listing ${kind}/${roll}: HTTP ${res.status}`);
+      return (await res.json()).value;
+    } catch (err) {
+      if (i >= attempts) throw err;
+      await new Promise((r) => setTimeout(r, waitMs * i));
+    }
+  }
 }
 
 /** The newest roll for a county and kind: final for the year if posted, otherwise preliminary. */
@@ -49,8 +60,11 @@ export async function ensureCountyCsv(county, kind, year, cacheDir) {
   const meta = await readFile(metaPath, "utf8").then(JSON.parse).catch(() => null);
   const remote = await findCountyFile(county, kind, year);
   if (!remote) {
-    if (meta?.csv) return meta.csv;
-    throw new Error(`No ${kind} file for ${county} ${year} on the DOR portal`);
+    // The portal didn't answer (or lists nothing): use the copy from the last run. The daily job
+    // caches only the zips, so the CSV may need unzipping again.
+    if (meta?.csv && await stat(meta.csv).catch(() => null)) return meta.csv;
+    if (meta?.zip && await stat(meta.zip).catch(() => null)) return unzipCsv(meta.zip, meta.zip.replace(/\.zip$/, ""), meta.name);
+    throw new Error(`No ${kind} file for ${county} ${year} on the DOR portal, and none cached`);
   }
   const zip = join(cacheDir, `${kind}-${COUNTY_NO[county]}-${remote.roll}.zip`);
   const current = meta?.timeLastModified === remote.TimeLastModified && meta.zip === zip;
@@ -61,14 +75,18 @@ export async function ensureCountyCsv(county, kind, year, cacheDir) {
     if (!res.ok) throw new Error(`DOR download ${remote.Name}: HTTP ${res.status}`);
     await pipeline(Readable.fromWeb(res.body), createWriteStream(zip));
   }
-  const outDir = join(cacheDir, `${kind}-${COUNTY_NO[county]}-${remote.roll}`);
+  const csv = await unzipCsv(zip, join(cacheDir, `${kind}-${COUNTY_NO[county]}-${remote.roll}`), remote.Name);
+  await writeFile(metaPath, JSON.stringify({ name: remote.Name, roll: remote.roll, timeLastModified: remote.TimeLastModified, zip, csv }, null, 2));
+  return csv;
+}
+
+/** Unzips a DOR file into outDir and returns the path of the CSV inside it. */
+async function unzipCsv(zip, outDir, name) {
   await mkdir(outDir, { recursive: true });
   await run("unzip", ["-o", "-q", zip, "-d", outDir]);
   const csvName = (await readdir(outDir)).find((n) => n.toLowerCase().endsWith(".csv"));
-  if (!csvName) throw new Error(`No CSV inside ${remote.Name}`);
-  const csv = join(outDir, csvName);
-  await writeFile(metaPath, JSON.stringify({ name: remote.Name, roll: remote.roll, timeLastModified: remote.TimeLastModified, zip, csv }, null, 2));
-  return csv;
+  if (!csvName) throw new Error(`No CSV inside ${name}`);
+  return join(outDir, csvName);
 }
 
 /** NAL rows (selected columns) for which keep(get) is true. */
