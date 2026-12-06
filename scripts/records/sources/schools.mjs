@@ -19,12 +19,14 @@ export const loadSchoolConfig = () => JSON.parse(readFileSync(new URL("../config
 
 const UA = { "User-Agent": "iToured school filter (public school zones and grades)" };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const MAX_BYTES = 60 * 1024 * 1024; // the largest zone page or grades file is a few MB
 
 async function fetchRetry(url, { attempts = 4, waitMs = 5000, as = "json" } = {}) {
   for (let i = 1; ; i++) {
     try {
       const res = await fetch(url, { headers: UA, signal: AbortSignal.timeout(120000) });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      if (Number(res.headers.get("content-length")) > MAX_BYTES) throw new Error("response too large");
       return as === "json" ? await res.json() : Buffer.from(await res.arrayBuffer());
     } catch (err) {
       if (i >= attempts) throw new Error(`${new URL(url).host}: ${err.message}`);

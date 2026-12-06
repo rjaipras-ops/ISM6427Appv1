@@ -13,3 +13,8 @@
 9. The chat assistant shows up to 3 matching listings inside the chat (price, beds/baths, address,
    "Courtesy of <office> · BeachesMLS", photo thumbnail) with a link to the full listing. Is that
    enough attribution for a listing shown in a chat window, or must the BMLS logo appear there too?
+10. May IDX search results be filtered by non-MLS public school data (district attendance zones,
+    Florida DOE grades), and may listing pages show it with its source named? Is specific wording
+    required for school information (e.g. "verify school assignment")?
+11. May the daily job use the feed's latitude/longitude to derive public data shown on the site
+    (assigned schools)? Related to question 4.

@@ -1213,7 +1213,7 @@ function renderDetail(l) {
           ${mls ? `
           <p class="idx-source">${mlsMark()}<span>Listing information provided by BeachesMLS through IDX. Listing courtesy of <b>${esc(l.ListOfficeName)}</b>. MLS #${esc(l.MlsNumber || "—")}. Last updated ${esc(fmtDateTime(l.ModificationTimestamp))}; feed refreshed <span class="feed-refreshed">${esc(fmtDateTime(S.feed.lastSyncTimestamp))}</span>.</span></p>
           <p class="idx-disclaimer">${esc(SITE.mlsDisclaimer())}</p>
-          <p class="muted" style="font-size:13px">Displayed by ${esc(SITE.agentName)}, ${esc(SITE.brokerage)}. Public records, tax estimates, satellite imagery and tour reviews on this page are not from BeachesMLS.</p>` : `
+          <p class="muted" style="font-size:13px">Displayed by ${esc(SITE.agentName)}, ${esc(SITE.brokerage)}. Public records, tax estimates, school zones and grades, satellite imagery and tour reviews on this page are not from BeachesMLS.</p>` : `
           <p class="muted" style="font-size:13px">Listed by <b>${esc(l.ListOfficeName)}</b>. Listing facts retrieved ${fmtDate(l.SourceRetrieved)} from public listing data (<a href="${esc(l.SourceUrl)}" target="_blank" rel="noopener noreferrer">source</a>). Fields marked ${est} are placeholders. Tour reviews are user opinions and are not verified by the listing broker.</p>
           <p class="muted" style="font-size:12px">Demo data — not from an MLS feed.</p>`}
         </section>
@@ -1678,10 +1678,10 @@ const LEVEL_LABEL = { elementary: "Elementary school", middle: "Middle school", 
 function schoolsHTML(l, r) {
   const [district, url] = SCHOOL_DISTRICTS[l.County] || ["the school district", null];
   const rows = r.schools.map((x) => `<div><small>${LEVEL_LABEL[x.level]}</small><div><span translate="no">${esc(x.name)}</span>
-    ${x.grade ? `<span class="grade-badge grade-${esc(x.grade)}" title="Florida school grade ${esc(r.gradesYear || "")}">${esc(x.grade)}</span>` : `<span class="muted">· not graded</span>`}</div></div>`).join("");
+    ${x.grade ? `<span class="grade-badge grade-${esc(x.grade)}" aria-label="${isEs ? "Calificación" : "Grade"} ${esc(x.grade)}">${esc(x.grade)}</span>` : `<span class="muted">· not graded</span>`}</div></div>`).join("");
   return `<section class="section" id="schools"><h2>Schools</h2>
     <div class="records-grid">${rows}</div>
-    <p class="muted" style="font-size:13px">Public schools this home's map location is zoned for, from ${esc(district)}'s attendance zones, with ${esc(r.gradesYear || "")} Florida Department of Education school grades (A to F). Zones can change, and magnet, choice and charter schools enroll differently: confirm the assigned schools with the district before you buy.</p>
+    <p class="muted" style="font-size:13px">Public schools this home's map location is zoned for, from ${esc(district)}'s attendance zones, with ${esc(r.gradesYear || "the latest")} Florida Department of Education school grades (A to F). Zones can change, and magnet, choice and charter schools enroll differently: confirm the assigned schools with the district before you buy.</p>
     <div class="records-links">${url ? `<a class="btn btn-ghost" href="${esc(url)}" target="_blank" rel="noopener noreferrer">${esc(district)} ↗</a>` : ""}
       <a class="btn btn-ghost" href="https://www.fldoe.org/accountability/accountability-reporting/school-grades/" target="_blank" rel="noopener noreferrer">Florida school grades ↗</a></div>
   </section>`;

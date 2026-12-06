@@ -14,7 +14,8 @@ const decode = (s) => s
   .replace(/&amp;/g, "&");
 
 async function entry(path, name) {
-  const { stdout } = await run("unzip", ["-p", path, name], { maxBuffer: 256 * 1024 * 1024, encoding: "utf8" });
+  // Bounded in size and time, so a damaged or hostile file can't stall the daily job.
+  const { stdout } = await run("unzip", ["-p", path, name], { maxBuffer: 64 * 1024 * 1024, timeout: 60000, encoding: "utf8" });
   return stdout;
 }
 
