@@ -6,7 +6,7 @@
 //   - Otherwise Gemini 2.5 Flash with thinking on, using the site's Gemini key (Google's free tier).
 // Daily cap so a busy day can't use up the free allowance (REASONER_DAILY_LIMIT, default 150).
 //
-// Environment (Netlify): GROQ_API_KEY (optional), GROQ_MODEL (optional), REASONER_GEMINI_MODEL
+// Environment (Netlify): GROQ_API_KEY (optional), REASONER_GEMINI_KEY (optional), GROQ_MODEL (optional), REASONER_GEMINI_MODEL
 // (optional), REASONER_DAILY_LIMIT (optional). Never logs what visitors type.
 
 import { getJSON, setJSON } from "./store.mjs";
@@ -14,7 +14,9 @@ import { getJSON, setJSON } from "./store.mjs";
 const GROQ_API = () => process.env.GROQ_API_BASE || "https://api.groq.com";
 const GEMINI_API = () => process.env.GEMINI_API_BASE || "https://generativelanguage.googleapis.com";
 const groqKey = () => (process.env.GROQ_API_KEY || "").trim();
-const geminiKey = () => (process.env.GEMINI_API_KEY_2 || process.env.GEMINI_API_KEY || "").trim();
+// REASONER_GEMINI_KEY: a paid-tier key (e.g. one using the monthly Gemini API credits that come with a
+// Google AI Pro subscription) just for the second look; otherwise the site's free-tier keys.
+const geminiKey = () => (process.env.REASONER_GEMINI_KEY || process.env.GEMINI_API_KEY_2 || process.env.GEMINI_API_KEY || "").trim();
 const DAILY = () => Number(process.env.REASONER_DAILY_LIMIT) || 150;
 
 export const reasonerEnabled = () => Boolean(groqKey() || geminiKey());

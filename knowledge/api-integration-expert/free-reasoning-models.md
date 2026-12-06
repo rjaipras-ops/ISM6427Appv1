@@ -24,3 +24,13 @@ allowance whatever the traffic.
 Sources: console.groq.com/docs/rate-limits (checked Dec 6 2026); Groq data policy summaries;
 OpenRouter, Cerebras, Mistral and Cloudflare pricing/limit pages and comparisons (Oct-Nov 2026).
 Limits change: re-check before relying on a number.
+
+## The owner's own subscriptions (checked Dec 6 2026)
+
+| Subscription | API for the website? |
+|---|---|
+| Google AI Pro (Gemini) | **Yes: $10 a month of Gemini API credits** (Google Developer Program benefit), claimed in AI Studio; each month's credits last 12 months. Needs a $5 prepaid balance on the billing account, and a monthly spend cap can stop charges beyond the credits. Paid-tier keys: Google doesn't use the content to improve its products, and limits are higher. Use as `REASONER_GEMINI_KEY` (second look only) or as `GEMINI_API_KEY` (everything). |
+| ChatGPT Plus | No: API billed separately (OpenAI lists an API-credit benefit only for some Pro/Business plans). |
+| Claude Pro | No: API billed separately. |
+| Perplexity Pro | No longer: the $5 monthly API credit was discontinued; Sonar is a search model anyway. |
+| Featherless | Depends on the plan: the flat $25 "Chat" plan is for chat apps (its pricing page lists "Production API: No"); a website needs pay-as-you-go (per token). |
