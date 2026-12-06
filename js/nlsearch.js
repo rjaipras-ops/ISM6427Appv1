@@ -74,7 +74,9 @@ const SHORT_NAMES = [
 
 const STOP = new Set(("find show me give get see list listings listing homes home houses house properties property places place for sale with and a an the in that have has having i we want need looking look search "
   + "please at least or more of to near around is are which any some all my our us on it this these those something anything be can you would like there who where do does also but only just "
-  + "really nearby close by within miles neighborhood neighbourhood community communities area areas payment payments story stories built bedroom bedrooms bathroom bathrooms nice good great not no without minimum maximum max min under over above below than less up price priced cost costs asking").split(" "));
+  + "really nearby close by within miles neighborhood neighbourhood community communities area areas payment payments story stories built bedroom bedrooms bathroom bathrooms nice good great not no without minimum maximum max min under over above below than less up price priced cost costs asking "
+  // never a description keyword: the buyer's own age or situation
+  + "am im senior seniors retired retiree retirees elderly older old young age").split(" "));
 
 /**
  * @param {string} text  what the user typed
@@ -98,6 +100,11 @@ export function parseSearch(text, { cities = [], counties = [] } = {}) {
   let m;
   const blocked = BLOCKED.test(t);
   if (blocked) t = t.replace(new RegExp(BLOCKED.source, "g"), " ");
+  // The buyer describing their own (or family's) age is not a search filter: drop it, so "I'm over 55"
+  // isn't read as a price and "I'm a senior" doesn't become a keyword or a 55+ filter.
+  t = t.replace(/\b(?:i m|im|i am|we re|we are|my (?:wife|husband|partner|parents?|mom|dad|mother|father) (?:is|are))\s+(?:a |an )?(?:over |almost |nearly )?(?:\d{2}(?: years old| yrs old)?|seniors?|retired|retirees?|older|elderly)\b/g, " ")
+    .replace(/\b(?:over|55 and over|55 and older) ?(?:55)? (?=communit|homes? |housing|condos? |developments?)/g, (s) => (/55/.test(s) ? "55 plus " : s))
+    .replace(/\bover (?:55|60|62|65)(?! ?(?:k|thousand|grand|\d|,))\b(?!\s*(?:communit|homes?|housing|condos?|developments?))/g, " ");
 
   // ----- commute: "within 30 minutes of downtown Miami", "20 minute drive to Boca Raton" -----
   if ((m = take(/\b(?:within|under|less than|up to|max(?:imum)?)?\s?(\d{1,2}|half an hour|an hour)\s?(?:min(?:ute)?s?|mins)?\s?(drive|driving|bike|biking|walk|walking)?\s?(?:of|from|to)\s+([a-z][a-z0-9 .'-]{2,40}?)(?=\s*(?:$|,|\band\b|\bwith\b|\bunder\b))/))) {
@@ -191,7 +198,9 @@ export function parseSearch(text, { cities = [], counties = [] } = {}) {
 
   // ----- senior communities, flood zone, reviews, timing, status, sort -----
   if (take(/\b(no|not|non|exclude|without|hide)( a| in a| in)? ?(55 plus|over 55|55 ?\+?|55 and (over|older)|senior|age restricted|retirement)\s*(communit(y|ies)|homes?|housing)?(?![a-z0-9])/)) hit({ hideSenior: true }, "Hide 55+ communities");
-  else if (take(/\b(55 plus|over 55|55 ?\+|55 and (over|older)|senior|age restricted|retirement)\s*(communit(y|ies)|homes?|housing)?(?![a-z0-9])/)) hit({ seniorOnly: true }, "55+ communities only");
+  // Only when the buyer asks for an age-restricted community, never from the buyer describing their own
+  // age ("I'm a senior", "I'm over 55", "for my retirement"): narrowing by the buyer's age is steering.
+  else if (take(/\b(55 plus|55 ?\+|age restricted)\s*(communit(y|ies)|homes?|housing|condos?|developments?)?(?![a-z0-9])|\b(senior|retirement|over 55|55 and (over|older))\s+(communit(y|ies)|homes?|housing|condos?|developments?)\b/)) hit({ seniorOnly: true }, "55+ communities only");
   if (take(/\b(not in|no|outside( of)?|out of|low risk|minimal)( a| the)? flood( zone| risk)?\b|\bflood zone x\b/)) hit({ noFloodZone: true }, "Not in a flood zone");
   if (take(/\b(with|has|have|having)( tour)? reviews?\b|\breviewed\b|\btour reviews?\b/)) hit({ reviewedOnly: true }, "Has tour reviews");
   if (take(/\b(listed|new) today\b|\blast 24 hours\b/)) hit({ domMax: 1 }, "Listed in the last day");

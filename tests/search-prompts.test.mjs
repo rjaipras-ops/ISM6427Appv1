@@ -70,3 +70,14 @@ test("filters: views, 55+ only, no pool, short sales, description phrases", () =
   assert.deepEqual(fromQuery(toQuery(g)), g);
   assert.deepEqual(chipsFor(g).map((c) => c.label), ["55+ communities", "Description: pets allowed", "Golf course view"]);
 });
+
+test("phrase search: the buyer's own age is never a filter (fair housing)", () => {
+  assert.deepEqual(p("I am a senior looking for a condo").patch, { types: ["Condo"] });
+  assert.deepEqual(p("im over 55 and want a condo in Boca Raton").patch, { q: "Boca Raton", types: ["Condo"] });
+  assert.deepEqual(p("my parents are retired, 2 bed condo under 300k").patch, { bedsMin: 2, priceMax: 300000, types: ["Condo"] });
+  assert.equal(p("senior high school").patch.seniorOnly, undefined);
+  // Asking for an age-restricted community is a request for that kind of housing.
+  assert.equal(p("over 55 community").patch.seniorOnly, true);
+  assert.equal(p("age restricted condo").patch.seniorOnly, true);
+  assert.deepEqual(p("condo over 250k").patch, { priceMin: 250000, types: ["Condo"] });
+});

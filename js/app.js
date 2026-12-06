@@ -1712,7 +1712,8 @@ function floodHTML(l) {
     return floodSection(l, "Flood zone (FEMA map)", label);
   }
   const zone = isMls(l) ? d.FloodZone : null;
-  return floodSection(l, "Flood zone (from the listing)", zone ? `${esc(zone)}${zone === "X" ? " · lower risk" : " · flood insurance is usually required with a mortgage"}` : `<span class="muted">Not stated in the listing</span>`);
+  const note = zone === "X" ? " · lower risk" : /^[AV]/i.test(String(zone)) ? " · flood insurance is usually required with a mortgage" : " · check the FEMA map";
+  return floodSection(l, "Flood zone (from the listing)", zone ? `${esc(zone)}${note}` : `<span class="muted">Not stated in the listing</span>`);
 }
 function floodSection(l, zoneLabel, zoneHTML) {
   const fema = `https://msc.fema.gov/portal/search?AddressQuery=${encodeURIComponent(l.AddressHidden ? `${l.City}, FL` : l.UnparsedAddress || "")}`;
