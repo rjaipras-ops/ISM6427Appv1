@@ -3,6 +3,7 @@ import {
   PRICE_STEPS, SQFT_STEPS, LOT_STEPS, LOT_LABELS, HOME_TYPES, SEGMENTS, DRAWER_KEYS,
   defaults, matches, sortListings, toQuery, fromQuery, chipsFor, shortMoney, cutPct, annotateArea, MOTIVATED_PHRASES,
   setCommuteArea, commuteArea, COMMUTE_MODES, setSchoolGrades, schoolGradesLoaded, SCHOOL_COUNTIES,
+  PHRASE_FILTERS, setPhraseKeys, phraseKeysLoaded,
 } from "./filters.js";
 import { monthlyCost, parseMoney, PAY_DEFAULTS } from "./payment.js";
 import { taxBillLink, formatPcn, SEARCH_ONLY_TAX_SITES } from "./taxlinks.js";
@@ -374,7 +375,11 @@ function searchPlaces() {
   }
   return placesCache.v;
 }
-function applyPhraseSearch(r, { aiFailed = false } = {}) {
+async function applyPhraseSearch(r, { aiFailed = false } = {}) {
+  if (r.patch.commuteQ && !(await loadCommuteArea(r.patch.commuteQ, r.patch.commuteMin || 30, r.patch.commuteMode || "drive"))) {
+    const { commuteQ, commuteMin, commuteMode, ...rest } = r.patch;
+    r = { ...r, patch: rest, understood: r.understood.filter((u) => !u.startsWith("Within ")), skipped: [...r.skipped, `within ${commuteMin} min of ${commuteQ} (that place wasn't found)`] };
+  }
   if (r.understood.length) { S.f = { ...defaults(), ...r.patch }; setFilters({ bounds: null }); }
   else $("#q").value = S.f.q;
   showSearchNote({ ...r, aiFailed });
@@ -389,6 +394,8 @@ async function countMatches(f) {
   let n = 0;
   if (f.motivated && !motivated.keys && S.feed.mode !== "demo") { motivatedKeys(f); await motivated.pending; }
   if (f.schoolGrade) await ensureSchoolGrades(f);
+  if (f.noFloodZone) await ensureFloodZones(f);
+  await ensurePhraseKeys(f);
   const mk = motivatedKeys(f);
   for (const l of S.listings) if (matches(l, f, S.summaries[l.ListingId], keys, mk)) n++;
   return n;
@@ -403,8 +410,13 @@ async function resolveAiPatch(rawPatch) {
   const same = (a, b) => a.toLowerCase().replace(/[^a-z0-9]/g, "") === b.toLowerCase().replace(/[^a-z0-9]/g, "");
   if (patch.counties) { patch.counties = patch.counties.map((c) => places.counties.find((x) => same(x, c))).filter(Boolean); if (!patch.counties.length) delete patch.counties; }
   if (!Object.keys(patch).length) return null;
-  let f = { ...defaults(), ...patch };
   const dropped = [];
+  // A travel time ("within 30 minutes of downtown Miami"): load that area first, so counts include it.
+  if (patch.commuteQ) {
+    const r = await loadCommuteArea(patch.commuteQ, patch.commuteMin || 30, patch.commuteMode || "drive");
+    if (!r) { dropped.push(`within ${patch.commuteMin || 30} min of ${patch.commuteQ}`); delete patch.commuteQ; delete patch.commuteMin; delete patch.commuteMode; }
+  } else if (S.f.commuteQ) { setCommuteArea(null); drawCommute(null); }
+  let f = { ...defaults(), ...patch };
   const label = (k) => chipsFor({ ...defaults(), [k]: f[k] }).map((c) => c.label)[0] || k;
   for (const k of [null, "keyword", "motivated", "lotMin", "sqftMin", "yearMin", "garageMin"]) {
     if (k) { if (f[k] == null || f[k] === "") continue; dropped.push(label(k)); f = { ...f, [k]: defaults()[k] }; }
@@ -472,6 +484,20 @@ async function initOptionalFeatures() {
   if (S.f.commuteQ) applyCommute(S.f.commuteQ, S.f.commuteMin || 30, S.f.commuteMode || "drive", { quiet: true });
 }
 
+// The travel-time area for a commute filter set by the search box or chat. Returns the area, or null.
+async function loadCommuteArea(q, minutes, mode) {
+  try {
+    const res = await fetch(`/api/commute?${new URLSearchParams({ q, min: String(minutes), mode })}`, { signal: AbortSignal.timeout(15000) });
+    const r = await res.json();
+    if (!res.ok || r.error || !r.rings) return null;
+    setCommuteArea(r.rings);
+    drawCommute(r);
+    $("#commuteQ").value = q; $("#commuteMin").value = String(minutes); $("#commuteMode").value = mode;
+    $("#commuteNote").textContent = `Around ${r.place.label}. Typical travel times without traffic; rush hour can take much longer. Routing by OpenRouteService.`;
+    return r;
+  } catch { return null; }
+}
+
 async function applyCommute(q, minutes, mode, { quiet = false } = {}) {
   const note = $("#commuteNote");
   const setNote = (text, err) => { note.textContent = text; note.classList.toggle("is-error", !!err); };
@@ -532,7 +558,7 @@ function wireEvents() {
     if (el.name === "county") return setFilters({ counties: $$("[name=county]:checked", box).map((i) => i.value) });
     if (el.type === "checkbox") return setFilters({ [el.name]: el.checked });
     if (el.name === "keyword") return setFilters({ keyword: el.value.trim() });
-    if (el.name === "schoolGrade" || el.name === "schoolLevel") return setFilters({ [el.name]: el.value });
+    if (el.name === "schoolGrade" || el.name === "schoolLevel" || el.name === "viewKind") return setFilters({ [el.name]: el.value });
     if (el.classList.contains("money")) {
       const v = parseMoney(el.value);
       if (el.value.trim() && v == null) { toast("Enter an amount like 450k, $1.2M or 3,000"); syncControls(); return; }
@@ -981,6 +1007,43 @@ function motivatedKeys(f = S.f) {
   return null;
 }
 
+// FEMA flood zones (/api/flood), loaded the first time "Not in a flood zone" is used. The feed has no
+// flood zone, so this fills in demo.FloodZone ("X" outside FEMA's special flood hazard areas).
+const flood = { pending: null, loaded: false };
+function setFemaZone(l, code) {
+  if (code == null || !l?.demo) return;
+  l.demo.FloodZoneFema = code || "none";
+  l.demo.FloodZone = code === "X" || code === "X0.2" ? "X" : code || null;
+}
+function ensureFloodZones(f = S.f) {
+  if (!f.noFloodZone || flood.loaded || S.feed.mode === "demo") return null;
+  flood.pending ||= store.loadFloodZones().then((d) => {
+    flood.loaded = true;
+    const z = d?.zones || {};
+    for (const l of S.listings) if (Object.prototype.hasOwnProperty.call(z, l.ListingId)) setFemaZone(l, z[l.ListingId]);
+    renderResults();
+  });
+  return flood.pending;
+}
+
+// Description-phrase filters (pets, rentals): listings whose description has a "yes" phrase and no
+// "no" phrase, from the server's description search. Loaded the first time each is used.
+const phrases = {};
+function ensurePhraseKeys(f = S.f) {
+  const waits = [];
+  for (const [name, set] of Object.entries(PHRASE_FILTERS)) {
+    if (!f[name] || phraseKeysLoaded(name)) continue;
+    if (S.feed.mode === "demo") { setPhraseKeys(name, new Set()); continue; }
+    phrases[name] ||= Promise.all([store.searchDescriptionsAny(set.yes), store.searchDescriptionsAny(set.no)]).then(([yes, no]) => {
+      setPhraseKeys(name, new Set([...(yes || [])].filter((k) => !no?.has(k))));
+      phrases[name] = null;
+      renderResults();
+    });
+    waits.push(phrases[name]);
+  }
+  return waits.length ? Promise.all(waits) : null;
+}
+
 // School zone grades (/api/schools), loaded the first time a school filter is used.
 const schools = { pending: null, failed: false, info: null };
 function ensureSchoolGrades(f = S.f) {
@@ -1010,14 +1073,14 @@ function renderResults({ fitMap = false } = {}) {
   S.summaries = store.getReviewSummaries(S.listings);
   const kwKeys = keywordKeys();
   const mk = motivatedKeys();
-  const schoolWait = ensureSchoolGrades();
+  const schoolWait = ensureSchoolGrades() || ensureFloodZones() || ensurePhraseKeys();
   const rows = sortListings(S.listings.filter((l) => matches(l, S.f, S.summaries[l.ListingId], kwKeys, mk)), S.f.sort, S.summaries);
   S.results = rows;
   const cards = $("#cards");
   cards.innerHTML = rows.slice(0, 200).map((l) => cardHTML(l)).join("");
   $("#empty").hidden = rows.length > 0 || !!schoolWait;
   const reviewed = rows.filter((l) => S.summaries[l.ListingId]).length;
-  $("#resultCount").textContent = schoolWait ? "Checking school zones…"
+  $("#resultCount").textContent = schoolWait ? (S.f.schoolGrade && !schoolGradesLoaded() ? "Checking school zones…" : S.f.noFloodZone && !flood.loaded ? "Checking flood zones…" : "Checking descriptions…")
     : `${rows.length} home${rows.length === 1 ? "" : "s"}${reviewed ? ` · ${reviewed} with tour reviews` : ""}${S.f.schoolGrade && schools.failed ? " · school data unavailable right now" : ""}`;
   $("#listTitle").textContent = S.f.q ? `${titleCase(S.f.q)} homes for sale`
     : S.f.counties.length === 1 ? `${S.f.counties[0]} County homes for sale` : "South Florida homes for sale";
@@ -1269,6 +1332,7 @@ function renderDetail(l) {
 
   if (mls) loadMlsExtras(l);
   loadElevationFor(l);
+  loadFloodFor(l);
   loadSchoolsFor(l);
   loadSolarFor(l);
 }
@@ -1629,9 +1693,28 @@ function publicRecordsHTML(l) {
 }
 /* ---------------- flood & elevation ---------------- */
 // Ground elevation (USGS) next to the listing's flood zone, with FEMA's official map for the address.
+function loadFloodFor(l) {
+  if (!isMls(l) || l.demo?.FloodZoneFema) return;
+  store.loadListingFlood(l.ListingId).then((r) => {
+    if (!r?.known) return;
+    setFemaZone(l, r.zone || "");
+    if (location.hash === `#/home/${l.ListingId}`) { const sec = $("#flood"); if (sec) sec.outerHTML = floodHTML(l); }
+  });
+}
+const FEMA_RISK = { X: "minimal risk · outside FEMA's special flood hazard areas", "X0.2": "moderate risk (0.2% annual chance) · outside the special flood hazard areas", D: "undetermined risk" };
 function floodHTML(l) {
   const d = l.demo || {};
+  const fema = d.FloodZoneFema;
+  if (fema) {
+    const z = fema === "none" ? null : fema;
+    const label = !z ? `<span class="muted">No FEMA zone mapped here</span>`
+      : `Zone ${esc(z === "X0.2" ? "X (shaded)" : z)} · ${esc(FEMA_RISK[z] || "high risk · flood insurance is usually required with a mortgage")}`;
+    return floodSection(l, "Flood zone (FEMA map)", label);
+  }
   const zone = isMls(l) ? d.FloodZone : null;
+  return floodSection(l, "Flood zone (from the listing)", zone ? `${esc(zone)}${zone === "X" ? " · lower risk" : " · flood insurance is usually required with a mortgage"}` : `<span class="muted">Not stated in the listing</span>`);
+}
+function floodSection(l, zoneLabel, zoneHTML) {
   const fema = `https://msc.fema.gov/portal/search?AddressQuery=${encodeURIComponent(l.AddressHidden ? `${l.City}, FL` : l.UnparsedAddress || "")}`;
   const e = S.elevation?.get(l.ListingId);
   const elev = e === undefined ? `<span class="muted">Loading…</span>`
@@ -1640,7 +1723,7 @@ function floodHTML(l) {
   return `<section class="section" id="flood"><h2>Flood &amp; elevation</h2>
     <div class="records-grid">
       <div><small>Ground elevation</small><div>${elev}</div></div>
-      <div><small>Flood zone (from the listing)</small><div>${zone ? `${esc(zone)}${zone === "X" ? " · lower risk" : " · flood insurance is usually required with a mortgage"}` : `<span class="muted">Not stated in the listing</span>`}</div></div>
+      <div><small>${zoneLabel}</small><div>${zoneHTML}</div></div>
     </div>
     <p class="muted" style="font-size:13px">Elevation is the ground at the home's map location (NAVD88), not the floor height. Flood insurance depends on the FEMA flood zone and the home's elevation certificate, so ask the seller for the certificate.</p>
     <div class="records-links"><a class="btn btn-ghost" href="${esc(fema)}" target="_blank" rel="noopener noreferrer">FEMA flood map for this address ↗</a></div>
@@ -1986,7 +2069,7 @@ async function initAssistant() {
     save();
     say("me", text(q));
     const typing = say("bot asst-typing", "<i></i><i></i><i></i>");
-    const current = Object.fromEntries(Object.entries(S.f).filter(([k]) => !["bounds", "payDown", "payRate", "commuteQ", "commuteMin", "commuteMode"].includes(k)));
+    const current = Object.fromEntries(Object.entries(S.f).filter(([k]) => !["bounds", "payDown", "payRate"].includes(k)));
     try {
       const res = await fetch("/api/assistant", { method: "POST", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ messages: asst.history.slice(-12), current }), signal: AbortSignal.timeout(25000) });
@@ -2063,6 +2146,8 @@ const FEATURE_LABELS = { pool: "Pool", waterfront: "Waterfront", view: "View", f
   gated: "Gated community", solar: "Solar panels", ev: "EV charging", impactWindows: "Impact windows", boatDock: "Boat dock", oceanAccess: "Ocean access",
   golf: "Golf community", noFloodZone: "Not in a flood zone", cbs: "CBS construction", str: "Short-term rentals OK", newConstruction: "New construction",
   priceReduced: "Price reduced", openHouse: "Open house", foreclosure: "Foreclosure", virtualTour: "Virtual tour", hideSenior: "Hide 55+ communities",
+  shortSale: "Short sale", seniorOnly: "55+ communities only", noPool: "No pool", petsOk: "Pets allowed (description)", rentalsOk: "Rentals allowed (description)",
+  schoolA: "Zoned for A-rated schools", schoolB: "Zoned for A/B-rated schools", view_ocean: "Ocean view", view_water: "Water view", view_golf: "Golf view", view_city: "City view", commute: "Commute time",
   reviewedOnly: "Has tour reviews", noHoa: "No HOA", belowArea: "Priced below area", motivated: "Motivated seller wording", hideOverpriced: "Hide likely overpriced" };
 async function renderInsights() {
   const el = $("#view-admin");

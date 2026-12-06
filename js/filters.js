@@ -19,6 +19,33 @@ export const SEGMENTS = {
   cutMin: [["", "Any"], ["5", "5%+"], ["10", "10%+"], ["15", "15%+"], ["20", "20%+"]],
 };
 
+/* ---------- Description phrases (pets, rentals) ---------- */
+// Wishes the MLS feed has no field for, matched on the listing description: a description with any
+// "yes" phrase and none of the "no" phrases. Shown as "Description says…", since the association's
+// rules are what count. Loaded from the server's description search when used (see js/app.js).
+export const PHRASE_FILTERS = {
+  petsOk: {
+    yes: ["pet friendly", "pet-friendly", "pets allowed", "pets are allowed", "pets welcome", "pets are welcome", "pets ok", "pets okay", "pets permitted", "dog friendly", "dogs allowed", "allows pets"],
+    no: ["no pets", "no pet", "pets not allowed", "pets are not allowed", "no dogs", "pets prohibited", "not pet friendly"],
+  },
+  rentalsOk: {
+    yes: ["rentals allowed", "rental allowed", "rentals permitted", "leasing allowed", "annual rentals allowed", "rent immediately", "lease immediately", "rent right away", "lease right away", "can be rented", "rent from day one", "lease from day one", "investor friendly", "no rental restrictions", "no rental restriction", "no leasing restrictions"],
+    no: ["no rentals", "no rental ", "rentals not allowed", "rentals are not allowed", "no leasing", "leasing not allowed", "cannot be rented", "can not be rented", "no lease"],
+  },
+};
+const phraseSets = {}; // name -> Set of ListingIds
+export const setPhraseKeys = (name, set) => { phraseSets[name] = set || null; };
+export const phraseKeysLoaded = (name) => !!phraseSets[name];
+
+/* ---------- Views ---------- */
+// From the listing's View field ("Ocean", "Direct Ocean", "Intracoastal", "Golf Course", "Skyline"...).
+export const VIEW_KINDS = {
+  ocean: [/\b(ocean|direct ocean|beach)\b/i, "Ocean view"],
+  water: [/\b(water|ocean|beach|intracoastal|bay|canal|lake|lagoon|river|pond|marina)\b/i, "Water view"],
+  golf: [/\bgolf\b/i, "Golf course view"],
+  city: [/\b(skyline|city)\b/i, "City / skyline view"],
+};
+
 /* ---------- Schools ---------- */
 // Public schools a listing's map location is zoned for, with their Florida DOE grades
 // (/api/schools, built daily from the districts' official attendance zones). Loaded when used.
@@ -78,7 +105,7 @@ const BOOL_KEYS = [
   "openHouse", "priceReduced", "newConstruction", "foreclosure", "virtualTour", "hideSenior",
   "pool", "waterfront", "view", "fireplace", "centralAir", "basement", "gated", "solar", "ev",
   "impactWindows", "boatDock", "oceanAccess", "golf", "noFloodZone", "cbs", "str",
-  "belowArea", "motivated", "hideOverpriced",
+  "belowArea", "motivated", "hideOverpriced", "seniorOnly", "shortSale", "noPool", "petsOk", "rentalsOk",
 ];
 const NUM_KEYS = ["commuteMin", "cutMin", "priceMin", "priceMax", "bedsMin", "bathsMin", "sqftMin", "sqftMax", "lotMin", "lotMax", "yearMin", "yearMax", "hoaMax", "domMax", "garageMin", "minRating", "payMax", "payDown", "payRate"];
 
@@ -90,10 +117,13 @@ export function defaults() {
     hoaMax: null, domMax: null, garageMin: null, minRating: null, payMax: null, payDown: null, payRate: null,
     statusActive: true, statusContingent: true, statusPending: false,
     reviewedOnly: false, openHouse: false, priceReduced: false, newConstruction: false,
-    foreclosure: false, virtualTour: false, hideSenior: false,
+    foreclosure: false, shortSale: false, virtualTour: false, hideSenior: false, seniorOnly: false,
     pool: false, waterfront: false, view: false, fireplace: false, centralAir: false,
     basement: false, gated: false, solar: false, ev: false,
     impactWindows: false, boatDock: false, oceanAccess: false, golf: false, noFloodZone: false, cbs: false, str: false,
+    noPool: false, viewKind: "",
+    // From the listing description (PHRASE_FILTERS)
+    petsOk: false, rentalsOk: false,
     // Seller signals
     cutMin: null, belowArea: false, motivated: false, hideOverpriced: false,
     // Commute: homes within commuteMin minutes of commuteQ (the area itself is loaded separately).
@@ -110,6 +140,7 @@ export const DRAWER_KEYS = [
   "openHouse", "priceReduced", "newConstruction", "foreclosure", "virtualTour", "hideSenior",
   "pool", "waterfront", "view", "fireplace", "centralAir", "basement", "gated", "solar", "ev", "minRating", "keyword",
   "impactWindows", "boatDock", "oceanAccess", "golf", "noFloodZone", "cbs", "str", "schoolGrade",
+  "shortSale", "seniorOnly", "noPool", "viewKind", "petsOk", "rentalsOk",
 ];
 
 // One spelling for common abbreviations, applied to both the search and the listing ("ft lauderdale",
@@ -172,7 +203,13 @@ export function matches(l, f, summary, kwKeys, motivatedKeys) {
   if (f.openHouse && !d.OpenHouse) return false;
   if (f.priceReduced && !d.PriceReduced) return false;
   if (f.newConstruction && !d.NewConstructionYN) return false;
-  if (f.foreclosure && !d.Foreclosure) return false;
+  if (f.foreclosure && f.shortSale) { if (!d.Foreclosure && !d.ShortSale) return false; } // either kind of distressed sale
+  else if (f.foreclosure && !d.Foreclosure) return false;
+  else if (f.shortSale && !d.ShortSale) return false;
+  if (f.seniorOnly && !d.SeniorCommunityYN) return false;
+  if (f.noPool && d.PoolPrivateYN) return false;
+  if (f.viewKind && VIEW_KINDS[f.viewKind] && !VIEW_KINDS[f.viewKind][0].test(String(d.View || ""))) return false;
+  for (const k of ["petsOk", "rentalsOk"]) if (f[k] && !phraseSets[k]?.has(l.ListingId)) return false; // not loaded yet = none
   if (f.virtualTour && !d.VirtualTour) return false;
   if (f.hideSenior && d.SeniorCommunityYN) return false;
 
@@ -264,6 +301,7 @@ export function fromQuery(qs) {
     else if (k in f) f[k] = v;
   }
   if (!["A", "B"].includes(f.schoolGrade)) f.schoolGrade = "";
+  if (!(f.viewKind in VIEW_KINDS)) f.viewKind = "";
   if (!(f.schoolLevel in SCHOOL_LEVELS)) f.schoolLevel = "";
   return f;
 }
@@ -300,13 +338,15 @@ export function chipsFor(f) {
   if (f.garageMin != null) add(`${f.garageMin}+ garage`, { garageMin: null });
   const flags = {
     openHouse: "Open house", priceReduced: "Price reduced", newConstruction: "New construction",
-    foreclosure: "Foreclosure", virtualTour: "Virtual tour", hideSenior: "No 55+",
+    foreclosure: "Foreclosure", shortSale: "Short sale", virtualTour: "Virtual tour", hideSenior: "No 55+", seniorOnly: "55+ communities",
+    noPool: "No pool", petsOk: "Description: pets allowed", rentalsOk: "Description: rentals allowed",
     pool: "Pool", waterfront: "Waterfront", view: "View", fireplace: "Fireplace", centralAir: "Central air",
     basement: "Basement", gated: "Gated", solar: "Solar", ev: "EV charging", reviewedOnly: "Has tour reviews",
     impactWindows: "Impact windows", boatDock: "Boat dock", oceanAccess: "Ocean access", golf: "Golf community", noFloodZone: "Outside flood zone",
     cbs: "CBS", str: "STR allowed",
   };
   for (const [k, label] of Object.entries(flags)) if (f[k]) add(label, { [k]: false });
+  if (f.viewKind && VIEW_KINDS[f.viewKind]) add(VIEW_KINDS[f.viewKind][1], { viewKind: "" });
   if (f.minRating != null) add(`${f.minRating}+ ★ tours`, { minRating: null });
   if (f.cutMin != null) add(`Price cut ${f.cutMin}%+`, { cutMin: null });
   if (f.belowArea) add("Below area $/sqft", { belowArea: false });

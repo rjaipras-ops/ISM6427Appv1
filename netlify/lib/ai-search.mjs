@@ -18,7 +18,10 @@ const PER_VISITOR = () => Number(process.env.AI_SEARCH_PER_VISITOR) || 30; // pe
 const HOME_TYPES = ["Single Family", "Condo", "Townhouse", "Multi-Family", "Mobile/Manufactured", "Land"];
 const BOOLS = ["belowArea", "motivated", "hideOverpriced", "reviewedOnly", "openHouse", "priceReduced", "newConstruction", "foreclosure", "virtualTour", "hideSenior",
   "pool", "waterfront", "view", "fireplace", "centralAir", "basement", "gated", "solar", "ev",
-  "impactWindows", "boatDock", "oceanAccess", "golf", "noFloodZone", "cbs", "str", "statusPending"];
+  "impactWindows", "boatDock", "oceanAccess", "golf", "noFloodZone", "cbs", "str", "statusPending",
+  "seniorOnly", "shortSale", "noPool", "petsOk", "rentalsOk"];
+const VIEW_KINDS = ["ocean", "water", "golf", "city"];
+const COMMUTE_MODES = ["drive", "bike", "walk"];
 const NUMS = { priceMin: [1000, 5e8], priceMax: [1000, 5e8], payMax: [200, 5e5], bedsMin: [1, 10], bathsMin: [1, 10],
   sqftMin: [100, 1e5], sqftMax: [100, 1e5], lotMin: [100, 5e7], lotMax: [100, 5e7], yearMin: [1850, 2100], yearMax: [1850, 2100],
   hoaMax: [0, 1e5], garageMin: [1, 10], domMax: [1, 365], cutMin: [1, 80] };
@@ -44,15 +47,17 @@ Allowed keys (omit any that the request doesn't mention; never guess):
 - "domMax": listed within this many days (1, 7, 14 or 30).
 - true/false features, set to true only when the buyer asks for them: ${BOOLS.join(", ")}.
   Seller signals: cutMin = minimum price cut from the original list price, in percent ("price dropped 10%" -> 10; "biggest price drops" -> cutMin 1 and sort "cutPct"); belowArea = price per sq ft at least 10% below similar homes in the ZIP ("below market", "good deal", "underpriced"); motivated = description has motivated-seller wording ("motivated seller", "bring offers", "must sell"); hideOverpriced = hide homes well above the area that have sat 60+ days without a cut ("no overpriced", "realistic sellers", "sellers who actually want to sell").
-  Meanings: hideSenior = exclude 55+ communities; noFloodZone = not in a flood zone; cbs = concrete block construction; str = short-term rentals allowed; ev = EV charging; view = has a view; reviewedOnly = has tour reviews; statusPending = include pending listings.
+  Meanings: hideSenior = exclude 55+ communities; seniorOnly = only 55+ communities ("55+ community", "over 55", "senior/retirement community"); noFloodZone = not in a FEMA flood zone ("not in a flood zone", "no flood insurance needed"); cbs = concrete block construction; str = short-term/vacation rentals allowed (Airbnb, VRBO); rentalsOk = the description says rentals/leasing are allowed ("can I rent it out", "investor", "rent right away"); petsOk = the description says pets are allowed ("pet friendly", "allows dogs", "acepta mascotas"); noPool = no private pool; shortSale = short sales; foreclosure = foreclosures/bank owned; ev = EV charging; view = has some view; reviewedOnly = has tour reviews; statusPending = include pending listings.
+- "viewKind": "ocean" ("ocean view", "oceanfront", "beachfront", "direct ocean"), "water" ("water view", "bay", "Intracoastal", "lake" or "canal view"), "golf" ("golf course view") or "city" ("city", "skyline view"). Use view: true only for "a view" of no stated kind.
+- "commuteQ", "commuteMin", "commuteMode": homes within a travel time of a place. commuteQ is the place as the buyer said it ("Downtown Miami", "Jackson Memorial Hospital", "Boca Raton"), commuteMin minutes (10 to 60; "half an hour" = 30; "close to work" with no time = 20), commuteMode "drive" (default), "bike" or "walk". Use this, not "q", when the buyer gives a travel time or says near their job, office or school.
 - "schoolGrade": "A" or "B". Homes whose location is zoned (by the school district's attendance zones) for public schools with this Florida school grade or better ("B" = A or B). "A school", "A-rated school", "next to/near/zoned for an A school", "top-rated schools" -> "A"; "good schools" or "B or better" -> "B". Only for Miami-Dade, Broward and Palm Beach.
 - "schoolLevel": which zoned school the grade applies to: "elementary" (the default when the buyer doesn't say), "middle", "high", or "all" (every level: "all A schools", "A schools all the way through").
 - "sort": one of ${JSON.stringify(SORTS)} (priceAsc = cheapest first, sqft = largest first, cutPct = biggest price cut first).
 - "keyword": ONE or TWO words to look for in listing descriptions, for the single most important wish that no filter covers. Every word must appear in the description, so choose the plainest distinctive word a listing agent would write: "fenced" (not "fenced yard"), "renovated" or "updated" (not "updated kitchen"), "in-law", "corner lot". Use only one wish here; put any other such wishes in "unsupported".
-- "unsupported": array of short phrases for parts of the request you could not turn into a filter or keyword (e.g. "no pool", "close to my office", "private schools", "a specific school by name").
+- "unsupported": array of short phrases for parts of the request you could not turn into a filter or keyword (e.g. "near the beach" or "walk to the beach" (distance to the beach isn't available yet), "no special assessment", "near a park", "private schools", "a specific school by name").
 - "declined": true if any part of the request is about who lives in an area or about safety (race, ethnicity, religion, nationality, sex, family status, disability, age of neighbors, crime, "safe"). Never create a filter or keyword for those parts; still fill in the rest.
 
-Rules: the site can require a feature but cannot exclude one, so "no pool" goes in "unsupported". If you created a filter or keyword for a wish, do NOT also list that wish in "unsupported". Only set lotMin when the buyer gives a size or clearly asks for a large lot. Do not invent locations. Numbers must be plain numbers.`;
+Rules: the site can exclude only what has its own filter (noPool, hideSenior, hoaMax 0, noFloodZone); any other "no X" or "without X" goes in "unsupported" and must never become a keyword (a keyword finds listings that DO mention it). Never use "beach" as a keyword: many city names contain "Beach". Never use "pets" as a keyword: use petsOk. If you created a filter or keyword for a wish, do NOT also list that wish in "unsupported". Only set lotMin when the buyer gives a size or clearly asks for a large lot. Do not invent locations. Numbers must be plain numbers.`;
 
 // The filter part of the instructions, shared with the chat assistant (lib/assistant.mjs).
 export const FILTER_GUIDE = INSTRUCTIONS.slice(INSTRUCTIONS.indexOf("Allowed keys"));
@@ -71,6 +76,15 @@ export function sanitize(raw) {
   if (Array.isArray(raw.types)) { const t = raw.types.filter((x) => HOME_TYPES.includes(x)); if (t.length) patch.types = [...new Set(t)]; }
   if (Array.isArray(raw.counties)) { const c = raw.counties.map((x) => clean(x, 30).replace(/ county$/i, "")).filter(Boolean).slice(0, 5); if (c.length) patch.counties = c; }
   if (raw.stories === "single" || raw.stories === "multi") patch.stories = raw.stories;
+  if (VIEW_KINDS.includes(raw.viewKind)) patch.viewKind = raw.viewKind;
+  const cq = clean(raw.commuteQ, 80);
+  if (cq.length >= 3) {
+    const m = Number(raw.commuteMin);
+    patch.commuteQ = cq;
+    // Snap to the commute control's choices (10, 15, 20, 30, 45, 60 minutes).
+    patch.commuteMin = Number.isFinite(m) ? [10, 15, 20, 30, 45, 60].reduce((a, b) => (Math.abs(b - m) < Math.abs(a - m) ? b : a)) : 30;
+    patch.commuteMode = COMMUTE_MODES.includes(raw.commuteMode) ? raw.commuteMode : "drive";
+  }
   if (raw.schoolGrade === "A" || raw.schoolGrade === "B") {
     patch.schoolGrade = raw.schoolGrade;
     if (["middle", "high", "all"].includes(raw.schoolLevel)) patch.schoolLevel = raw.schoolLevel;
@@ -104,7 +118,8 @@ async function callGemini(text) {
       body: JSON.stringify(body),
       signal: AbortSignal.timeout(9000),
     });
-    if (res.status === 404 || res.status === 400) { lastErr = `${model}: ${res.status}`; continue; } // unknown model: try the next
+    // Unknown model, or this model is busy / rate-limited (each model has its own free quota): try the next.
+    if (res.status === 404 || res.status === 400 || res.status === 429 || res.status >= 500) { lastErr = `${model}: ${res.status}`; continue; }
     if (!res.ok) throw Object.assign(new Error(`Gemini ${res.status}`), { status: res.status });
     const data = await res.json();
     const out = (data.candidates?.[0]?.content?.parts || []).map((p) => p.text || "").join("");

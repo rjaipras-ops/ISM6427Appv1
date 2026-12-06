@@ -19,7 +19,7 @@ const post = (body, headers = {}) => upload(new Request("https://itoured.com/api
 test("upload: gzip sent as base64 text (how the daily job sends it) is stored", async () => {
   const res = await post(gzipSync(JSON.stringify(report)).toString("base64"), { "Content-Type": "text/plain", "X-Body-Encoding": "gzip-base64" });
   assert.equal(res.status, 200);
-  assert.deepEqual(await res.json(), { ok: true, date: "2026-11-24", items: 1, schools: [] });
+  assert.deepEqual(await res.json(), { ok: true, date: "2026-11-24", items: 1, schools: [], flood: 0 });
   assert.equal(JSON.parse(readFileSync(join(dir, "records/report/2026-11-24.json"), "utf8")).items[0].id, "K1");
   assert.deepEqual(JSON.parse(readFileSync(join(dir, "records/dates.json"), "utf8")), ["2026-11-24"]);
 });
@@ -55,4 +55,21 @@ test("upload: school zones travel with the report, are stored per county and ser
   assert.equal(one.gradesYear, 2026);
   const none = await (await api(new Request("https://itoured.com/api/schools?id=NOPE"))).json();
   assert.deepEqual(none.schools, []);
+});
+
+test("upload: FEMA flood zones are stored (never wiped by an empty upload) and served by /api/flood", async () => {
+  const flood = { date: "2026-11-24", source: "FEMA NFHL", zones: { K1: "AE", K2: "X", K3: "X0.2", K4: "", BAD: "<b>" } };
+  const res = await post(JSON.stringify({ ...report, flood }), { "Content-Type": "application/json" });
+  assert.equal((await res.json()).flood, 4);
+  const { default: api } = await import("../../../netlify/functions/flood.mjs");
+  const all = await (await api(new Request("https://itoured.com/api/flood?all=1"))).json();
+  assert.deepEqual(all.zones, { K1: "AE", K2: "X", K3: "X0.2", K4: "" });
+  const one = await (await api(new Request("https://itoured.com/api/flood?id=K1"))).json();
+  assert.deepEqual([one.known, one.zone, one.risk], [true, "AE", "high"]);
+  const none = await (await api(new Request("https://itoured.com/api/flood?id=K4"))).json();
+  assert.deepEqual([none.known, none.zone], [true, null]);
+  assert.equal((await (await api(new Request("https://itoured.com/api/flood?id=NOPE"))).json()).known, false);
+  // An upload with no zones (FEMA down) keeps what's there.
+  await post(JSON.stringify({ ...report, flood: { date: "2026-11-25", zones: {} } }), { "Content-Type": "application/json" });
+  assert.equal(JSON.parse(readFileSync(join(dir, "flood/zones.json"), "utf8")).zones.K1, "AE");
 });

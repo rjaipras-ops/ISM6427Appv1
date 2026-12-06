@@ -318,14 +318,30 @@
             <label class="check"><input type="checkbox" name="priceReduced" /> Price reduced</label>
             <label class="check"><input type="checkbox" name="newConstruction" /> New construction</label>
             <label class="check"><input type="checkbox" name="foreclosure" /> Foreclosures</label>
+            <label class="check"><input type="checkbox" name="shortSale" /> Short sales</label>
             <label class="check"><input type="checkbox" name="virtualTour" /> 3D / virtual tour</label>
             <label class="check"><input type="checkbox" name="hideSenior" /> Hide 55+ communities</label>
+            <label class="check"><input type="checkbox" name="seniorOnly" /> 55+ communities only</label>
           </div>
+        </fieldset>
+        <fieldset>
+          <legend>Flood zone</legend>
+          <label class="check"><input type="checkbox" name="noFloodZone" /> Not in a FEMA flood zone</label>
+          <p class="hint">From FEMA’s flood maps at the home’s map location (zone X, outside the special flood hazard areas). Miami-Dade, Broward and Palm Beach only.</p>
+        </fieldset>
+        <fieldset>
+          <legend>Pets and rentals</legend>
+          <div class="checks">
+            <label class="check"><input type="checkbox" name="petsOk" /> Pets allowed</label>
+            <label class="check"><input type="checkbox" name="rentalsOk" /> Rentals allowed</label>
+          </div>
+          <p class="hint">From the listing description. The association’s rules decide: ask for them before you make an offer.</p>
         </fieldset>
         <fieldset>
           <legend>Features</legend>
           <div class="checks">
             <label class="check"><input type="checkbox" name="pool" /> Pool</label>
+            <label class="check"><input type="checkbox" name="noPool" /> No pool</label>
             <label class="check"><input type="checkbox" name="waterfront" /> Waterfront</label>
             <label class="check" title="Ocean access, oceanfront, Intracoastal or no fixed bridges"><input type="checkbox" name="oceanAccess" /> Ocean access</label>
             <label class="check"><input type="checkbox" name="boatDock" /> Boat dock</label>
@@ -339,6 +355,9 @@
             <label class="check" title="From the listing's power-production details or description"><input type="checkbox" name="solar" /> Solar panels</label>
             <label class="check" title="From the listing's parking/electric details or description"><input type="checkbox" name="ev" /> EV charging</label>
           </div>
+          <label class="field-inline" style="margin-top:10px">View
+            <select name="viewKind"><option value="">Any</option><option value="ocean">Ocean</option><option value="water">Water</option><option value="golf">Golf course</option><option value="city">City / skyline</option></select>
+          </label>
         </fieldset>
         <fieldset>
           <legend>Schools</legend>

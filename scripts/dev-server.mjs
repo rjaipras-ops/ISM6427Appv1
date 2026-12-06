@@ -45,6 +45,7 @@ import adminLeads from "../netlify/functions/admin-leads.mjs";
 import adminMarket from "../netlify/functions/admin-market.mjs";
 import assistantFn from "../netlify/functions/assistant.mjs";
 import schoolsFn from "../netlify/functions/schools.mjs";
+import floodFn from "../netlify/functions/flood.mjs";
 import submissionCreated from "../netlify/functions/submission-created.mjs";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
@@ -84,6 +85,7 @@ const routes = [
   [/^\/api\/admin\/market$/, adminMarket],
   [/^\/api\/assistant$/, assistantFn],
   [/^\/api\/schools$/, schoolsFn],
+  [/^\/api\/flood$/, floodFn],
   [/^\/api\/records\/upload$/, recordsUpload],
   [/^\/api\/rates$/, ratesFn],
   [/^\/api\/elevation$/, elevationFn],

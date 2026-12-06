@@ -27,6 +27,12 @@ batch contains.
   the search box, AI search and chat understand "next to an A school"; listing pages get a Schools section;
   new /api/schools endpoint; service worker cache v9. School data arrives with the daily record check
   (GitHub Actions), which needs no deploy, but the site only uses it after this deploy.
+- Likely-request fixes (study in knowledge/ux-designer/chat-prompts.md): "Not in a flood zone" now works
+  (FEMA flood zone per listing, looked up by the daily job and cached; listing pages show the FEMA zone);
+  new filters: 55+ communities only, short sales, no pool, view type (ocean/water/golf/city), pets allowed
+  and rentals allowed (from the description); the AI search and chat can set a commute ("within 30 minutes
+  of downtown Miami") and try the next Gemini model when one is busy; phrase search fixes (monthly payment,
+  HOA "a month", "no X" no longer searches for X); /api/flood endpoint.
 
 (Last deploy, Dec 3 2026 (second): chat assistant on itoured.com (bubble; answers questions and runs
 searches with Gemini, GEMINI_API_KEY_2); Spanish "Hasta $250K" chip labels; privacy policy (chat);

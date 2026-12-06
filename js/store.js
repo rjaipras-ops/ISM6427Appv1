@@ -573,6 +573,23 @@ export async function loadListingSchools(listingId) {
   } catch { return null; }
 }
 
+/** FEMA flood zones for listings ({ zones: { [ListingId]: "X" | "X0.2" | "AE" | ... | "" }, date, source }), or null. */
+let floodP = null;
+export function loadFloodZones() {
+  floodP ||= fetch("/api/flood?all=1", { signal: AbortSignal.timeout(20000) })
+    .then((r) => (r.ok && (r.headers.get("content-type") || "").includes("json") ? r.json() : null))
+    .catch(() => null)
+    .then((d) => { if (!d) floodP = null; return d; });
+  return floodP;
+}
+/** One listing's FEMA flood zone: { known, zone, risk, source, date } or null. */
+export async function loadListingFlood(listingId) {
+  try {
+    const r = await fetch(`/api/flood?id=${encodeURIComponent(listingId)}`, { signal: AbortSignal.timeout(10000) });
+    return r.ok ? await r.json() : null;
+  } catch { return null; }
+}
+
 /** Server-side keyword search over listing descriptions. Returns a Set of ListingKeys, or null if unavailable. */
 /** Listing keys whose description contains any of the phrases (motivated-seller wording etc.). */
 export async function searchDescriptionsAny(phrases) {

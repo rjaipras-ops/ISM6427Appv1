@@ -111,7 +111,7 @@ async function callGemini(messages, current) {
     contents: messages.map((m) => ({ role: m.role === "assistant" ? "model" : "user", parts: [{ text: m.content }] })),
     generationConfig: { temperature: 0.3, maxOutputTokens: 2048, responseMimeType: "application/json" },
   };
-  let last = "no model";
+  let last = "no model", busy = false;
   for (const model of MODELS()) {
     const res = await fetch(`${API()}/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
       method: "POST",
@@ -120,13 +120,15 @@ async function callGemini(messages, current) {
       signal: AbortSignal.timeout(20000),
     });
     if (res.status === 404 || res.status === 400) { last = `${model}: ${res.status}`; continue; }
-    if (res.status === 429) throw new Busy();
+    // Busy or rate-limited: the next model has its own free quota.
+    if (res.status === 429 || res.status >= 500) { busy = true; last = `${model}: ${res.status}`; continue; }
     if (!res.ok) throw new Error(`Gemini ${res.status}`);
     const data = await res.json();
     const cand = data.candidates?.[0];
     if (data.promptFeedback?.blockReason || !cand || cand.finishReason === "SAFETY") return null;
     return parseJSON((cand.content?.parts || []).map((p) => p.text || "").join(""));
   }
+  if (busy) throw new Busy();
   throw new Error(`No usable Gemini model (${last})`);
 }
 

@@ -10,6 +10,7 @@ import { createHash, timingSafeEqual } from "node:crypto";
 import { getJSON, setJSON, del } from "./store.mjs";
 import { followUp, outreachFlags } from "../../js/outreach.js";
 import { saveSchools } from "./schools.mjs";
+import { saveFlood } from "./flood.mjs";
 
 const KEEP = 30;
 export const STATUSES = { new: "New", confirmed: "Confirmed", false_alarm: "False alarm", contacted_agent: "Contacted listing agent" };
@@ -39,11 +40,15 @@ export async function saveReport(report) {
   const schools = report.schools && typeof report.schools === "object" ? report.schools : null;
   delete report.schools;
   const schoolCounties = schools ? await saveSchools(schools).catch(() => []) : [];
+  // And FEMA flood zones per listing (lib/flood.mjs).
+  const flood = report.flood && typeof report.flood === "object" ? report.flood : null;
+  delete report.flood;
+  const floodListings = flood ? await saveFlood(flood).catch(() => 0) : 0;
   await setJSON(`records/report/${report.date}`, report);
   const dates = [report.date, ...((await getJSON("records/dates")) || []).filter((d) => d !== report.date)].sort().reverse();
   for (const d of dates.slice(KEEP)) await del(`records/report/${d}`).catch(() => {});
   await setJSON("records/dates", dates.slice(0, KEEP));
-  return { ok: true, date: report.date, items: report.items.length, schools: schoolCounties };
+  return { ok: true, date: report.date, items: report.items.length, schools: schoolCounties, flood: floodListings };
 }
 
 let memo = null; // last report read by this function instance

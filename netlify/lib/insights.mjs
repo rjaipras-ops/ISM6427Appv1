@@ -10,7 +10,8 @@ const KEEP_DAYS = 120;
 const MAX_KEYS = 300; // per table per day
 const BOOLS = ["pool", "waterfront", "view", "fireplace", "centralAir", "basement", "gated", "solar", "ev", "impactWindows",
   "boatDock", "oceanAccess", "golf", "noFloodZone", "cbs", "str", "newConstruction", "priceReduced", "openHouse",
-  "foreclosure", "virtualTour", "hideSenior", "reviewedOnly", "belowArea", "motivated", "hideOverpriced"];
+  "foreclosure", "virtualTour", "hideSenior", "reviewedOnly", "belowArea", "motivated", "hideOverpriced",
+  "shortSale", "seniorOnly", "noPool", "petsOk", "rentalsOk"];
 const TYPES = ["Single Family", "Condo", "Townhouse", "Multi-Family", "Mobile/Manufactured", "Land"];
 const PRICE_BUCKETS = [[300e3, "Under $300K"], [500e3, "$300K–$500K"], [750e3, "$500K–$750K"], [1e6, "$750K–$1M"], [2e6, "$1M–$2M"], [Infinity, "$2M+"]];
 // Automated visitors (search engines, link previews, scripts) aren't counted.
@@ -48,6 +49,9 @@ export async function record(ev, { userAgent = "" } = {}) {
     if (Number(f.bathsMin) > 0) bump(d.baths, `${Math.min(5, Math.round(f.bathsMin))}+ baths`);
     if (Array.isArray(f.types)) for (const t of f.types) if (TYPES.includes(t)) bump(d.types, t);
     for (const b of BOOLS) if (f[b] === true) bump(d.features, b);
+    if (f.schoolGrade === "A" || f.schoolGrade === "B") bump(d.features, `school${f.schoolGrade}`);
+    if (["ocean", "water", "golf", "city"].includes(f.viewKind)) bump(d.features, `view_${f.viewKind}`);
+    if (typeof f.commuteQ === "string" && f.commuteQ) bump(d.features, "commute");
     if (f.hoaMax === 0) bump(d.features, "noHoa");
     const kw = clip(f.keyword, 40).toLowerCase();
     if (kw && !looksPersonal(kw)) bump(d.keywords, kw);

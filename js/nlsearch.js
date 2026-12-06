@@ -30,7 +30,7 @@ const FEATURES = [
   // [pattern, filter key, label]
   [/\b(private |swimming |heated |salt ?water )?pool\b/, "pool", "Pool"],
   [/\b(water ?front|on the water|canal ?front|lake ?front|ocean ?front|river ?front|bay ?front|intracoastal|on (a |the )?(canal|lake|river|bay))\b/, "waterfront", "Waterfront"],
-  [/\b(ocean|gulf) access\b/, "oceanAccess", "Ocean access"],
+  [/\b(ocean|gulf) access\b|\bno fixed bridges?\b/, "oceanAccess", "Ocean access"],
   [/\b(boat )?dock\b|\bboat (slip|lift)\b/, "boatDock", "Boat dock"],
   [/\bgolf( course| community)?\b/, "golf", "Golf community"],
   [/\bgated( community)?\b|\bguard gated?\b/, "gated", "Gated community"],
@@ -45,6 +45,9 @@ const FEATURES = [
   [/\b(price (reduced|reduction|cut|drop)s?|reduced price|reduced)\b/, "priceReduced", "Price reduced"],
   [/\bopen house\b/, "openHouse", "Open house"],
   [/\b(foreclosures?|bank owned|reo)\b/, "foreclosure", "Foreclosure"],
+  [/\bshort sales?\b/, "shortSale", "Short sale"],
+  [/\b(pet|dog|cat)[- ]friendly\b|\b(allows?|accepts?|permits?|welcomes?|ok with|okay with) (pets|dogs|cats|a dog|a cat|my dogs?|my cats?)\b|\b(pets|dogs|cats) (allowed|ok|okay|welcome|permitted)\b/, "petsOk", "Pets allowed (description)"],
+  [/\b(rentals?|leasing|renting) (allowed|permitted|ok)\b|\b(can|could) (i |we )?(rent|lease)( it)?( out)?\b|\brent (it )?out\b|\binvestor[- ]friendly\b|\bno (rental|leasing) restrictions?\b|\b(rent|lease) (right away|immediately)\b/, "rentalsOk", "Rentals allowed (description)"],
   [/\b(virtual|3d) tour\b/, "virtualTour", "Virtual tour"],
   [/\b(water|ocean|lake|golf|city|skyline|bay) views?\b|\bwith (a )?views?\b/, "view", "Has a view"],
   [/\b(cbs|concrete block)( construction)?\b/, "cbs", "CBS construction"],
@@ -92,13 +95,24 @@ export function parseSearch(text, { cities = [], counties = [] } = {}) {
   const take = (re) => { const m = t.match(re); if (m) t = t.replace(m[0], " "); return m; };
   const hit = (obj, label) => { Object.assign(patch, obj); understood.push(label); filterHits++; };
 
+  let m;
   const blocked = BLOCKED.test(t);
   if (blocked) t = t.replace(new RegExp(BLOCKED.source, "g"), " ");
+
+  // ----- commute: "within 30 minutes of downtown Miami", "20 minute drive to Boca Raton" -----
+  if ((m = take(/\b(?:within|under|less than|up to|max(?:imum)?)?\s?(\d{1,2}|half an hour|an hour)\s?(?:min(?:ute)?s?|mins)?\s?(drive|driving|bike|biking|walk|walking)?\s?(?:of|from|to)\s+([a-z][a-z0-9 .'-]{2,40}?)(?=\s*(?:$|,|\band\b|\bwith\b|\bunder\b))/))) {
+    const raw = m[1] === "half an hour" ? 30 : m[1] === "an hour" ? 60 : Number(m[1]);
+    const min = [10, 15, 20, 30, 45, 60].reduce((a, b) => (Math.abs(b - raw) < Math.abs(a - raw) ? b : a)); // the commute control's choices
+    const mode = /bik/.test(m[2] || "") ? "bike" : /walk/.test(m[2] || "") ? "walk" : "drive";
+    const place = m[3].trim().replace(/^(my |the )/, "").replace(/\b[a-z]/g, (c) => c.toUpperCase());
+    if (/^(beach|beaches|ocean|water)$/i.test(place)) skipped.push("near the beach (distance to the beach isn't available yet)");
+    else if (raw >= 5 && raw <= 90 && place.length >= 3) hit({ commuteQ: place, commuteMin: min, commuteMode: mode }, `Within ${min} min ${mode === "drive" ? "drive" : mode === "bike" ? "bike ride" : "walk"} of ${place}`);
+  }
+
 
   // ----- location: ZIP, city, county (before numbers are read as prices) -----
   // Cities first, longest name first, so "Port St. Lucie" isn't read as St. Lucie County and
   // "West Palm Beach" isn't read as Palm Beach.
-  let m;
   if ((m = take(/\b(3[0-4]\d{3})\b/))) { patch.q = m[1]; understood.push(`ZIP ${m[1]}`); }
   if (!patch.q) {
     const city = [...cities].filter((c) => c && c.length > 2).sort((a, b) => b.length - a.length).find((c) => placeRe(c).test(t));
@@ -123,17 +137,19 @@ export function parseSearch(text, { cities = [], counties = [] } = {}) {
     }
   }
 
-  // ----- monthly payment -----
-  if ((m = take(new RegExp(String.raw`(?:payment|monthly)?\s?(?:under|below|less than|up to|max(?:imum)?(?: of)?|no more than)?\s?${MONEY}\s?(?:\/|per |a |each )?\s?(?:mo|month|monthly)\b(?: payment)?`)))) {
-    const n = toMoney(m[1], m[2]);
-    if (n) hit({ payMax: n }, `Payment up to ${money(n)}/mo`);
-  }
-
-  // ----- HOA -----
+  // ----- HOA (before the monthly payment, so "HOA under 400 a month" isn't read as a payment) -----
+  const PER_MONTH = String.raw`(?:\s?(?:\/|per |a |each )\s?(?:mo|month)\b)?`;
   if (take(/\b(no|without|zero|w o)( an| any| monthly)? (hoa|h o a|association|condo|maintenance)( fees?| dues)?\b|\bhoa free\b|\bno fees?\b/)) hit({ hoaMax: 0 }, "No HOA fee");
-  else if ((m = take(new RegExp(String.raw`\b(?:hoa|association|condo fees?|maintenance)(?: fees?| dues)?\s?(?:is |of )?(?:under|below|less than|up to|max(?:imum)?(?: of)?|no more than)\s?${MONEY}`)))) {
+  else if ((m = take(new RegExp(String.raw`\b(?:low |cheap )?(?:hoa|association|condo fees?|maintenance)(?: fees?| dues)?\s?(?:is |of )?(?:under|below|less than|up to|max(?:imum)?(?: of)?|no more than)\s?${MONEY}${PER_MONTH}`)))) {
     const n = toMoney(m[1], m[2]); if (n != null) hit({ hoaMax: n }, `HOA up to ${money(n)}/mo`);
   } else if (take(/\blow (hoa|association|condo|maintenance)( fees?| dues)?\b/)) hit({ hoaMax: 300 }, "HOA up to $300/mo");
+
+  // ----- monthly payment -----
+  if ((m = take(new RegExp(String.raw`(?:payment|monthly)?\s?(?:under|below|less than|up to|max(?:imum)?(?: of)?|no more than)?\s?${MONEY}\s?(?:\/|per |a |each )?\s?(?:mo|month|monthly)\b(?: payment)?`)))
+    || (m = take(new RegExp(String.raw`\b(?:monthly payments?|payments?|monthly)\s(?:of |is |around |at )?(?:under|below|less than|up to|max(?:imum)?(?: of)?|no more than)\s?${MONEY}`)))) {
+    const n = toMoney(m[1], m[2]);
+    if (n) hit({ payMax: n }, `Payment up to $${n.toLocaleString("en-US")}/mo`);
+  }
 
   // ----- beds / baths -----
   const NUM = String.raw`(\d+(?:\.\d)?|one|two|three|four|five|six)`;
@@ -174,8 +190,8 @@ export function parseSearch(text, { cities = [], counties = [] } = {}) {
   }
 
   // ----- senior communities, flood zone, reviews, timing, status, sort -----
-  if (take(/\b(no|not|non|exclude|without|hide)( a| in a| in)? ?(55 ?\+?|55 and (over|older)|senior|age restricted|retirement)\s*(communit(y|ies)|homes?|housing)?(?![a-z0-9])/)) hit({ hideSenior: true }, "Hide 55+ communities");
-  else if (take(/\b(55 ?\+|55 and (over|older)|senior|age restricted|retirement)\s*(communit(y|ies)|homes?|housing)?(?![a-z0-9])/)) skipped.push("55+ communities only (the site can hide them, not show only them)");
+  if (take(/\b(no|not|non|exclude|without|hide)( a| in a| in)? ?(55 plus|over 55|55 ?\+?|55 and (over|older)|senior|age restricted|retirement)\s*(communit(y|ies)|homes?|housing)?(?![a-z0-9])/)) hit({ hideSenior: true }, "Hide 55+ communities");
+  else if (take(/\b(55 plus|over 55|55 ?\+|55 and (over|older)|senior|age restricted|retirement)\s*(communit(y|ies)|homes?|housing)?(?![a-z0-9])/)) hit({ seniorOnly: true }, "55+ communities only");
   if (take(/\b(not in|no|outside( of)?|out of|low risk|minimal)( a| the)? flood( zone| risk)?\b|\bflood zone x\b/)) hit({ noFloodZone: true }, "Not in a flood zone");
   if (take(/\b(with|has|have|having)( tour)? reviews?\b|\breviewed\b|\btour reviews?\b/)) hit({ reviewedOnly: true }, "Has tour reviews");
   if (take(/\b(listed|new) today\b|\blast 24 hours\b/)) hit({ domMax: 1 }, "Listed in the last day");
@@ -208,14 +224,31 @@ export function parseSearch(text, { cities = [], counties = [] } = {}) {
     t = t.replace(/\b(next to|near|close to|zoned for|in the zone for|with)\s+(?=\s)/g, " ");
   }
 
+  // ----- views -----
+  if (take(/\b(direct )?ocean ?(views?|front)\b|\bbeach ?front\b|\bview of the ocean\b/)) hit({ viewKind: "ocean" }, "Ocean view");
+  else if (take(/\b(water|bay|intracoastal|lake|canal|river) views?\b/)) hit({ viewKind: "water" }, "Water view");
+  else if (take(/\bgolf (course )?views?\b/)) hit({ viewKind: "golf" }, "Golf course view");
+  else if (take(/\b(city|skyline) views?\b/)) hit({ viewKind: "city" }, "City / skyline view");
+
   // ----- home type -----
   for (const [re, type] of TYPES) if (take(re)) { patch.types = [...(patch.types || []), type]; understood.push(type); filterHits++; }
 
   // ----- features ("no pool" can't be filtered: say so rather than doing the opposite) -----
   for (const [re, key, label] of FEATURES) {
     const neg = new RegExp(String.raw`\b(no|not|without|w o)( a| an| any)? (?:` + re.source.replace(/^\\b/, "") + ")");
-    if (take(neg)) { skipped.push(`no ${label.toLowerCase()} (the site can only require a feature, not exclude it)`); while (take(re)); continue; }
+    if (take(neg)) {
+      if (key === "pool") hit({ noPool: true }, "No pool");
+      else skipped.push(`no ${label.toLowerCase()} (the site can only require a feature, not exclude it)`);
+      while (take(re)); continue;
+    }
     if (take(re)) hit({ [key]: true }, label);
+  }
+
+  // ----- "no special assessment", "without carpet": the site can't exclude these, and a keyword would
+  // find exactly the listings that mention them, so say so instead -----
+  while ((m = take(/\b(?:no|not|without|non|never)\s+(?:a |an |any )?([a-z][a-z-]*(?: [a-z][a-z-]*)?)/))) {
+    const what = m[1].split(" ").filter((w) => !STOP.has(w)).join(" ");
+    if (what) skipped.push(`no ${what} (the site can't exclude that)`);
   }
 
   // ----- whatever is left: search listing descriptions for it -----

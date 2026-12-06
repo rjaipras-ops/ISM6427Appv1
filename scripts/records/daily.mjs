@@ -4,6 +4,7 @@
 //   2. The current Florida DOR tax roll files (downloaded only when DOR posts newer ones).
 //   3. Match, check, private signals, tax estimate.
 //   4. Public school zones and grades for each listing (sources/schools.mjs), for the school filter.
+//      FEMA flood zones (sources/flood.mjs): new listings looked up, known ones kept.
 //   5. Send the private report to the site (POST /api/records/upload, gzip), where it is kept in
 //      Netlify Blobs for the admin page's "Record checks" tab.
 //
@@ -22,6 +23,7 @@ import { ensureCountyCsv } from "./sources/dor.mjs";
 import { checkCounty } from "./run.mjs";
 import { toItem, countySummary } from "./stored.mjs";
 import { buildSchools } from "./sources/schools.mjs";
+import { buildFlood, previousZones, FLOOD_SOURCE } from "./sources/flood.mjs";
 
 const COUNTIES = ["Palm Beach", "Broward", "Miami-Dade"];
 const YEAR = Number(process.env.RECORDS_TAX_YEAR || 2026);
@@ -63,6 +65,17 @@ async function main() {
     report.schools = { date: report.date, ...(await buildSchools(byCounty, { log: console.log })) };
   } catch (e) {
     console.log(`Schools skipped: ${String(e?.message || e).slice(0, 200)}`);
+  }
+
+  // FEMA flood zones (public data): only listings the site doesn't know yet are looked up, within
+  // a time budget; the rest wait for the next run. A failure never stops the record check.
+  try {
+    const previous = await previousZones(new URL(UPLOAD_URL).origin);
+    const { zones, stats } = await buildFlood(listings, previous, { budgetMs: Number(process.env.FLOOD_BUDGET_MIN || 15) * 60000 });
+    report.flood = { date: report.date, source: FLOOD_SOURCE, zones };
+    console.log(`Flood zones: ${stats.known} already known, ${stats.lookedUp} looked up, ${stats.failed} failed, ${stats.noLocation} without a map location, ${stats.left} left for later runs`);
+  } catch (e) {
+    console.log(`Flood zones skipped: ${String(e?.message || e).slice(0, 200)}`);
   }
 
   const body = gzipSync(JSON.stringify(report));
