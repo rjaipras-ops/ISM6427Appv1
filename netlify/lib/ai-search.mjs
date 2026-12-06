@@ -45,9 +45,11 @@ Allowed keys (omit any that the request doesn't mention; never guess):
 - true/false features, set to true only when the buyer asks for them: ${BOOLS.join(", ")}.
   Seller signals: cutMin = minimum price cut from the original list price, in percent ("price dropped 10%" -> 10; "biggest price drops" -> cutMin 1 and sort "cutPct"); belowArea = price per sq ft at least 10% below similar homes in the ZIP ("below market", "good deal", "underpriced"); motivated = description has motivated-seller wording ("motivated seller", "bring offers", "must sell"); hideOverpriced = hide homes well above the area that have sat 60+ days without a cut ("no overpriced", "realistic sellers", "sellers who actually want to sell").
   Meanings: hideSenior = exclude 55+ communities; noFloodZone = not in a flood zone; cbs = concrete block construction; str = short-term rentals allowed; ev = EV charging; view = has a view; reviewedOnly = has tour reviews; statusPending = include pending listings.
+- "schoolGrade": "A" or "B". Homes whose location is zoned (by the school district's attendance zones) for public schools with this Florida school grade or better ("B" = A or B). "A school", "A-rated school", "next to/near/zoned for an A school", "top-rated schools" -> "A"; "good schools" or "B or better" -> "B". Only for Miami-Dade, Broward and Palm Beach.
+- "schoolLevel": which zoned school the grade applies to: "elementary" (the default when the buyer doesn't say), "middle", "high", or "all" (every level: "all A schools", "A schools all the way through").
 - "sort": one of ${JSON.stringify(SORTS)} (priceAsc = cheapest first, sqft = largest first, cutPct = biggest price cut first).
 - "keyword": ONE or TWO words to look for in listing descriptions, for the single most important wish that no filter covers. Every word must appear in the description, so choose the plainest distinctive word a listing agent would write: "fenced" (not "fenced yard"), "renovated" or "updated" (not "updated kitchen"), "in-law", "corner lot". Use only one wish here; put any other such wishes in "unsupported".
-- "unsupported": array of short phrases for parts of the request you could not turn into a filter or keyword (e.g. "no pool", "near good schools", "close to my office").
+- "unsupported": array of short phrases for parts of the request you could not turn into a filter or keyword (e.g. "no pool", "close to my office", "private schools", "a specific school by name").
 - "declined": true if any part of the request is about who lives in an area or about safety (race, ethnicity, religion, nationality, sex, family status, disability, age of neighbors, crime, "safe"). Never create a filter or keyword for those parts; still fill in the rest.
 
 Rules: the site can require a feature but cannot exclude one, so "no pool" goes in "unsupported". If you created a filter or keyword for a wish, do NOT also list that wish in "unsupported". Only set lotMin when the buyer gives a size or clearly asks for a large lot. Do not invent locations. Numbers must be plain numbers.`;
@@ -69,6 +71,10 @@ export function sanitize(raw) {
   if (Array.isArray(raw.types)) { const t = raw.types.filter((x) => HOME_TYPES.includes(x)); if (t.length) patch.types = [...new Set(t)]; }
   if (Array.isArray(raw.counties)) { const c = raw.counties.map((x) => clean(x, 30).replace(/ county$/i, "")).filter(Boolean).slice(0, 5); if (c.length) patch.counties = c; }
   if (raw.stories === "single" || raw.stories === "multi") patch.stories = raw.stories;
+  if (raw.schoolGrade === "A" || raw.schoolGrade === "B") {
+    patch.schoolGrade = raw.schoolGrade;
+    if (["middle", "high", "all"].includes(raw.schoolLevel)) patch.schoolLevel = raw.schoolLevel;
+  }
   if (SORTS.includes(raw.sort) && raw.sort !== "relevant") patch.sort = raw.sort;
   const q = clean(raw.q, 60); if (q) patch.q = q;
   const kw = clean(raw.keyword, 40).split(" ").slice(0, 2).join(" "); if (kw) patch.keyword = kw;

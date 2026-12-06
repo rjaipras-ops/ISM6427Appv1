@@ -2,7 +2,7 @@ import * as store from "./store.js";
 import {
   PRICE_STEPS, SQFT_STEPS, LOT_STEPS, LOT_LABELS, HOME_TYPES, SEGMENTS, DRAWER_KEYS,
   defaults, matches, sortListings, toQuery, fromQuery, chipsFor, shortMoney, cutPct, annotateArea, MOTIVATED_PHRASES,
-  setCommuteArea, commuteArea, COMMUTE_MODES,
+  setCommuteArea, commuteArea, COMMUTE_MODES, setSchoolGrades, schoolGradesLoaded, SCHOOL_COUNTIES,
 } from "./filters.js";
 import { monthlyCost, parseMoney, PAY_DEFAULTS } from "./payment.js";
 import { taxBillLink, formatPcn, SEARCH_ONLY_TAX_SITES } from "./taxlinks.js";
@@ -388,6 +388,7 @@ async function countMatches(f) {
   const keys = f.keyword && S.feed.mode !== "demo" ? await store.searchDescriptions(f.keyword) : null;
   let n = 0;
   if (f.motivated && !motivated.keys && S.feed.mode !== "demo") { motivatedKeys(f); await motivated.pending; }
+  if (f.schoolGrade) await ensureSchoolGrades(f);
   const mk = motivatedKeys(f);
   for (const l of S.listings) if (matches(l, f, S.summaries[l.ListingId], keys, mk)) n++;
   return n;
@@ -531,6 +532,7 @@ function wireEvents() {
     if (el.name === "county") return setFilters({ counties: $$("[name=county]:checked", box).map((i) => i.value) });
     if (el.type === "checkbox") return setFilters({ [el.name]: el.checked });
     if (el.name === "keyword") return setFilters({ keyword: el.value.trim() });
+    if (el.name === "schoolGrade" || el.name === "schoolLevel") return setFilters({ [el.name]: el.value });
     if (el.classList.contains("money")) {
       const v = parseMoney(el.value);
       if (el.value.trim() && v == null) { toast("Enter an amount like 450k, $1.2M or 3,000"); syncControls(); return; }
@@ -979,6 +981,18 @@ function motivatedKeys(f = S.f) {
   return null;
 }
 
+// School zone grades (/api/schools), loaded the first time a school filter is used.
+const schools = { pending: null, failed: false, info: null };
+function ensureSchoolGrades(f = S.f) {
+  if (!f.schoolGrade || schoolGradesLoaded()) return null;
+  schools.pending ||= store.loadSchoolGrades().then((d) => {
+    schools.info = d; schools.failed = !d;
+    setSchoolGrades(d?.grades || {});
+    renderResults();
+  });
+  return schools.pending;
+}
+
 function keywordKeys() {
   const q = S.f.keyword || "";
   if (!q || S.feed.mode === "demo") return null;
@@ -996,13 +1010,15 @@ function renderResults({ fitMap = false } = {}) {
   S.summaries = store.getReviewSummaries(S.listings);
   const kwKeys = keywordKeys();
   const mk = motivatedKeys();
+  const schoolWait = ensureSchoolGrades();
   const rows = sortListings(S.listings.filter((l) => matches(l, S.f, S.summaries[l.ListingId], kwKeys, mk)), S.f.sort, S.summaries);
   S.results = rows;
   const cards = $("#cards");
   cards.innerHTML = rows.slice(0, 200).map((l) => cardHTML(l)).join("");
-  $("#empty").hidden = rows.length > 0;
+  $("#empty").hidden = rows.length > 0 || !!schoolWait;
   const reviewed = rows.filter((l) => S.summaries[l.ListingId]).length;
-  $("#resultCount").textContent = `${rows.length} home${rows.length === 1 ? "" : "s"}${reviewed ? ` · ${reviewed} with tour reviews` : ""}`;
+  $("#resultCount").textContent = schoolWait ? "Checking school zones…"
+    : `${rows.length} home${rows.length === 1 ? "" : "s"}${reviewed ? ` · ${reviewed} with tour reviews` : ""}${S.f.schoolGrade && schools.failed ? " · school data unavailable right now" : ""}`;
   $("#listTitle").textContent = S.f.q ? `${titleCase(S.f.q)} homes for sale`
     : S.f.counties.length === 1 ? `${S.f.counties[0]} County homes for sale` : "South Florida homes for sale";
   $("#chips").innerHTML = chipsFor(S.f).map((c) =>
@@ -1186,6 +1202,7 @@ function renderDetail(l) {
         </section>
         ${publicRecordsHTML(l)}
         ${floodHTML(l)}
+        <div id="schoolsSlot"></div>
         <div id="solarSlot"></div>
         <section class="section">
           <h2>Key facts</h2>
@@ -1252,6 +1269,7 @@ function renderDetail(l) {
 
   if (mls) loadMlsExtras(l);
   loadElevationFor(l);
+  loadSchoolsFor(l);
   loadSolarFor(l);
 }
 
@@ -1647,6 +1665,33 @@ function loadSolarFor(l) {
     if (!r?.available || location.hash !== `#/home/${l.ListingId}`) return;
     const slot = $("#solarSlot");
     if (slot) slot.outerHTML = solarHTML(r.solar);
+  });
+}
+
+/* ---------------- zoned public schools (district attendance zones + Florida DOE grades) ---------------- */
+const SCHOOL_DISTRICTS = {
+  "Palm Beach": ["School District of Palm Beach County", "https://www.palmbeachschools.org/departments/planning-and-intergovernmental-relations/gis-map-catalog"],
+  Broward: ["Broward County Public Schools", "https://www.browardschools.com/bcps-departments/strategy-innovation/demographics-enrollment-planning/maps-and-data/maps/boundary-maps"],
+  "Miami-Dade": ["Miami-Dade County Public Schools", "https://www.dadeschools.net/"],
+};
+const LEVEL_LABEL = { elementary: "Elementary school", middle: "Middle school", high: "High school" };
+function schoolsHTML(l, r) {
+  const [district, url] = SCHOOL_DISTRICTS[l.County] || ["the school district", null];
+  const rows = r.schools.map((x) => `<div><small>${LEVEL_LABEL[x.level]}</small><div><span translate="no">${esc(x.name)}</span>
+    ${x.grade ? `<span class="grade-badge grade-${esc(x.grade)}" title="Florida school grade ${esc(r.gradesYear || "")}">${esc(x.grade)}</span>` : `<span class="muted">· not graded</span>`}</div></div>`).join("");
+  return `<section class="section" id="schools"><h2>Schools</h2>
+    <div class="records-grid">${rows}</div>
+    <p class="muted" style="font-size:13px">Public schools this home's map location is zoned for, from ${esc(district)}'s attendance zones, with ${esc(r.gradesYear || "")} Florida Department of Education school grades (A to F). Zones can change, and magnet, choice and charter schools enroll differently: confirm the assigned schools with the district before you buy.</p>
+    <div class="records-links">${url ? `<a class="btn btn-ghost" href="${esc(url)}" target="_blank" rel="noopener noreferrer">${esc(district)} ↗</a>` : ""}
+      <a class="btn btn-ghost" href="https://www.fldoe.org/accountability/accountability-reporting/school-grades/" target="_blank" rel="noopener noreferrer">Florida school grades ↗</a></div>
+  </section>`;
+}
+function loadSchoolsFor(l) {
+  if (!isMls(l) || !SCHOOL_COUNTIES.includes(l.County)) return;
+  store.loadListingSchools(l.ListingId).then((r) => {
+    if (!r?.schools?.length || location.hash !== `#/home/${l.ListingId}`) return;
+    const slot = $("#schoolsSlot");
+    if (slot) slot.outerHTML = schoolsHTML(l, r);
   });
 }
 

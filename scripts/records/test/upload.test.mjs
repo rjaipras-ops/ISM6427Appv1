@@ -19,7 +19,7 @@ const post = (body, headers = {}) => upload(new Request("https://itoured.com/api
 test("upload: gzip sent as base64 text (how the daily job sends it) is stored", async () => {
   const res = await post(gzipSync(JSON.stringify(report)).toString("base64"), { "Content-Type": "text/plain", "X-Body-Encoding": "gzip-base64" });
   assert.equal(res.status, 200);
-  assert.deepEqual(await res.json(), { ok: true, date: "2026-11-24", items: 1 });
+  assert.deepEqual(await res.json(), { ok: true, date: "2026-11-24", items: 1, schools: [] });
   assert.equal(JSON.parse(readFileSync(join(dir, "records/report/2026-11-24.json"), "utf8")).items[0].id, "K1");
   assert.deepEqual(JSON.parse(readFileSync(join(dir, "records/dates.json"), "utf8")), ["2026-11-24"]);
 });
@@ -30,4 +30,29 @@ test("upload: plain JSON is accepted; wrong secret and bad bodies are refused", 
   assert.equal(bad.status, 403);
   assert.equal((await post("not json")).status, 400);
   assert.equal((await post(JSON.stringify({ date: "x" }))).status, 400);
+});
+
+test("upload: school zones travel with the report, are stored per county and served by /api/schools", async () => {
+  const schools = {
+    date: "2026-11-24", gradesYear: 2026, gradesSource: "Florida DOE", gradesUrl: "https://www.fldoe.org/file/18534/SchoolGrades26.xlsx",
+    counties: {
+      "Palm Beach": {
+        source: "PBC zones",
+        schools: [["50-2141", "Acreage Pines Elementary School", "elementary", "A"], ["50-1771", "Pahokee Middle", "middle", "C"], ["50-0001", "X", "high", "Z"]],
+        zones: [[0, 1, 2, ["K1", "K2"]], [0, -1, -1, ["K3"]]],
+      },
+    },
+  };
+  const res = await post(JSON.stringify({ ...report, schools }), { "Content-Type": "application/json" });
+  assert.deepEqual((await res.json()).schools, ["Palm Beach"]);
+  // The private report itself doesn't keep the school data.
+  assert.equal(JSON.parse(readFileSync(join(dir, "records/report/2026-11-24.json"), "utf8")).schools, undefined);
+  const { default: api } = await import("../../../netlify/functions/schools.mjs");
+  const all = await (await api(new Request("https://itoured.com/api/schools"))).json();
+  assert.deepEqual(all.grades, { K1: "AC-", K2: "AC-", K3: "A--" }); // "Z" isn't a grade
+  const one = await (await api(new Request("https://itoured.com/api/schools?id=K1"))).json();
+  assert.deepEqual(one.schools.map((x) => [x.level, x.grade]), [["elementary", "A"], ["middle", "C"], ["high", null]]);
+  assert.equal(one.gradesYear, 2026);
+  const none = await (await api(new Request("https://itoured.com/api/schools?id=NOPE"))).json();
+  assert.deepEqual(none.schools, []);
 });

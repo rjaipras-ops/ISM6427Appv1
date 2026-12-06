@@ -9,6 +9,7 @@
 import { createHash, timingSafeEqual } from "node:crypto";
 import { getJSON, setJSON, del } from "./store.mjs";
 import { followUp, outreachFlags } from "../../js/outreach.js";
+import { saveSchools } from "./schools.mjs";
 
 const KEEP = 30;
 export const STATUSES = { new: "New", confirmed: "Confirmed", false_alarm: "False alarm", contacted_agent: "Contacted listing agent" };
@@ -34,11 +35,15 @@ export async function saveReport(report) {
   const market = report.market && typeof report.market === "object" ? report.market : null;
   delete report.market;
   if (market) await setJSON("market/sales", { date: report.date, counties: market });
+  // Public school zones and grades travel with it too, for the school filter (lib/schools.mjs).
+  const schools = report.schools && typeof report.schools === "object" ? report.schools : null;
+  delete report.schools;
+  const schoolCounties = schools ? await saveSchools(schools).catch(() => []) : [];
   await setJSON(`records/report/${report.date}`, report);
   const dates = [report.date, ...((await getJSON("records/dates")) || []).filter((d) => d !== report.date)].sort().reverse();
   for (const d of dates.slice(KEEP)) await del(`records/report/${d}`).catch(() => {});
   await setJSON("records/dates", dates.slice(0, KEEP));
-  return { ok: true, date: report.date, items: report.items.length };
+  return { ok: true, date: report.date, items: report.items.length, schools: schoolCounties };
 }
 
 let memo = null; // last report read by this function instance

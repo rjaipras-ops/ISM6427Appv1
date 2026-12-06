@@ -553,6 +553,26 @@ export function loadHistory(county, parcelId) {
   return historyCache.get(k);
 }
 
+/**
+ * Zoned public school grades per listing ({ grades: { [ListingId]: "ABA" }, gradesYear, date, ... }),
+ * built daily from the districts' attendance zones and Florida DOE grades. Null if unavailable.
+ */
+let schoolGradesP = null;
+export function loadSchoolGrades() {
+  schoolGradesP ||= fetch("/api/schools", { signal: AbortSignal.timeout(20000) })
+    .then((r) => (r.ok && (r.headers.get("content-type") || "").includes("json") ? r.json() : null))
+    .catch(() => null)
+    .then((d) => { if (!d) schoolGradesP = null; return d; });
+  return schoolGradesP;
+}
+/** One listing's zoned schools: { schools: [{ level, name, grade }], gradesYear, gradesSource, gradesUrl, date } or null. */
+export async function loadListingSchools(listingId) {
+  try {
+    const r = await fetch(`/api/schools?id=${encodeURIComponent(listingId)}`, { signal: AbortSignal.timeout(10000) });
+    return r.ok ? await r.json() : null;
+  } catch { return null; }
+}
+
 /** Server-side keyword search over listing descriptions. Returns a Set of ListingKeys, or null if unavailable. */
 /** Listing keys whose description contains any of the phrases (motivated-seller wording etc.). */
 export async function searchDescriptionsAny(phrases) {

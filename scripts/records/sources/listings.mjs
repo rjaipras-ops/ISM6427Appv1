@@ -1,6 +1,6 @@
 // Listings for the record check, in one shape:
 //   { id, mls, county, address, unit, zip, city, type, livingArea, yearBuilt, lotSqFt, beds, baths,
-//     pool, listPrice, listDate, remarks, taxAnnual, parcelId, addressHidden }
+//     pool, listPrice, listDate, remarks, taxAnnual, parcelId, addressHidden, lat, lng }
 //
 // fromSite() reads the public itoured.com endpoints (the same data any visitor's browser gets),
 // so the dry run needs no MLS credentials. The scheduled job (step 3) will read the feed directly.
@@ -50,5 +50,7 @@ export function normalize(x) {
     taxAnnual: pick("TaxAnnualAmount"),
     parcelId: x.ParcelNumber || null,
     addressHidden: !!x.AddressHidden,
+    lat: x.Latitude ?? null,
+    lng: x.Longitude ?? null,
   };
 }

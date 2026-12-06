@@ -134,6 +134,12 @@ export const ES = {
   "The state's statewide parcel data doesn't list this unit separately, so its values and tax estimate aren't shown here. The county's own records for this unit:":
     "Los datos estatales de parcelas no listan esta unidad por separado, así que sus valores y el estimado de impuestos no se muestran aquí. Los registros del condado para esta unidad:",
   "County records are slow right now. Still trying…": "Los registros del condado están lentos ahora mismo. Seguimos intentando…",
+  "Schools": "Escuelas", "Zoned for": "Zona escolar", "Any schools": "Cualquier escuela", "A-rated": "Calificación A", "A- or B-rated": "Calificación A o B",
+  "Level": "Nivel", "Elementary": "Primaria", "Middle": "Intermedia", "High": "Secundaria", "All three": "Las tres",
+  "Elementary school": "Escuela primaria", "Middle school": "Escuela intermedia", "High school": "Escuela secundaria", "· not graded": "· sin calificación",
+  "Public schools the home’s location is zoned for, from the school districts’ attendance zones, with Florida Department of Education grades. Miami-Dade, Broward and Palm Beach only. Zones can change: confirm with the school district.":
+    "Escuelas públicas que corresponden a la ubicación de la casa, según las zonas de asistencia de los distritos escolares, con las calificaciones del Departamento de Educación de Florida. Solo Miami-Dade, Broward y Palm Beach. Las zonas pueden cambiar: confírmelo con el distrito escolar.",
+  "Florida school grades ↗": "Calificaciones escolares de Florida ↗", "Checking school zones…": "Revisando zonas escolares…",
   "Flood & elevation": "Inundación y elevación", "Ground elevation": "Elevación del terreno", "Flood zone (from the listing)": "Zona de inundación (según el anuncio)",
   "Not stated in the listing": "No indicada en el anuncio", "Not available": "No disponible", "Loading…": "Cargando…",
   "Elevation is the ground at the home's map location (NAVD88), not the floor height. Flood insurance depends on the FEMA flood zone and the home's elevation certificate, so ask the seller for the certificate.":
@@ -229,6 +235,14 @@ export const PATTERNS = [
   [/^(\d+)% below area$/, "$1 % bajo la zona"],
   [/^(\d+)% above area$/, "$1 % sobre la zona"],
   [/^Courtesy of (.+)$/, "Cortesía de $1"],
+  [/^Zoned: A-rated (elementary|middle|high|schools)$/, (m, l) => `Zona: ${{ elementary: "primaria A", middle: "intermedia A", high: "secundaria A", schools: "escuelas A" }[l]}`],
+  [/^Zoned: A\/B-rated (elementary|middle|high|schools)$/, (m, l) => `Zona: ${{ elementary: "primaria A/B", middle: "intermedia A/B", high: "secundaria A/B", schools: "escuelas A/B" }[l]}`],
+  [/^Zoned for an A-rated (elementary|middle|high) school$/, (m, l) => `Zona de una escuela ${{ elementary: "primaria", middle: "intermedia", high: "secundaria" }[l]} con calificación A`],
+  [/^Zoned for an A- or B-rated (elementary|middle|high) school$/, (m, l) => `Zona de una escuela ${{ elementary: "primaria", middle: "intermedia", high: "secundaria" }[l]} con calificación A o B`],
+  [/^Zoned for A-rated elementary, middle and high schools$/, "Zona de escuelas primaria, intermedia y secundaria con calificación A"],
+  [/^([\d,]+) homes? · school data unavailable right now$/, "$1 casas · datos escolares no disponibles ahora"],
+  [/^Public schools this home's map location is zoned for, from (.+)'s attendance zones, with (\d{4}) Florida Department of Education school grades \(A to F\)\. Zones can change, and magnet, choice and charter schools enroll differently: confirm the assigned schools with the district before you buy\.$/,
+    "Escuelas públicas que corresponden a la ubicación de esta casa en el mapa, según las zonas de asistencia de $1, con las calificaciones escolares $2 del Departamento de Educación de Florida (de A a F). Las zonas pueden cambiar, y las escuelas magnet, de elección y chárter inscriben de otra forma: confirme las escuelas asignadas con el distrito antes de comprar."],
   [/^(\d+) days on market$/, "$1 días en el mercado"],
   [/^Any – (\$[\d.,]+[KM]?)$/, "Hasta $1"],
   [/^(\$[\d.,]+[KM]?) – Any$/, "Desde $1"],

@@ -3,7 +3,8 @@
 //   1. Active Miami-Dade, Broward and Palm Beach listings from the MLS feed.
 //   2. The current Florida DOR tax roll files (downloaded only when DOR posts newer ones).
 //   3. Match, check, private signals, tax estimate.
-//   4. Send the private report to the site (POST /api/records/upload, gzip), where it is kept in
+//   4. Public school zones and grades for each listing (sources/schools.mjs), for the school filter.
+//   5. Send the private report to the site (POST /api/records/upload, gzip), where it is kept in
 //      Netlify Blobs for the admin page's "Record checks" tab.
 //
 // The repository and its Action logs are PUBLIC: this script prints counts only. Never add a
@@ -20,6 +21,7 @@ import { sparkListings } from "./sources/spark.mjs";
 import { ensureCountyCsv } from "./sources/dor.mjs";
 import { checkCounty } from "./run.mjs";
 import { toItem, countySummary } from "./stored.mjs";
+import { buildSchools } from "./sources/schools.mjs";
 
 const COUNTIES = ["Palm Beach", "Broward", "Miami-Dade"];
 const YEAR = Number(process.env.RECORDS_TAX_YEAR || 2026);
@@ -52,6 +54,15 @@ async function main() {
     const list = (o) => Object.entries(o).sort((a, b) => b[1] - a[1]).map(([k, v]) => `${k} ${v}`).join(", ");
     console.log(`  matched by: ${list(s.byMethod)}`);
     console.log(`  flags by check: ${list(s.flagsByCheck) || "none"}`);
+  }
+
+  // School zones and grades (public data). A failure here never stops the record check: the site
+  // keeps the last good school data.
+  try {
+    const byCounty = Object.fromEntries(COUNTIES.map((c) => [c, listings.filter((l) => l.county === c)]));
+    report.schools = { date: report.date, ...(await buildSchools(byCounty, { log: console.log })) };
+  } catch (e) {
+    console.log(`Schools skipped: ${String(e?.message || e).slice(0, 200)}`);
   }
 
   const body = gzipSync(JSON.stringify(report));

@@ -1,0 +1,45 @@
+{
+  "_about": "Official public school attendance zones (where a home is zoned for school) and Florida DOE school grades, for the school filter. Each zone layer's id field is the school's state school number, which joins it to the grades. Check each source once a year: districts redraw zones for the new school year, and DOE posts new grades each summer.",
+  "grades": {
+    "source": "Florida Department of Education, School Grades (official A-F grades)",
+    "page": "https://www.fldoe.org/accountability/accountability-reporting/school-grades/",
+    "urlPattern": "https://www.fldoe.org/file/18534/SchoolGrades{yy}.xlsx",
+    "_urlPattern": "{yy} = two-digit year of the release (SchoolGrades26.xlsx = 2025-26 grades, posted summer 2026). The job tries this year's file, then last year's."
+  },
+  "counties": {
+    "Palm Beach": {
+      "district": "50",
+      "source": "School District of Palm Beach County attendance zones, published by Palm Beach County GIS (Education Open Data)",
+      "idFields": ["MSID"],
+      "nameFields": ["NAME"],
+      "layers": {
+        "elementary": "https://maps.co.palm-beach.fl.us/arcgis/rest/services/OpenData/Education_Open_Data/MapServer/2",
+        "middle": "https://maps.co.palm-beach.fl.us/arcgis/rest/services/OpenData/Education_Open_Data/MapServer/3",
+        "high": "https://maps.co.palm-beach.fl.us/arcgis/rest/services/OpenData/Education_Open_Data/MapServer/4"
+      }
+    },
+    "Broward": {
+      "district": "06",
+      "source": "Broward County Public Schools attendance boundaries, published by Broward County GIS",
+      "_idFields": "RES_LOC is the school residents of the zone attend; LOC_NO is the zone's own school number.",
+      "idFields": ["RES_LOC", "LOC_NO"],
+      "nameFields": ["RES", "NAME"],
+      "layers": {
+        "elementary": "https://bcgishub.broward.org/server/rest/services/SBBC/ElemSchoolBoundaries/FeatureServer/0",
+        "middle": "https://bcgishub.broward.org/server/rest/services/SBBC/MiddleSchoolBoundaries/FeatureServer/0",
+        "high": "https://bcgishub.broward.org/server/rest/services/SBBC/HighSchoolBoundaries/FeatureServer/0"
+      }
+    },
+    "Miami-Dade": {
+      "district": "13",
+      "source": "Miami-Dade County Public Schools attendance boundaries, published by Miami-Dade County GIS",
+      "idFields": ["ID"],
+      "nameFields": ["NAME"],
+      "layers": {
+        "elementary": "https://services.arcgis.com/8Pc9XBTAsYuxx9Ny/arcgis/rest/services/ElementaryAttendanceBoundary_gdb/FeatureServer/0",
+        "middle": "https://services.arcgis.com/8Pc9XBTAsYuxx9Ny/arcgis/rest/services/MiddleAttendanceBoundary_gdb/FeatureServer/0",
+        "high": "https://services.arcgis.com/8Pc9XBTAsYuxx9Ny/arcgis/rest/services/HighAttendanceBoundary_gdb/FeatureServer/0"
+      }
+    }
+  }
+}

@@ -19,6 +19,22 @@ export const SEGMENTS = {
   cutMin: [["", "Any"], ["5", "5%+"], ["10", "10%+"], ["15", "15%+"], ["20", "20%+"]],
 };
 
+/* ---------- Schools ---------- */
+// Public schools a listing's map location is zoned for, with their Florida DOE grades
+// (/api/schools, built daily from the districts' official attendance zones). Loaded when used.
+export const SCHOOL_LEVELS = { elementary: "elementary", middle: "middle", high: "high", all: "elementary, middle and high" };
+export const SCHOOL_COUNTIES = ["Palm Beach", "Broward", "Miami-Dade"];
+let schoolGradeMap = null; // { [ListingId]: "ABA" } (elementary, middle, high; "-" = unknown)
+export const setSchoolGrades = (m) => { schoolGradeMap = m || null; };
+export const schoolGradesLoaded = () => !!schoolGradeMap;
+/** True if the listing's zoned school(s) at the level have grade `min` or better ("A" or "B"). */
+export function schoolOk(id, min, level = "elementary", map = schoolGradeMap) {
+  const g = map && map[id];
+  if (!g) return false;
+  const idx = level === "middle" ? [1] : level === "high" ? [2] : level === "all" ? [0, 1, 2] : [0];
+  return idx.every((i) => /^[A-F]$/.test(g[i]) && g[i] <= min);
+}
+
 /* ---------- Seller signals ---------- */
 // How far the price has come down from the original list price, in percent (0 when it hasn't).
 // Note: a listing withdrawn and relisted gets a new original price, which hides earlier cuts.
@@ -82,6 +98,8 @@ export function defaults() {
     cutMin: null, belowArea: false, motivated: false, hideOverpriced: false,
     // Commute: homes within commuteMin minutes of commuteQ (the area itself is loaded separately).
     commuteQ: "", commuteMin: null, commuteMode: "",
+    // Schools: zoned for public schools graded schoolGrade ("A", or "B" = A or B) or better at schoolLevel.
+    schoolGrade: "", schoolLevel: "",
     bounds: null,
   };
 }
@@ -91,7 +109,7 @@ export const DRAWER_KEYS = [
   "sqftMin", "sqftMax", "lotMin", "lotMax", "yearMin", "yearMax", "hoaMax", "domMax", "stories", "garageMin", "payMax",
   "openHouse", "priceReduced", "newConstruction", "foreclosure", "virtualTour", "hideSenior",
   "pool", "waterfront", "view", "fireplace", "centralAir", "basement", "gated", "solar", "ev", "minRating", "keyword",
-  "impactWindows", "boatDock", "oceanAccess", "golf", "noFloodZone", "cbs", "str",
+  "impactWindows", "boatDock", "oceanAccess", "golf", "noFloodZone", "cbs", "str", "schoolGrade",
 ];
 
 // One spelling for common abbreviations, applied to both the search and the listing ("ft lauderdale",
@@ -190,6 +208,7 @@ export function matches(l, f, summary, kwKeys, motivatedKeys) {
     if (!local && !(kwKeys && kwKeys.has(l.ListingId))) return false;
   }
   if (f.commuteQ && commuteRings && !inCommuteArea(l.Latitude, l.Longitude)) return false;
+  if (f.schoolGrade && !schoolOk(l.ListingId, f.schoolGrade, f.schoolLevel || "elementary")) return false; // not loaded yet = none
   if (f.bounds) {
     const [s, w, n, e] = f.bounds;
     if (l.Latitude < s || l.Latitude > n || l.Longitude < w || l.Longitude > e) return false;
@@ -244,6 +263,8 @@ export function fromQuery(qs) {
     else if (NUM_KEYS.includes(k)) { const n = Number(v); if (Number.isFinite(n)) f[k] = n; }
     else if (k in f) f[k] = v;
   }
+  if (!["A", "B"].includes(f.schoolGrade)) f.schoolGrade = "";
+  if (!(f.schoolLevel in SCHOOL_LEVELS)) f.schoolLevel = "";
   return f;
 }
 
@@ -292,6 +313,7 @@ export function chipsFor(f) {
   if (f.motivated) add("Motivated wording", { motivated: false });
   if (f.hideOverpriced) add("Hiding likely overpriced", { hideOverpriced: false });
   if (f.keyword) add(`Keyword: ${f.keyword}`, { keyword: "" });
+  if (f.schoolGrade) add(`Zoned: ${f.schoolGrade === "A" ? "A" : "A/B"}-rated ${f.schoolLevel === "all" ? "schools" : f.schoolLevel || "elementary"}`, { schoolGrade: "", schoolLevel: "" });
   if (f.commuteQ && f.commuteMin) add(`≤ ${f.commuteMin} min ${COMMUTE_MODES[f.commuteMode] || "drive"} to ${f.commuteQ}`, { commuteQ: "", commuteMin: null, commuteMode: "" });
   if (f.bounds) add("Map area", { bounds: null });
   return c;

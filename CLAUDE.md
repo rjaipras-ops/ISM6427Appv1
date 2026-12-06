@@ -22,7 +22,11 @@ batch contains.
 
 ## Pending for the next deploy
 
-(Nothing yet.)
+- School filter: "Zoned for A-rated / A- or B-rated" schools (elementary, middle, high or all three) in More
+  filters, from the districts' attendance zones and Florida DOE 2026 grades (Miami-Dade, Broward, Palm Beach);
+  the search box, AI search and chat understand "next to an A school"; listing pages get a Schools section;
+  new /api/schools endpoint; service worker cache v9. School data arrives with the daily record check
+  (GitHub Actions), which needs no deploy, but the site only uses it after this deploy.
 
 (Last deploy, Dec 3 2026 (second): chat assistant on itoured.com (bubble; answers questions and runs
 searches with Gemini, GEMINI_API_KEY_2); Spanish "Hasta $250K" chip labels; privacy policy (chat);

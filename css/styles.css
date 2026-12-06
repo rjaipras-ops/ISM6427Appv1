@@ -357,6 +357,11 @@ code { background: var(--line-2); padding: 1px 5px; border-radius: 4px; font-siz
 .checks { display: grid; grid-template-columns: 1fr 1fr; gap: 0 12px; }
 .field-inline { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
 .field-inline select { max-width: 160px; }
+.school-filter { display: grid; gap: 10px; }
+.grade-badge { display: inline-block; min-width: 22px; margin-left: 6px; padding: 1px 6px; border-radius: 6px; font-weight: 700; font-size: 13px; text-align: center; background: var(--line-2); color: var(--ink); }
+.grade-badge.grade-A { background: var(--brand-tint); color: var(--brand-ink); }
+.grade-badge.grade-B { background: #eef4e3; color: #3d5a1a; }
+.drawer .hint, .hint { font-size: 13px; line-height: 1.45; color: var(--ink-3); margin: 8px 0 0; }
 
 /* ---------- Modals ---------- */
 .modal { border: 0; border-radius: 16px; padding: 0; width: min(440px, calc(100% - 32px)); box-shadow: var(--shadow-lg); }

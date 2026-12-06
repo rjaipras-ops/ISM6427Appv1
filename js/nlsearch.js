@@ -194,6 +194,20 @@ export function parseSearch(text, { cities = [], counties = [] } = {}) {
   else if (take(/\b(newest|most recent|latest)\b/)) hit({ sort: "newest" }, "Newest first");
   else if (take(/\b(biggest|largest)\b/)) hit({ sort: "sqft" }, "Largest first");
 
+  // ----- schools: homes zoned for A- (or A/B-) rated public schools (Florida DOE grades) -----
+  {
+    const lvl = String.raw`(?:(elementary|middle|high) )?`;
+    const all = /\ball (?:a|a rated|a-rated) schools\b|\ba schools all the way\b/;
+    let sm;
+    if (take(all)) hit({ schoolGrade: "A", schoolLevel: "all" }, "Zoned for A-rated elementary, middle and high schools");
+    else if ((sm = take(new RegExp(String.raw`\b(?:an a|an "a"|a-rated|a rated|grade a|top-rated|top rated|best rated|highly rated|high-rated) ${lvl}schools?\b`)))) {
+      hit({ schoolGrade: "A", ...(sm[1] ? { schoolLevel: sm[1] } : {}) }, `Zoned for an A-rated ${sm[1] || "elementary"} school`);
+    } else if ((sm = take(new RegExp(String.raw`\b(?:good|great|b-rated|b rated|a or b(?: rated)?) ${lvl}schools?\b`)))) {
+      hit({ schoolGrade: "B", ...(sm[1] ? { schoolLevel: sm[1] } : {}) }, `Zoned for an A- or B-rated ${sm[1] || "elementary"} school`);
+    }
+    t = t.replace(/\b(next to|near|close to|zoned for|in the zone for|with)\s+(?=\s)/g, " ");
+  }
+
   // ----- home type -----
   for (const [re, type] of TYPES) if (take(re)) { patch.types = [...(patch.types || []), type]; understood.push(type); filterHits++; }
 
