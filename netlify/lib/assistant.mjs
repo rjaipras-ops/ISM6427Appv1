@@ -15,6 +15,7 @@
 import { createHash } from "node:crypto";
 import { getJSON, setJSON } from "./store.mjs";
 import { FILTER_GUIDE, sanitize, parseJSON } from "./ai-search.mjs";
+import { reason, SECOND_LOOK } from "./reasoner.mjs";
 
 const MODELS = () => [process.env.GEMINI_MODEL, "gemini-2.5-flash-lite", "gemini-3.1-flash-lite", "gemini-3.5-flash-lite"].filter(Boolean);
 const API = () => process.env.GEMINI_API_BASE || "https://generativelanguage.googleapis.com";
@@ -141,7 +142,15 @@ export async function askAssistant({ messages, current } = {}, visitor) {
   if (!msgs) return { ok: false, reason: "empty", status: 400 };
   if (!(await underLimit(visitor))) return { ok: false, reason: "limit", status: 429 };
   try {
-    const out = await callGemini(msgs, current);
+    let out = await callGemini(msgs, current);
+    let second = false;
+    // The search part had wishes no filter covered: a reasoning model takes a second look.
+    const firstSearch = out?.search && typeof out.search === "object" ? sanitize(out.search) : null;
+    if (firstSearch?.unsupported.length) {
+      const text2 = await reason(`${RULES}\n\nCurrent search filters: ${describeFilters(current)}${SECOND_LOOK}\nFirst answer: ${JSON.stringify(out).slice(0, 2000)}`, msgs, { timeoutMs: 20000 });
+      const o2 = text2 && parseJSON(text2);
+      if (o2 && typeof o2.reply === "string" && o2.reply.trim()) { out = o2; second = true; }
+    }
     if (!out || typeof out.reply !== "string" || !out.reply.trim()) {
       return { ok: true, reply: "Sorry, I can't help with that one. I'm happy to help you search for a home or answer questions about buying in South Florida.", patch: null, unsupported: [], declined: false };
     }
@@ -151,7 +160,9 @@ export async function askAssistant({ messages, current } = {}, visitor) {
       reply: out.reply.trim().slice(0, 1500),
       patch: s && Object.keys(s.patch).length ? s.patch : null,
       unsupported: s?.unsupported || [],
+      ideas: s?.ideas || [],
       declined: !!s?.declined,
+      second,
     };
   } catch (e) {
     if (e instanceof Busy) return { ok: false, reason: "busy", status: 429 };

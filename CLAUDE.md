@@ -33,6 +33,10 @@ batch contains.
   and rentals allowed (from the description); the AI search and chat can set a commute ("within 30 minutes
   of downtown Miami") and try the next Gemini model when one is busy; phrase search fixes (monthly payment,
   HOA "a month", "no X" no longer searches for X); /api/flood endpoint.
+- Smarter AI: when part of a request fits no filter, a reasoning model takes a second look (Groq
+  gpt-oss-120b if GROQ_API_KEY is set, otherwise Gemini 2.5 Flash with thinking; 150 a day cap);
+  "possible matches" (homes whose description mentions the wish are shown first and tagged); a
+  "Requests we can't filter yet" list on the admin Search insights tab; privacy policy updated (Dec 6).
 
 (Last deploy, Dec 3 2026 (second): chat assistant on itoured.com (bubble; answers questions and runs
 searches with Gemini, GEMINI_API_KEY_2); Spanish "Hasta $250K" chip labels; privacy policy (chat);

@@ -24,7 +24,7 @@ function toMoney(num, unit, { assumeThousands = false } = {}) {
 }
 
 // Searching by who lives somewhere (or by safety) isn't something a brokerage site may do.
-const BLOCKED = /\b(safe(st|r)?|safety|(low |no |high )?crime|dangerous|sketchy|ghetto|family[- ]friendly|good for (families|kids|children)|no (kids|children)|adults? only|kid[- ]friendly|(white|black|hispanic|latino|asian|jewish|christian|muslim|catholic|ethnic|immigrant|gay|lgbtq?|english[- ]speaking)( \w+)? (people|neighbou?rs?|neighbou?rhoods?|areas?|families|communit(y|ies)|residents)|church(es)?|synagogues?|mosques?|temples?)\b/;
+export const BLOCKED = /\b(safe(st|r)?|safety|(low |no |high )?crime|dangerous|sketchy|ghetto|family[- ]friendly|good for (families|kids|children)|no (kids|children)|adults? only|kid[- ]friendly|(white|black|hispanic|latino|asian|jewish|christian|muslim|catholic|ethnic|immigrant|gay|lgbtq?|english[- ]speaking)( \w+)? (people|neighbou?rs?|neighbou?rhoods?|areas?|families|communit(y|ies)|residents)|church(es)?|synagogues?|mosques?|temples?)\b/;
 
 const FEATURES = [
   // [pattern, filter key, label]

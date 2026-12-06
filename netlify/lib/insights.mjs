@@ -5,6 +5,7 @@
 // Counts are approximate: two visitors saving at the same instant can overwrite one tick.
 
 import { getJSON, setJSON } from "./store.mjs";
+import { BLOCKED } from "../../js/nlsearch.js";
 
 const KEEP_DAYS = 120;
 const MAX_KEYS = 300; // per table per day
@@ -25,7 +26,7 @@ const bump = (table, key, n = 1) => {
   table[key] = (table[key] || 0) + n;
 };
 const day = (d = new Date()) => d.toISOString().slice(0, 10);
-const TABLES = ["typed", "places", "counties", "prices", "payments", "beds", "baths", "types", "features", "keywords", "listings", "viewCities"];
+const TABLES = ["typed", "places", "counties", "prices", "payments", "beds", "baths", "types", "features", "keywords", "listings", "viewCities", "unmet"];
 const empty = () => ({ searches: 0, typedCount: 0, views: 0, ...Object.fromEntries(TABLES.map((t) => [t, {}])) });
 
 function bucket(v) { for (const [hi, label] of PRICE_BUCKETS) if (v <= hi) return label; return null; }
@@ -55,6 +56,17 @@ export async function record(ev, { userAgent = "" } = {}) {
     if (f.hoaMax === 0) bump(d.features, "noHoa");
     const kw = clip(f.keyword, 40).toLowerCase();
     if (kw && !looksPersonal(kw)) bump(d.keywords, kw);
+    // Requests the site couldn't turn into a filter ("near the beach"), for the owner's to-do list: only
+    // the short phrase the AI or phrase search pulled out, never the conversation.
+    if (Array.isArray(ev.unmet)) {
+      for (const u of ev.unmet.slice(0, 5)) {
+        const w = clip(typeof u === "object" && u ? u.w : u, 60).toLowerCase().replace(/ \(.*$/, "");
+        if (!w || w.length < 3 || looksPersonal(w) || BLOCKED.test(` ${w} `)) continue;
+        bump(d.unmet, w);
+        const n = clip(typeof u === "object" && u ? u.n : "", 100);
+        if (n && !looksPersonal(n)) { d.ideas ||= {}; if (w in d.ideas || Object.keys(d.ideas).length < MAX_KEYS) d.ideas[w] = n; }
+      }
+    }
   } else if (ev.kind === "view") {
     d.views++;
     const id = clip(ev.listingId, 60);
@@ -69,6 +81,7 @@ export async function record(ev, { userAgent = "" } = {}) {
 export async function summary(days = 30) {
   days = Math.max(1, Math.min(KEEP_DAYS, Number(days) || 30));
   const out = { ...empty(), days, byDay: [] };
+  const ideas = {};
   const docs = await Promise.all(Array.from({ length: days }, (_, i) => {
     const d = day(new Date(Date.now() - i * 864e5));
     return getJSON(`insights/${d}`).then((x) => [d, x]).catch(() => [d, null]);
@@ -78,8 +91,10 @@ export async function summary(days = 30) {
     if (!x) continue;
     for (const k of ["searches", "typedCount", "views"]) out[k] += x[k] || 0;
     for (const t of TABLES) for (const [k, v] of Object.entries(x[t] || {})) out[t][k] = (out[t][k] || 0) + v;
+    for (const [k, v] of Object.entries(x.ideas || {})) if (!(k in ideas)) ideas[k] = v; // newest day first
   }
-  for (const t of TABLES) out[t] = Object.entries(out[t]).sort((a, b) => b[1] - a[1]).slice(0, t === "listings" ? 20 : 25);
+  for (const t of TABLES) out[t] = Object.entries(out[t]).sort((a, b) => b[1] - a[1]).slice(0, t === "listings" ? 20 : t === "unmet" ? 40 : 25);
+  out.unmet = out.unmet.map(([w, n]) => [w, n, ideas[w] || ""]);
   out.byDay.reverse();
   return out;
 }

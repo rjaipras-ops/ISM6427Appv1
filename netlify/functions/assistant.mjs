@@ -12,7 +12,7 @@ export default async (req, context) => {
   const visitor = context?.ip || req.headers.get("x-nf-client-connection-ip") || req.headers.get("x-forwarded-for") || "";
   const r = await askAssistant(body, visitor);
   if (!r.ok) return json({ error: r.reason }, { status: r.status });
-  return json({ reply: r.reply, patch: r.patch, unsupported: r.unsupported, declined: r.declined });
+  return json({ reply: r.reply, patch: r.patch, unsupported: r.unsupported, ideas: r.ideas || [], declined: r.declined, second: !!r.second });
 };
 
 export const config = { path: "/api/assistant" };

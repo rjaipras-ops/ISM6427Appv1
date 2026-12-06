@@ -130,6 +130,9 @@ export function defaults() {
     commuteQ: "", commuteMin: null, commuteMode: "",
     // Schools: zoned for public schools graded schoolGrade ("A", or "B" = A or B) or better at schoolLevel.
     schoolGrade: "", schoolLevel: "",
+    // Possible matches (from the AI): description phrases for a wish no filter covers ("home office"):
+    // homes that mention any of them are shown first and tagged, nothing is hidden.
+    softQ: "", softLabel: "",
     bounds: null,
   };
 }
@@ -302,6 +305,7 @@ export function fromQuery(qs) {
   }
   if (!["A", "B"].includes(f.schoolGrade)) f.schoolGrade = "";
   if (!(f.viewKind in VIEW_KINDS)) f.viewKind = "";
+  f.softQ = String(f.softQ || "").slice(0, 300); f.softLabel = String(f.softLabel || "").slice(0, 40);
   if (!(f.schoolLevel in SCHOOL_LEVELS)) f.schoolLevel = "";
   return f;
 }
@@ -353,6 +357,7 @@ export function chipsFor(f) {
   if (f.motivated) add("Motivated wording", { motivated: false });
   if (f.hideOverpriced) add("Hiding likely overpriced", { hideOverpriced: false });
   if (f.keyword) add(`Keyword: ${f.keyword}`, { keyword: "" });
+  if (f.softQ) add(`Mentions “${f.softLabel || f.softQ.split("|")[0]}” first`, { softQ: "", softLabel: "" });
   if (f.schoolGrade) add(`Zoned: ${f.schoolGrade === "A" ? "A" : "A/B"}-rated ${f.schoolLevel === "all" ? "schools" : f.schoolLevel || "elementary"}`, { schoolGrade: "", schoolLevel: "" });
   if (f.commuteQ && f.commuteMin) add(`≤ ${f.commuteMin} min ${COMMUTE_MODES[f.commuteMode] || "drive"} to ${f.commuteQ}`, { commuteQ: "", commuteMin: null, commuteMode: "" });
   if (f.bounds) add("Map area", { bounds: null });

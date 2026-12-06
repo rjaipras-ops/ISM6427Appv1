@@ -332,7 +332,7 @@ function syncControls() {
 
 // Anonymous search insights for the admin page (netlify/lib/insights.mjs). Filter changes are
 // reported once they've settled for a few seconds; map panning and sorting aren't reported.
-const insight = { timer: 0, last: "", text: "" };
+const insight = { timer: 0, last: "", text: "", unmet: null };
 function sendInsight(ev) {
   try { fetch("/api/insights", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(ev), keepalive: true }).catch(() => {}); } catch { /* ignore */ }
 }
@@ -347,10 +347,10 @@ function noteSearch(text) {
       if (JSON.stringify(v) !== JSON.stringify(d[k])) f[k] = v;
     }
     const sig = JSON.stringify(f);
-    if (!insight.text && (sig === "{}" || sig === insight.last)) return;
+    if (!insight.text && !insight.unmet && (sig === "{}" || sig === insight.last)) return;
     insight.last = sig;
-    sendInsight({ kind: "search", f, text: insight.text || undefined });
-    insight.text = "";
+    sendInsight({ kind: "search", f, text: insight.text || undefined, unmet: insight.unmet || undefined });
+    insight.text = ""; insight.unmet = null;
   }, 4000);
 }
 
@@ -380,8 +380,9 @@ async function applyPhraseSearch(r, { aiFailed = false } = {}) {
     const { commuteQ, commuteMin, commuteMode, ...rest } = r.patch;
     r = { ...r, patch: rest, understood: r.understood.filter((u) => !u.startsWith("Within ")), skipped: [...r.skipped, `within ${commuteMin} min of ${commuteQ} (that place wasn't found)`] };
   }
+  if (r.skipped.length) insight.unmet = r.skipped.map((s) => ({ w: s.replace(/ \(.*$/, "") }));
   if (r.understood.length) { S.f = { ...defaults(), ...r.patch }; setFilters({ bounds: null }); }
-  else $("#q").value = S.f.q;
+  else { $("#q").value = S.f.q; if (insight.unmet) noteSearch(); }
   showSearchNote({ ...r, aiFailed });
 }
 
@@ -431,16 +432,19 @@ async function runAiSearch(text, phrase) {
   n.dataset.kind = "result"; n.hidden = false;
   n.innerHTML = `<p><span class="nl-spin" aria-hidden="true"></span> Reading your request…</p>`;
   try {
-    const res = await fetch("/api/search/ai", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text }), signal: AbortSignal.timeout(12000) });
+    const res = await fetch("/api/search/ai", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text }), signal: AbortSignal.timeout(30000) });
     if (!res.ok) throw new Error(res.status);
     const ai = await res.json();
     if (seq !== aiSearch.seq) return; // a newer search replaced this one
     const r = await resolveAiPatch(ai.patch);
     if (seq !== aiSearch.seq) return;
     if (!r) { if (phrase.isPrompt) return applyPhraseSearch({ ...phrase, blocked: phrase.blocked || ai.declined }); throw new Error("nothing understood"); }
+    insight.unmet = (ai.ideas || []).length ? ai.ideas : null;
     S.f = r.f;
     setFilters({ bounds: null });
-    showSearchNote({ ai: true, understood: chipsFor(S.f).map((c) => c.label), skipped: ai.unsupported || [], dropped: r.dropped, blocked: !!ai.declined || phrase.blocked });
+    const softFor = S.f.softQ ? (S.f.softLabel || "") : "";
+    showSearchNote({ ai: true, second: !!ai.second, soft: softFor, understood: chipsFor(S.f).filter((c) => !("softQ" in c.clear)).map((c) => c.label),
+      skipped: (ai.unsupported || []).filter((w) => !softFor || w.toLowerCase() !== softFor.toLowerCase()), dropped: r.dropped, blocked: !!ai.declined || phrase.blocked });
   } catch {
     if (seq !== aiSearch.seq) return;
     if (phrase.isPrompt) applyPhraseSearch(phrase, { aiFailed: true });
@@ -457,10 +461,11 @@ function showSearchNote(r) {
   n.innerHTML = `<button class="nl-x" type="button" data-nlclose aria-label="Dismiss">×</button>
     ${r.understood.length ? `<p><b>Searching for:</b> ${r.understood.map(esc).join(" · ")}</p>` : ""}
     ${r.dropped?.length ? `<p class="nl-warn"><b>No homes matched everything, so these were left out:</b> ${r.dropped.map(esc).join("; ")}</p>` : ""}
+    ${r.soft ? `<p><b>Shown first:</b> homes whose description mentions ${esc(r.soft)}. Nothing else is hidden; check each listing.</p>` : ""}
     ${r.skipped.length ? `<p class="nl-warn"><b>Couldn't apply:</b> ${r.skipped.map(esc).join("; ")}</p>` : ""}
     ${blocked}
     <p class="nl-caveat">${r.ai
-      ? "AI read your request and turned it into filters. It can misread things, so check the filters and adjust if needed."
+      ? `AI read your request and turned it into filters${r.second ? ", taking a second, closer look at the harder parts" : ""}. It can misread things, so check the filters and adjust if needed.`
       : "Simple phrase search, not AI: it knows common requests (beds, baths, price, HOA, home type, city, popular features) and can miss or misread others. Check the filters and adjust if needed."}</p>`;
   n.hidden = false;
 }
@@ -972,6 +977,7 @@ function cardHTML(l, { compact = false } = {}) {
     <div class="card-body">
       <div class="price">${fmt$(l.ListPrice)}${l.demo.PriceReduced && !compact ? `<s>${fmt$(l.demo.OriginalListPrice)}</s>` : ""}${compact ? "" : `<span class="est-pay" title="Estimated monthly cost: ${S.f.payDown ?? 20}% down, ${S.f.payRate ?? PAY_DEFAULTS.rate}% 30-yr, plus est. taxes, insurance and HOA">Est. ${fmt$(monthlyCost(l, { down: S.f.payDown, rate: S.f.payRate }).total)}/mo</span>`}</div>
       <div class="facts">${factsHTML(l, "card")}${compact ? "" : `<span>${l.PropertyType}</span>`}</div>
+      ${!compact && S.f.softQ && soft.q === S.f.softQ && soft.keys?.has(l.ListingId) ? `<span class="mention-tag" title="The listing description mentions it. Check the listing.">Mentions ${esc(S.f.softLabel || "your request")}</span>` : ""}
       <p class="addr">${esc(l.UnparsedAddress)}</p>
       ${isMls(l) ? `<p class="courtesy">${mlsMark()}<span>Courtesy of ${esc(l.ListOfficeName)}</span></p>` : ""}
       ${compact ? `<div style="margin-top:6px">${rating}</div>`
@@ -1056,6 +1062,21 @@ function ensureSchoolGrades(f = S.f) {
   return schools.pending;
 }
 
+// Possible matches: listings whose description has any of the AI's phrases (S.f.softQ), shown first.
+const soft = { q: "", keys: null, pending: null };
+function softKeys() {
+  const q = S.f.softQ || "";
+  if (!q || S.feed.mode === "demo") return null;
+  if (soft.q === q) return soft.keys;
+  soft.q = q; soft.keys = null;
+  const p = soft.pending = store.searchDescriptionsAny(q.split("|")).then((keys) => {
+    if (soft.pending !== p) return;
+    soft.keys = keys || new Set();
+    renderResults();
+  });
+  return null;
+}
+
 function keywordKeys() {
   const q = S.f.keyword || "";
   if (!q || S.feed.mode === "demo") return null;
@@ -1074,7 +1095,9 @@ function renderResults({ fitMap = false } = {}) {
   const kwKeys = keywordKeys();
   const mk = motivatedKeys();
   const schoolWait = ensureSchoolGrades() || ensureFloodZones() || ensurePhraseKeys();
-  const rows = sortListings(S.listings.filter((l) => matches(l, S.f, S.summaries[l.ListingId], kwKeys, mk)), S.f.sort, S.summaries);
+  let rows = sortListings(S.listings.filter((l) => matches(l, S.f, S.summaries[l.ListingId], kwKeys, mk)), S.f.sort, S.summaries);
+  const sk = softKeys();
+  if (sk?.size) rows = [...rows.filter((l) => sk.has(l.ListingId)), ...rows.filter((l) => !sk.has(l.ListingId))];
   S.results = rows;
   const cards = $("#cards");
   cards.innerHTML = rows.slice(0, 200).map((l) => cardHTML(l)).join("");
@@ -2073,7 +2096,7 @@ async function initAssistant() {
     const current = Object.fromEntries(Object.entries(S.f).filter(([k]) => !["bounds", "payDown", "payRate"].includes(k)));
     try {
       const res = await fetch("/api/assistant", { method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ messages: asst.history.slice(-12), current }), signal: AbortSignal.timeout(25000) });
+        body: JSON.stringify({ messages: asst.history.slice(-12), current }), signal: AbortSignal.timeout(45000) });
       const d = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(d.error || res.status);
       typing.remove();
@@ -2081,6 +2104,7 @@ async function initAssistant() {
       save();
       const msg = say("bot", text(d.reply));
       if (d.declined) say("bot asst-warn", isEs ? "iToured no puede buscar según quién vive en una zona ni qué tan segura es. Pruebe con características, precio y ubicación." : "iToured can't search by who lives in an area or by how safe it is. Try home features, price and location instead.");
+      if ((d.ideas || []).length) { insight.unmet = d.ideas; if (!d.patch) noteSearch(); }
       if (d.patch) {
         if (!document.body.classList.contains("on-search")) { location.hash = "#/"; await new Promise((r) => setTimeout(r, 50)); }
         const r = await resolveAiPatch(d.patch);
@@ -2166,6 +2190,12 @@ async function renderInsights() {
     <div class="seg ins-range">${[7, 30, 90].map((n) => `<button type="button" data-insdays="${n}" aria-pressed="${n === days}">Last ${n} days</button>`).join("")}</div>
     <div class="ins-stats"><div><b>${d.searches.toLocaleString("en-US")}</b><span>searches</span></div><div><b>${d.typedCount.toLocaleString("en-US")}</b><span>typed requests</span></div><div><b>${d.views.toLocaleString("en-US")}</b><span>homes opened</span></div></div>
     <div class="ins-days" aria-label="Activity per day">${d.byDay.map((x) => `<span title="${x.day}: ${x.searches} searches, ${x.views} homes opened" style="height:${Math.round(((x.searches + x.views) / maxDay) * 100)}%"></span>`).join("")}</div>
+    ${(() => {
+      const rows = d.unmet || [], idea = Object.fromEntries(rows.map(([w, , n]) => [w, n]));
+      return `<div class="ins-wide">${table("Requests we can't filter yet", rows.map(([w, n]) => [w, n]),
+        (w) => `${esc(w)}${idea[w] ? `<span class="ins-idea">Needs: ${esc(idea[w])}</span>` : ""}`,
+        "Parts of searches and chat requests that no filter covers, most asked first, with what the AI thinks a filter would need. Pick the ones worth building.")}</div>`;
+    })()}
     <div class="ins-grid">
       ${table("Typed requests", d.typed, esc, "Exactly what people typed in the search box.")}
       ${table("Places searched", d.places, esc)}

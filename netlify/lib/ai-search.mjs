@@ -10,6 +10,8 @@
 
 import { createHash } from "node:crypto";
 import { getJSON, setJSON } from "./store.mjs";
+import { BLOCKED } from "../../js/nlsearch.js";
+import { reason, SECOND_LOOK } from "./reasoner.mjs";
 
 const MODELS = () => [process.env.GEMINI_MODEL, "gemini-2.5-flash-lite", "gemini-3.1-flash-lite", "gemini-3.5-flash-lite"].filter(Boolean);
 const DAILY_LIMIT = () => Number(process.env.AI_SEARCH_DAILY_LIMIT) || 800;
@@ -54,7 +56,9 @@ Allowed keys (omit any that the request doesn't mention; never guess):
 - "schoolLevel": which zoned school the grade applies to: "elementary" (the default when the buyer doesn't say), "middle", "high", or "all" (every level: "all A schools", "A schools all the way through").
 - "sort": one of ${JSON.stringify(SORTS)} (priceAsc = cheapest first, sqft = largest first, cutPct = biggest price cut first).
 - "keyword": ONE or TWO words to look for in listing descriptions, for the single most important wish that no filter covers. Every word must appear in the description, so choose the plainest distinctive word a listing agent would write: "fenced" (not "fenced yard"), "renovated" or "updated" (not "updated kitchen"), "in-law", "corner lot". Use only one wish here; put any other such wishes in "unsupported".
-- "unsupported": array of short phrases for parts of the request you could not turn into a filter or keyword (e.g. "near the beach" or "walk to the beach" (distance to the beach isn't available yet), "no special assessment", "near a park", "private schools", "a specific school by name").
+- "unsupported": array of the parts of the request you could not turn into a filter or keyword, each as {"wish": "short phrase in English", "needs": "what data or filter would make it searchable, in a few words"} (e.g. {"wish": "near the beach", "needs": "distance from each home to the nearest beach"}, {"wish": "no special assessment", "needs": "assessment status from the association"}, {"wish": "near a park", "needs": "park locations"}). Never list parts covered by "declined".
+- "phrases": for wishes in "unsupported" that are positive features a listing description could mention (not "no X", not about people or safety, not locations), up to 6 short phrases a listing agent would actually write, e.g. "home office" -> ["home office", "office", "den", "bonus room"]; "generator" -> ["generator", "whole house generator"]. The site shows homes whose description has any of them first, marked as possible matches. Never "beach".
+- "phrasesFor": a 1 to 3 word label for those phrases ("home office"). Omit both when there are none.
 - "declined": true if any part of the request is about who lives in an area or about safety (race, ethnicity, religion, nationality, sex, family status, disability, age of neighbors, crime, "safe"). Never create a filter or keyword for those parts; still fill in the rest.
 
 Rules: the site can exclude only what has its own filter (noPool, hideSenior, hoaMax 0, noFloodZone); any other "no X" or "without X" goes in "unsupported" and must never become a keyword (a keyword finds listings that DO mention it). Never use "beach" as a keyword: many city names contain "Beach". Never use "pets" as a keyword: use petsOk. If you created a filter or keyword for a wish, do NOT also list that wish in "unsupported". Only set lotMin when the buyer gives a size or clearly asks for a large lot. Do not invent locations. Numbers must be plain numbers.`;
@@ -93,8 +97,18 @@ export function sanitize(raw) {
   const q = clean(raw.q, 60); if (q) patch.q = q;
   const kw = clean(raw.keyword, 40).split(" ").slice(0, 2).join(" "); if (kw) patch.keyword = kw;
   if (patch.priceMin && patch.priceMax && patch.priceMin > patch.priceMax) [patch.priceMin, patch.priceMax] = [patch.priceMax, patch.priceMin];
-  const unsupported = Array.isArray(raw.unsupported) ? raw.unsupported.map((x) => clean(x, 60)).filter(Boolean).slice(0, 5) : [];
-  return { patch, unsupported, declined: raw.declined === true };
+  // Unsupported wishes: plain strings, or { wish, needs } (what data would make them searchable).
+  const ideas = [];
+  for (const x of Array.isArray(raw.unsupported) ? raw.unsupported.slice(0, 5) : []) {
+    const w = clean(typeof x === "object" && x ? x.wish : x, 60), n = clean(typeof x === "object" && x ? x.needs : "", 100);
+    if (w && !BLOCKED.test(` ${w.toLowerCase()} `)) ideas.push(n ? { w, n } : { w });
+  }
+  const unsupported = ideas.map((i) => i.w);
+  // "Possible matches": description phrases for positive wishes no filter covers (shown first, not required).
+  const phrases = Array.isArray(raw.phrases) ? [...new Set(raw.phrases.map((x) => clean(x, 40).toLowerCase()).filter((x) => x.length >= 3
+    && !/\bbeach\b|^(no|not|without) /.test(x) && !BLOCKED.test(` ${x} `)))].slice(0, 6) : [];
+  if (phrases.length) { patch.softQ = phrases.join("|"); patch.softLabel = clean(raw.phrasesFor, 40) || phrases[0]; }
+  return { patch, unsupported, ideas, declined: raw.declined === true };
 }
 
 export function parseJSON(text) {
@@ -112,7 +126,7 @@ async function callGemini(text) {
   };
   let lastErr = "no model";
   for (const model of MODELS()) {
-    const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
+    const res = await fetch(`${process.env.GEMINI_API_BASE || "https://generativelanguage.googleapis.com"}/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
       method: "POST",
       headers: { "Content-Type": "application/json", "x-goog-api-key": process.env.GEMINI_API_KEY },
       body: JSON.stringify(body),
@@ -149,7 +163,18 @@ export async function aiSearch(text, visitor) {
   if (!(await underLimit(visitor))) return { ok: false, reason: "limit", status: 429 };
   try {
     const { parsed } = await callGemini(t);
-    return { ok: true, ...sanitize(parsed) };
+    const first = sanitize(parsed);
+    // Part of the request didn't fit a filter: a reasoning model takes a second, slower look.
+    if (first.unsupported.length || !Object.keys(first.patch).length) {
+      const text2 = await reason(`${INSTRUCTIONS}${SECOND_LOOK}\nFirst reading: ${JSON.stringify(parsed).slice(0, 1500)}`,
+        [{ role: "user", content: `Search request: ${t}` }], { timeoutMs: 15000 });
+      const second = text2 && parseJSON(text2);
+      if (second) {
+        const s = sanitize(second);
+        if (Object.keys(s.patch).length >= Object.keys(first.patch).length) return { ok: true, ...s, second: true };
+      }
+    }
+    return { ok: true, ...first };
   } catch (e) {
     console.error("ai-search:", e.message);
     return { ok: false, reason: "error", status: 502 };

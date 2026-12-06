@@ -11,7 +11,7 @@ export default async (req, context) => {
   const visitor = context?.ip || req.headers.get("x-nf-client-connection-ip") || req.headers.get("x-forwarded-for") || "";
   const r = await aiSearch(body.text, visitor);
   if (!r.ok) return json({ error: r.reason }, { status: r.status });
-  return json({ patch: r.patch, unsupported: r.unsupported, declined: r.declined });
+  return json({ patch: r.patch, unsupported: r.unsupported, ideas: r.ideas || [], declined: r.declined, second: !!r.second });
 };
 
 export const config = { path: "/api/search/ai" };
