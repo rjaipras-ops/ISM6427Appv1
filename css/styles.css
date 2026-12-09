@@ -274,7 +274,9 @@ code { background: var(--line-2); padding: 1px 5px; border-radius: 4px; font-siz
 .d-price { font-size: 34px; font-weight: 700; letter-spacing: -.02em; margin: 0; }
 .d-facts { display: flex; gap: 22px; font-size: 17px; margin: 4px 0 6px; }
 .d-facts b { font-size: 20px; }
-.d-addr { font-size: 17px; color: var(--ink-2); margin: 0; }
+.d-addr { font-size: 17px; color: var(--ink-2); margin: 0; -webkit-user-select: all; user-select: all; } /* one tap or long-press selects the whole address */
+.addr-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin: 6px 0 4px; font-size: 14px; color: var(--ink-3); }
+.addr-actions .linkbtn { font-size: 14px; padding: 6px 0; min-height: 32px; }
 .status-line { display: flex; gap: 10px; align-items: center; margin: 10px 0 0; font-size: 14px; color: var(--ink-2); flex-wrap: wrap; }
 .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--verified); display: inline-block; }
 .dot.pending { background: #e8a33d; }

@@ -9,6 +9,7 @@ export const INDEX_FIELDS = [
   "ListOfficeName", "ListOfficePhone", "primaryPhotoUrl", "photoCount", "ModificationTimestamp",
   "demo.StandardStatus", "demo.OriginalListPrice", "demo.DaysOnMarket", "demo.YearBuilt", "demo.LotSizeSquareFeet",
   "demo.AssociationFee", "demo.GarageSpaces", "demo.StoriesTotal", "demo.View", "demo.ArchitecturalStyle",
+  "demo.Units", // added with schema 7
 ];
 
 // Boolean fields packed into one integer per listing.
@@ -20,7 +21,8 @@ export const INDEX_FLAGS = [
   "demo.Foreclosure", "demo.ShortSale", "demo.CBS", "demo.ShortTermRental",
   "demo.SolarPanels", "demo.EVCharging",
 ];
-export const INDEX_SCHEMA = 6; // 6: adds Residential Income, Land and Farm listings
+export const INDEX_SCHEMA = 7; // 7: multi-family beds/baths from the per-unit fields; unknown beds/baths are null
+// 6: adds Residential Income, Land and Farm listings
 // // 5: statewide (all Florida counties) // 4: also builds the description search shards
 
 const get = (o, path) => path.split(".").reduce((v, k) => (v == null ? v : v[k]), o);

@@ -145,6 +145,8 @@ export const ES = {
   "Golf course view": "Vista al campo de golf", "City / skyline view": "Vista a la ciudad", "Pets allowed (description)": "Se aceptan mascotas (descripción)",
   "Rentals allowed (description)": "Se permite alquilar (descripción)", "Checking flood zones…": "Revisando zonas de inundación…", "Checking descriptions…": "Revisando descripciones…",
   "Flood zone (FEMA map)": "Zona de inundación (mapa de FEMA)", "No FEMA zone mapped here": "FEMA no tiene zona marcada aquí",
+  "Edit": "Editar", "Edit your review": "Editar su reseña", "Save changes": "Guardar cambios", "Review updated": "Reseña actualizada",
+  "Copy address": "Copiar dirección", "Open in Google Maps ↗": "Abrir en Google Maps ↗",
   "Share": "Compartir", "Share iToured": "Compartir iToured", "Share this search": "Compartir esta búsqueda", "Copy link": "Copiar enlace",
   "Text message": "Mensaje de texto", "WhatsApp": "WhatsApp",
   "Schools": "Escuelas", "Zoned for": "Zona escolar", "Any schools": "Cualquier escuela", "A-rated": "Calificación A", "A- or B-rated": "Calificación A o B",

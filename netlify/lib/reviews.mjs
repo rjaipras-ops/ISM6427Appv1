@@ -71,16 +71,9 @@ async function homeKeyFor(listingId, input) {
 }
 export { reviewHomeKey };
 
-export async function createReview(input, user) {
+/** Checks the tour, ratings and text of a review (new or edited). Returns { errors, tourDate, ratings, title, body }. */
+function checkTour(input) {
   const errors = [];
-  const settings = await getSettings();
-  const listingId = clip(input.listingId, 80);
-  const address = clip(input.address, 200);
-  if (!listingId) errors.push("Missing home.");
-  const hk = listingId ? await homeKeyFor(listingId, input) : null;
-  if (isOff(offList(settings), { listingId, mlsNumber: clip(input.mlsNumber, 40), hk })) {
-    errors.push("Reviews are turned off for this home at the owner's request.");
-  }
   if (input.certified !== true) errors.push("You must certify that you toured this home in person.");
   if (!TOUR_TYPES.has(input.tourType)) errors.push("Choose how you toured the home.");
   const today = new Date().toISOString().slice(0, 10);
@@ -98,13 +91,11 @@ export async function createReview(input, user) {
   const body = clip(input.body, 5000);
   if (title.length < 4) errors.push("Add a short headline.");
   if (body.length < 30) errors.push("Write at least 30 characters about the tour.");
+  return { errors, tourDate, ratings, title, body };
+}
 
-  const rows = await allReviews();
-  if (rows.some((r) => r.listingId === listingId && r.userId === user.id)) errors.push("You've already reviewed this home.");
-  const dayAgo = Date.now() - 864e5;
-  if (rows.filter((r) => r.userId === user.id && Date.parse(r.createdAt) > dayAgo).length >= MAX_PER_DAY) errors.push("You've posted a lot of reviews today. Please try again tomorrow.");
-  if (errors.length) return { errors };
-
+/** The screened text fields of a review, and its screening flags. */
+function reviewText(input, title, body) {
   const observations = cleanObservations(input.observations);
   const positives = Array.isArray(input.positives) ? input.positives.filter((p) => POSITIVES.includes(p)) : [];
   const fields = {
@@ -112,7 +103,54 @@ export async function createReview(input, user) {
     positivesNote: clip(input.positivesNote, 160),
     ...Object.fromEntries(Object.entries(observations).map(([k, o]) => [`obs_${k}`, o.note])),
   };
-  const flags = screen(fields);
+  return { observations, positives, fields, flags: screen(fields) };
+}
+
+/**
+ * The author edits their own review. It goes through the same checks and screening as a new one;
+ * an edit to a review that wasn't published (held or removed) goes back for a check.
+ */
+export async function editReview(id, input, user) {
+  const settings = await getSettings();
+  const rows = await allReviews();
+  const r = rows.find((x) => x.id === id);
+  if (!r || r.userId !== user.id) return { errors: ["Review not found."], status: 404 };
+  const c = checkTour(input);
+  if (c.errors.length) return { errors: c.errors };
+  const t = reviewText(input, c.title, c.body);
+  const status = t.flags.length || settings.approveAll || statusOf(r) !== "published" ? "pending" : "published";
+  const now = new Date().toISOString();
+  Object.assign(r, {
+    status, flags: t.flags, editedAt: now,
+    tour: { date: c.tourDate, type: input.tourType },
+    certification: { certified: true, method: "self", certifiedAt: now, statement: `I certify that I personally toured ${r.address || "this home"} on ${c.tourDate}.` },
+    ratings: c.ratings, title: c.title, body: c.body, pros: t.fields.pros, cons: t.fields.cons,
+    observations: t.observations, positives: t.positives, positivesNote: t.fields.positivesNote,
+  });
+  await save(rows);
+  return { review: r, held: status === "pending", heldReasons: t.flags.length ? t.flags : status === "pending" ? ["Edited reviews are checked before they're published again"] : [] };
+}
+
+export async function createReview(input, user) {
+  const errors = [];
+  const settings = await getSettings();
+  const listingId = clip(input.listingId, 80);
+  const address = clip(input.address, 200);
+  if (!listingId) errors.push("Missing home.");
+  const hk = listingId ? await homeKeyFor(listingId, input) : null;
+  if (isOff(offList(settings), { listingId, mlsNumber: clip(input.mlsNumber, 40), hk })) {
+    errors.push("Reviews are turned off for this home at the owner's request.");
+  }
+  const { errors: tourErrors, tourDate, ratings, title, body } = checkTour(input);
+  errors.push(...tourErrors);
+
+  const rows = await allReviews();
+  if (rows.some((r) => r.listingId === listingId && r.userId === user.id)) errors.push("You've already reviewed this home.");
+  const dayAgo = Date.now() - 864e5;
+  if (rows.filter((r) => r.userId === user.id && Date.parse(r.createdAt) > dayAgo).length >= MAX_PER_DAY) errors.push("You've posted a lot of reviews today. Please try again tomorrow.");
+  if (errors.length) return { errors };
+
+  const { observations, positives, fields, flags } = reviewText(input, title, body);
   const status = flags.length || settings.approveAll ? "pending" : "published";
 
   const now = new Date().toISOString();

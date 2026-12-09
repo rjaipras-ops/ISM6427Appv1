@@ -182,8 +182,9 @@ export function matches(l, f, summary, kwKeys, motivatedKeys) {
   }
   if (f.priceMin != null && l.ListPrice < f.priceMin) return false;
   if (f.priceMax != null && l.ListPrice > f.priceMax) return false;
-  if (f.bedsMin != null && l.BedroomsTotal < f.bedsMin) return false;
-  if (f.bathsMin != null && l.BathroomsTotalInteger < f.bathsMin) return false;
+  // Unknown beds/baths (null) aren't excluded: the card says "n/a" so the buyer can check. Land has none.
+  if (f.bedsMin != null && (l.PropertyType === "Land" || (l.BedroomsTotal != null && l.BedroomsTotal < f.bedsMin))) return false;
+  if (f.bathsMin != null && (l.PropertyType === "Land" || (l.BathroomsTotalInteger != null && l.BathroomsTotalInteger < f.bathsMin))) return false;
   if (f.types.length && !f.types.includes(l.PropertyType)) return false;
   if (f.counties.length && !f.counties.includes(l.County)) return false;
   if (f.sqftMin != null && l.LivingArea < f.sqftMin) return false;

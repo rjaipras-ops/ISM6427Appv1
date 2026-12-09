@@ -31,6 +31,12 @@ export const RESO_SELECT = [
   // County parcel / folio number: listing pages link to the county records with it.
   // (Confirmed in the BeachesMLS feed by the daily record check, Nov 2026.)
   "ParcelNumber",
+  // Multi-family: the feed leaves BedroomsTotal/Bathrooms empty and gives beds and baths per unit
+  // (field names and fill rates confirmed with .github/workflows/feed-fields.yml, Dec 2026).
+  "NumberOfUnitsTotal",
+  "Unit_sp_1_sp_Details_co_Beds_sp_Total", "Unit_sp_2_sp_Details_co_Beds_sp_Total2", "Unit_sp_3_sp_Details_co_Beds_sp_Total3", "Unit_sp_4_sp_Details_co_Beds_sp_Total4",
+  "Unit_sp_1_sp_Details_co_Baths_sp_Full", "Unit_sp_2_sp_Details_co_Baths_sp_Full2", "Unit_sp_3_sp_Details_co_Baths_sp_Full3", "Unit_sp_4_sp_Details_co_Baths_sp_Full4",
+  "Unit_sp_1_sp_Details_co_Baths_sp_Half", "Unit_sp_2_sp_Details_co_Baths_sp_Half2", "Unit_sp_3_sp_Details_co_Baths_sp_Half3", "Unit_sp_4_sp_Details_co_Baths_sp_Half4",
 ];
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));

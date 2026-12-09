@@ -297,7 +297,7 @@ export function getReviewSummaries(listings = []) {
 }
 
 // Validation rules for a tour review. Mirror these server-side.
-export function validateReview(input, { listing, user }) {
+export function validateReview(input, { listing, user, editing = null }) {
   const errors = [];
   if (!user) errors.push("Sign in to post a review.");
   if (!input.certified) errors.push("You must certify that you toured this home in person.");
@@ -309,7 +309,7 @@ export function validateReview(input, { listing, user }) {
   if (!input.ratings?.overall) errors.push("Give an overall rating.");
   if (!input.title || input.title.trim().length < 4) errors.push("Add a short headline.");
   if (!input.body || input.body.trim().length < 30) errors.push("Write at least 30 characters about the tour.");
-  if (user && listing && allReviews().some((r) => r.listingId === listing.ListingId && r.userId === user.id)) {
+  if (!editing && user && listing && allReviews().some((r) => r.listingId === listing.ListingId && r.userId === user.id)) {
     errors.push("You've already reviewed this home.");
   }
   return errors;
@@ -357,6 +357,27 @@ export async function addReview(input, { listing, user }) {
   rows.push(review);
   write(KEYS.reviews, rows);
   return review;
+}
+
+/** Edits your own review (same checks as a new one). Returns the saved review (with `held`). */
+export async function updateReview(id, input, { listing, user }) {
+  const errors = validateReview(input, { listing, user, editing: id });
+  if (errors.length) throw Object.assign(new Error(errors[0]), { errors });
+  if (remote) {
+    const { review, held, heldReasons } = await api(`/api/reviews/${encodeURIComponent(id)}/edit`, { method: "POST", body: JSON.stringify(input) });
+    reviewCache = reviewCache.map((x) => (x.id === id ? review : x));
+    return Object.assign(review, { held: !!held, heldReasons: heldReasons || [] });
+  }
+  const rows = allReviews();
+  const r = rows.find((x) => x.id === id);
+  if (!r || r.userId !== user?.id) throw new Error("Review not found.");
+  Object.assign(r, {
+    tour: { date: input.tourDate, type: input.tourType }, ratings: input.ratings,
+    title: input.title.trim(), body: input.body.trim(), pros: (input.pros || "").trim(), cons: (input.cons || "").trim(),
+    editedAt: new Date().toISOString(),
+  });
+  write(KEYS.reviews, rows);
+  return r;
 }
 
 export async function deleteReview(id, user) {
@@ -464,6 +485,12 @@ function decodeIndex(data) {
     l.UnparsedAddress = l.AddressHidden ? `${l.City}, FL ${l.PostalCode}` : `${l.StreetAddress}, ${l.City}, FL ${l.PostalCode}`;
     l.PricePerSqFt = l.LivingArea ? Math.round(l.ListPrice / l.LivingArea) : 0;
     l.demo.OpenHouse = null;
+    // Unknown beds/baths are null (a multi-family "0 beds" or any home's "0 baths" means missing).
+    if (l.PropertyType === "Land") { l.BedroomsTotal = null; l.BathroomsTotalInteger = null; }
+    else {
+      if (l.PropertyType === "Multi-Family" && !l.BedroomsTotal) l.BedroomsTotal = null;
+      if (!l.BathroomsTotalInteger) l.BathroomsTotalInteger = null;
+    }
     l.demo.PublicRemarks = null; // loaded with the listing details
     checkLot(l); // square feet typed as acres: hide the impossible lot size
     const c = fixCoords(Number(l.Latitude), Number(l.Longitude));

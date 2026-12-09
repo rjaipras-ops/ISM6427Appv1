@@ -12,7 +12,7 @@ import { taxEstimates } from "./taxes.js";
 import { houseSVG, typeIcon } from "./art.js";
 import { SITE } from "./config.js";
 import { outreachEmail, FOLLOW_UP_DAYS } from "./outreach.js";
-import { share, SHARE_ICON } from "./share.js";
+import { share, SHARE_ICON, copyText } from "./share.js";
 import { startTranslating, setLang, isEs, LOCALE } from "./i18n.js";
 import { parseSearch } from "./nlsearch.js";
 import { homeKey, homeSlug, reviewHomeKey } from "./homekey.js";
@@ -33,6 +33,14 @@ const stars = (v, size = "") => {
   for (let i = 1; i <= 5; i++) s += i <= full ? "★" : (i - 0.5 === full ? "★" : `<span class="off">★</span>`);
   return `<span class="stars ${size}" aria-label="${v.toFixed(1)} out of 5 stars">${s}</span>`;
 };
+// Copy a listing's address.
+document.addEventListener("click", async (e) => {
+  const b = e.target.closest("[data-copy-addr]");
+  if (!b) return;
+  e.preventDefault();
+  toast(await copyText(b.dataset.copyAddr) ? (isEs ? "Dirección copiada" : "Address copied") : (isEs ? "No se pudo copiar" : "Couldn't copy"));
+});
+
 // Share buttons: a home, the current search, or the site (js/share.js).
 document.addEventListener("click", (e) => {
   const b = e.target.closest("[data-share]");
@@ -671,7 +679,7 @@ function wireEvents() {
     const on = $("#view-search").classList.toggle("show-map");
     if (on) window.scrollTo(0, 0);
     $("#mobileMapBtn").textContent = on ? "List" : "Map";
-    setTimeout(() => { map?.invalidateSize(); if (on && needsFit) fitToResults(); }, 50);
+    setTimeout(() => { if (on) { map?.invalidateSize(); if (needsFit) fitToResults(); } }, 50);
   });
 
   // Cards: save button + hover sync with map
@@ -868,8 +876,11 @@ function initMap() {
     : L.layerGroup()).addTo(map);
   const zoomClass = () => $("#map").classList.toggle("zoomed-out", map.getZoom() < 12);
   map.on("zoomend", zoomClass); zoomClass();
-  map.on("moveend", () => { if (S.f.bounds) setFilters({ bounds: boundsArr() }, { fromMap: true }); });
+  // "Search as I move the map": only real moves of a visible map. On phones the map is hidden when
+  // the list is shown, and a hidden map reports a zero-size area that would empty the list.
+  map.on("moveend", () => { if (S.f.bounds && mapVisible()) setFilters({ bounds: boundsArr() }, { fromMap: true }); });
 }
+function mapVisible() { const el = $("#map"); return !!(el && el.offsetWidth > 0 && el.offsetHeight > 0); }
 function boundsArr() {
   if (!map) return null;
   const b = map.getBounds();
@@ -995,7 +1006,10 @@ function factsHTML(l, where) {
   const lot = lotText(l.demo.LotSizeSquareFeet);
   if (l.PropertyType === "Land" || (!l.BedroomsTotal && !l.LivingArea)) return lot ? `<span>${lot}</span>` : `<span>${l.demo.LotSizeListedAcres != null ? "Lot size unclear" : "Vacant land"}</span>`;
   const b = where === "detail" ? ["beds", "baths"] : ["bd", "ba"];
-  return `<span><b>${l.BedroomsTotal}</b> ${b[0]}</span><span><b>${l.BathroomsTotalInteger}</b> ${b[1]}</span><span><b>${fmtN(l.LivingArea)}</b> sqft</span>`;
+  const n = (v) => (v == null ? `<b title="${isEs ? "No indicado en el anuncio" : "Not given in the listing"}">n/a</b>` : `<b>${v}</b>`);
+  const units = l.PropertyType === "Multi-Family" && l.demo?.Units > 1 ? `<span><b>${l.demo.Units}</b> units</span>` : "";
+  const total = units && l.BedroomsTotal != null && where === "detail" ? " total" : "";
+  return `${units}<span>${n(l.BedroomsTotal)} ${b[0]}${total}</span><span>${n(l.BathroomsTotalInteger)} ${b[1]}${total}</span><span><b>${fmtN(l.LivingArea)}</b> sqft</span>`;
 }
 
 function cardHTML(l, { compact = false } = {}) {
@@ -1308,7 +1322,11 @@ function renderDetail(l) {
         <div class="badges" style="position:static;margin-bottom:8px">${badgesFor(l)}</div>
         <p class="d-price">${fmt$(l.ListPrice)}${d.PriceReduced ? ` <s style="font-size:16px;color:var(--ink-3);font-weight:500">${fmt$(d.OriginalListPrice)}</s>` : ""}</p>
         <div class="d-facts">${factsHTML(l, "detail")}</div>
-        <p class="d-addr">${esc(l.UnparsedAddress)}</p>
+        <p class="d-addr" translate="no">${esc(l.UnparsedAddress)}</p>
+        <div class="addr-actions">
+          ${l.AddressHidden ? "" : `<button class="linkbtn" type="button" data-copy-addr="${esc(l.UnparsedAddress)}">Copy address</button><span aria-hidden="true">·</span>`}
+          <a class="linkbtn" href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(l.AddressHidden ? `${l.City}, FL ${l.PostalCode || ""}` : l.UnparsedAddress)}" target="_blank" rel="noopener noreferrer">Open in Google Maps ↗</a>
+        </div>
         <div class="status-line">
           <span><span class="dot ${statusDot}"></span> ${d.StandardStatus} ${est}</span>
           <span>·</span><span>${esc(l.Neighborhood)}</span><span>·</span><span>${esc(l.County)} County</span>
@@ -1649,6 +1667,9 @@ function panelClick(e) {
   if (h && p) { if (store.markHelpful(h.dataset.helpful)) { renderPanelProperty(p); toast("Thanks for the feedback"); } else toast("You already marked this helpful"); }
   const del = e.target.closest("[data-delete]");
   if (del && p && confirm("Delete your review?")) store.deleteReview(del.dataset.delete, S.user).then(() => { renderPanelProperty(p); toast("Review deleted"); });
+  const ed = e.target.closest("[data-edit-review]");
+  const mine = ed && p && store.getReviewsByUser(S.user?.id).find((x) => x.id === ed.dataset.editReview);
+  if (mine) openReviewForm(Object.assign(panelListing(p), { onReviewChange: () => renderPanelProperty(p) }), mine);
 }
 // Demo listings only: opens the listing straight into Zillow's full-screen photo viewer
 // (?mmlb=g,0) instead of the listing page. Photos stay hosted on Zillow.
@@ -1924,7 +1945,7 @@ function reviewHTML(r) {
     ${r.tags?.length ? `<div class="review-tags">${r.tags.map((t) => `<span class="tag">${esc(t)}</span>`).join("")}</div>` : ""}
     <div class="helpful">
       ${r.status && r.status !== "published" ? "" : `<button type="button" data-helpful="${r.id}">👍 Helpful${r.helpful ? ` (${r.helpful})` : ""}</button>`}
-      ${isMine ? `<button type="button" class="linkbtn" data-delete="${r.id}">Delete</button>` : store.isRemote() && !r.sample ? `<button type="button" class="linkbtn report-link" data-report="${r.id}">Report</button>` : ""}
+      ${isMine ? `<button type="button" class="linkbtn" data-edit-review="${r.id}">Edit</button><button type="button" class="linkbtn danger" data-delete="${r.id}">Delete</button>` : store.isRemote() && !r.sample ? `<button type="button" class="linkbtn report-link" data-report="${r.id}">Report</button>` : ""}
     </div>
   </article>`;
 }
@@ -1952,13 +1973,13 @@ function renderCalc(l) {
 }
 
 /* ---------------- review form ---------------- */
-function openReviewForm(l) {
+function openReviewForm(l, existing = null) {
   const form = $("#reviewForm");
   const today = new Date().toISOString().slice(0, 10);
   const minDate = new Date(Date.now() - 365 * 864e5).toISOString().slice(0, 10);
-  if (S.user && store.getReviews(l.ListingId).some((r) => r.userId === S.user.id)) { toast("You've already reviewed this home."); (l.onReviewChange || renderDetail)(l); return; }
+  if (!existing && S.user && store.getReviews(l.ListingId).some((r) => r.userId === S.user.id)) { toast("You've already reviewed this home."); (l.onReviewChange || renderDetail)(l); return; }
   form.innerHTML = `
-    <h2 id="reviewTitle">Review your tour</h2>
+    <h2 id="reviewTitle">${existing ? "Edit your review" : "Review your tour"}</h2>
     <p class="muted">${esc(l.UnparsedAddress)}</p>
     <div class="field-row">
       <label class="field">Date you toured<input type="date" name="tourDate" required max="${today}" min="${minDate}" value="${today}"></label>
@@ -1995,8 +2016,15 @@ function openReviewForm(l) {
     <div class="form-error" id="reviewErr" role="alert"></div>
     <div class="modal-actions">
       <button class="linkbtn" value="cancel" formnovalidate>Cancel</button>
-      <button class="btn" value="ok">Post review</button>
+      <button class="btn" value="ok">${existing ? "Save changes" : "Post review"}</button>
     </div>`;
+  if (existing) { // fill in the review being edited (the tour has to be certified again)
+    form.tourDate.value = existing.tour?.date || today;
+    form.tourType.value = existing.tour?.type || form.tourType.value;
+    for (const [k, v] of Object.entries(existing.ratings || {})) { const r = form.querySelector(`#r-${k}-${v}`); if (r) r.checked = true; }
+    form.title.value = existing.title || ""; form.body.value = existing.body || "";
+    form.pros.value = existing.pros || ""; form.cons.value = existing.cons || "";
+  }
   form.onsubmit = async (e) => {
     if (e.submitter?.value !== "ok") return;
     e.preventDefault();
@@ -2009,12 +2037,14 @@ function openReviewForm(l) {
       tags: [], certified: fd.get("certified") === "on",
     };
     try {
-      const saved = await store.addReview(input, { listing: l, user: S.user });
+      const saved = existing
+        ? await store.updateReview(existing.id, input, { listing: l, user: S.user })
+        : await store.addReview(input, { listing: l, user: S.user });
       $("#reviewModal").close();
       S.summaries = store.getReviewSummaries(S.listings);
       if (l.onReviewChange) l.onReviewChange(l);
       else { renderDetail(l); $("#reviewList").scrollIntoView({ behavior: "smooth" }); }
-      toast(saved?.held ? "Thanks! Your review will appear after a quick check." : "Review posted — thanks for helping other buyers");
+      toast(saved?.held ? "Thanks! Your review will appear after a quick check." : existing ? "Review updated" : "Review posted — thanks for helping other buyers");
     } catch (err) {
       $("#reviewErr").innerHTML = (err.errors || [err.message]).map(esc).join("<br>");
     }
@@ -2109,7 +2139,7 @@ async function initAssistant() {
     const n = S.results.length;
     const homes = S.results.slice(0, 3).map((l) => `<a class="asst-home" href="#/home/${esc(l.ListingId)}">
         ${l.primaryPhotoUrl ? `<img src="${esc(l.primaryPhotoUrl)}" alt="" loading="lazy" />` : `<span class="asst-noimg"></span>`}
-        <span><b>${fmt$(l.ListPrice)}</b> · ${l.BedroomsTotal ? `${l.BedroomsTotal} ${isEs ? "hab." : "bd"}, ${l.BathroomsTotalInteger} ${isEs ? "baños" : "ba"}` : esc(l.PropertyType)}
+        <span><b>${fmt$(l.ListPrice)}</b> · ${l.BedroomsTotal ? `${l.BedroomsTotal} ${isEs ? "hab." : "bd"}, ${l.BathroomsTotalInteger ?? "n/a"} ${isEs ? "baños" : "ba"}` : esc(l.PropertyType)}
           <br><span translate="no">${esc(l.StreetAddress || "")}${l.City ? `, ${esc(l.City)}` : ""}</span>
           <small>${isEs ? "Cortesía de" : "Courtesy of"} <span translate="no">${esc(l.ListOfficeName || "")}</span> · BeachesMLS</small></span></a>`).join("");
     const chipsTxt = chipsFor(S.f).map((c) => `<span>${esc(c.label)}</span>`).join(" · "); // one element each, so the Spanish site translates them
@@ -2606,6 +2636,32 @@ function renderSaved() {
   $("#view-saved").innerHTML = `<h1>Saved homes</h1><p class="muted" style="margin-bottom:18px">${rows.length} saved · stored in this browser</p>
     ${rows.length ? `<div class="cards">${rows.map((l) => cardHTML(l)).join("")}</div>` : `<div class="empty"><h2>Nothing saved yet</h2><p>Tap the heart on any home to keep it here.</p><a class="btn" href="#/" style="text-decoration:none;display:inline-block">Browse homes</a></div>`}`;
 }
+// The home a review belongs to, for editing from My reviews (the listing if it's still for sale).
+function reviewHome(r) {
+  const l = S.byId.get(r.listingId);
+  const base = l || { ListingId: r.listingId, UnparsedAddress: r.address || "this home", StreetAddress: String(r.address || "this home").split(",")[0] };
+  return { ...base, onReviewChange: () => { S.summaries = store.getReviewSummaries(S.listings); renderMyReviews(); } };
+}
+document.addEventListener("click", async (e) => {
+  const view = e.target.closest("#view-myreviews, #view-detail");
+  const ed = e.target.closest("[data-edit-review]");
+  if (ed && view) {
+    e.preventDefault();
+    const r = store.getReviewsByUser(S.user?.id).find((x) => x.id === ed.dataset.editReview);
+    if (!r) return;
+    const home = view.id === "view-myreviews" ? reviewHome(r) : (S.byId.get(r.listingId) || reviewHome(r));
+    openReviewForm(home, r);
+    return;
+  }
+  const del = e.target.closest("#view-myreviews [data-delete]");
+  if (del && confirm("Delete your review?")) {
+    await store.deleteReview(del.dataset.delete, S.user);
+    S.summaries = store.getReviewSummaries(S.listings);
+    renderMyReviews();
+    toast("Review deleted");
+  }
+});
+
 function renderMyReviews() {
   const el = $("#view-myreviews");
   if (!S.user) {

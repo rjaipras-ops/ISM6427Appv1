@@ -80,6 +80,36 @@ export function fixCoords(lat, lng) {
 const SOLAR_TEXT = /\bsolar\s+(panels?|system|array|power|energy|electric|roof)\b|photovoltaic|\bpv\s+(system|panels?|array)\b|(owned|leased|paid[- ]off)\s+solar|tesla\s+(solar|powerwall)|solar\s+(is\s+)?(owned|paid)/i;
 const EV_TEXT = /\bev\s*(charg\w*|ready|outlet|plug)|electric\s+(vehicle|car)\s+charg\w*|\bcar\s+charg(er|ing)\b|tesla\s+(wall\s*)?(charger|connector)|level\s*2\s+charg\w*/i;
 
+const num = (v) => (v === null || v === undefined || v === "" ? null : Number.isFinite(Number(v)) ? Number(v) : null);
+
+/**
+ * Bedrooms and bathrooms. Unknown is null, not 0, so a search for 2+ beds doesn't silently skip the
+ * home. Multi-family listings carry them per unit (Unit 1-4 details): the totals are the sums.
+ * Returns { beds, baths, units }.
+ */
+export function bedsBaths(rec, type) {
+  const unitList = [1, 2, 3, 4].map((i) => {
+    const s = i === 1 ? "" : String(i);
+    return {
+      beds: num(rec[`Unit_sp_${i}_sp_Details_co_Beds_sp_Total${s}`]),
+      full: num(rec[`Unit_sp_${i}_sp_Details_co_Baths_sp_Full${s}`]),
+      half: num(rec[`Unit_sp_${i}_sp_Details_co_Baths_sp_Half${s}`]),
+    };
+  }).filter((u) => u.beds != null || u.full != null);
+  let beds = num(rec.BedroomsTotal);
+  let baths = num(rec.BathroomsTotalInteger) || ((num(rec.BathroomsFull) || 0) + (num(rec.BathroomsHalf) ? 1 : 0)) || null;
+  if (!beds && unitList.length) beds = unitList.reduce((a, u) => a + (u.beds || 0), 0) || null;
+  if (!baths && unitList.length) {
+    const full = unitList.reduce((a, u) => a + (u.full || 0), 0), half = unitList.reduce((a, u) => a + (u.half || 0), 0);
+    baths = full + Math.ceil(half / 2) || null;
+  }
+  // A multi-family building with "0" bedrooms means the count is missing (a studio condo can be 0).
+  if (type === "Multi-Family" && !beds) beds = null;
+  if (type === "Land") return { beds: null, baths: null, units: null };
+  const units = num(rec.NumberOfUnitsTotal) || (unitList.length > 1 ? unitList.length : null);
+  return { beds, baths, units: type === "Multi-Family" ? units : null };
+}
+
 /** Full listing (for the detail view). Returns null if the listing may not be displayed. */
 export function normalizeListing(rec, { syncedAt } = {}) {
   if (rec.InternetEntireListingDisplayYN === false) return null; // seller opted out of internet display
@@ -102,6 +132,8 @@ export function normalizeListing(rec, { syncedAt } = {}) {
   const cooling = list(rec.Cooling);
   const leasing = list(rec.Leasing_sp_Permitted_sp_Details_co_Leasing_sp_Permitted_sp_Details);
   const leaseLimits = list(rec.Other_sp_Leasing_sp_Restrictions_co_Other_sp_Leasing_sp_Restrictions);
+  const type = mapType(rec.PropertySubType, rec.PropertyType);
+  const bb = bedsBaths(rec, type);
 
   return {
     ListingId: String(rec.ListingKey),
@@ -119,10 +151,10 @@ export function normalizeListing(rec, { syncedAt } = {}) {
     PostalCode: rec.PostalCode ? String(rec.PostalCode).slice(0, 5) : "",
     County: county,
     Neighborhood: titleCase(rec.SubdivisionName) || city,
-    BedroomsTotal: Number(rec.BedroomsTotal) || 0,
-    BathroomsTotalInteger: Number(rec.BathroomsTotalInteger) || (Number(rec.BathroomsFull) || 0) + (Number(rec.BathroomsHalf) ? 1 : 0),
+    BedroomsTotal: bb.beds,
+    BathroomsTotalInteger: bb.baths,
     LivingArea: living,
-    PropertyType: mapType(rec.PropertySubType, rec.PropertyType),
+    PropertyType: type,
     Latitude: lat,
     Longitude: lng,
     ListOfficeName: rec.ListOfficeName || "",
@@ -156,6 +188,7 @@ export function normalizeListing(rec, { syncedAt } = {}) {
       FireplaceYN: yes(rec.FireplaceYN),
       CentralAir: /central/i.test(cooling),
       GarageSpaces: Number(rec.GarageSpaces) || 0,
+      Units: bb.units,
       Basement: false,
       SeniorCommunityYN: yes(rec.SeniorCommunityYN) || yes(rec.General_sp_Property_sp_Information_co_Senior_sp_Community_sp_YN),
       Foreclosure: /reo|foreclos|bank owned|auction/i.test(list(rec.SpecialListingConditions)),

@@ -109,9 +109,9 @@ function describe(l) {
 export function renderListingPage(appHtml, l, { canonical, reviews = [] }) {
   checkLot(l); // no impossible lot sizes in titles (square feet typed as acres)
   const lotAcres = l.demo.LotSizeSquareFeet ? +(l.demo.LotSizeSquareFeet / 43560).toFixed(2) : 0;
-  const title = l.PropertyType === "Land" || !l.BedroomsTotal
+  const title = l.PropertyType === "Land" || (!l.BedroomsTotal && !l.LivingArea)
     ? `${l.Address} | ${money(l.ListPrice)} | ${lotAcres ? `${lotAcres} acre ` : ""}land | iToured`
-    : `${l.Address} | ${money(l.ListPrice)} | ${l.BedroomsTotal || 0} bd ${l.BathroomsTotalInteger || 0} ba | iToured`;
+    : `${l.Address} | ${money(l.ListPrice)} | ${l.BedroomsTotal ? `${l.BedroomsTotal} bd ${l.BathroomsTotalInteger || "n/a"} ba` : l.PropertyType} | iToured`;
   const n = reviews.length;
   const desc = n
     ? `${describe(l)} ${n} tour review${n > 1 ? "s" : ""} from buyers who walked through it, rated ${avgRating(reviews).toFixed(1)} out of 5.`
@@ -347,7 +347,7 @@ export async function renderCityPage(slug) {
   const where = `${g.name}, FL`;
   const row = (l) => {
     const rvs = rv(l).length ? rv(l) : null;
-    return `<li><a href="${esc(listingPath(l))}">${esc(l.StreetAddress)}</a> · <b>${money(l.ListPrice)}</b> · ${l.BedroomsTotal || 0} bd, ${l.BathroomsTotalInteger || 0} ba${l.LivingArea ? `, ${Number(l.LivingArea).toLocaleString("en-US")} sq ft` : ""}${l.PropertyType ? ` · ${esc(l.PropertyType)}` : ""}${rvs ? ` · <b>★ ${avgRating(rvs).toFixed(1)}</b> (${rvs.length} tour review${rvs.length > 1 ? "s" : ""})` : ""}<br><small class="muted">Listing courtesy of ${esc(l.ListOfficeName || "the listing brokerage")}</small></li>`;
+    return `<li><a href="${esc(listingPath(l))}">${esc(l.StreetAddress)}</a> · <b>${money(l.ListPrice)}</b> · ${l.BedroomsTotal != null ? `${l.BedroomsTotal} bd, ${l.BathroomsTotalInteger ?? "n/a"} ba` : "beds/baths n/a"}${l.LivingArea ? `, ${Number(l.LivingArea).toLocaleString("en-US")} sq ft` : ""}${l.PropertyType ? ` · ${esc(l.PropertyType)}` : ""}${rvs ? ` · <b>★ ${avgRating(rvs).toFixed(1)}</b> (${rvs.length} tour review${rvs.length > 1 ? "s" : ""})` : ""}<br><small class="muted">Listing courtesy of ${esc(l.ListOfficeName || "the listing brokerage")}</small></li>`;
   };
   const body = `    <p class="lede">There are ${ls.length.toLocaleString("en-US")} homes for sale in ${esc(where)}${g.county ? ` (${esc(g.county)} County)` : ""} on iToured, priced from ${money(prices[0])} to ${money(prices[prices.length - 1])} with a median asking price of ${money(median)}${typeText ? `: ${esc(typeText)}` : ""}.</p>
     <p>iToured (itoured.com) shows what listing photos can't: reviews from buyers who walked through the home in person. ${reviewed.length ? `${reviewed.length} ${esc(g.name)} home${reviewed.length > 1 ? "s have" : " has"} tour reviews so far.` : `No ${esc(g.name)} homes have tour reviews yet. If you've toured one, <a href="/how-it-works">post the first review</a>.`}</p>

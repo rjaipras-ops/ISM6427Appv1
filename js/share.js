@@ -16,7 +16,8 @@ export function shareTargets({ title, text, url }) {
   };
 }
 
-async function copy(url) {
+/** Copies text to the clipboard (with an older-browser fallback). Returns true on success. */
+export async function copyText(url) {
   try { await navigator.clipboard.writeText(url); return true; } catch { /* fall through */ }
   try {
     const ta = Object.assign(document.createElement("textarea"), { value: url });
@@ -38,7 +39,7 @@ export async function share({ title, text, url }, toast = () => {}) {
     catch (e) { if (e?.name === "AbortError") return "cancelled"; /* not allowed here: use the menu */ }
   }
   const dlg = document.getElementById("shareModal");
-  if (!dlg?.showModal) { if (await copy(url)) toast(isEs ? "Enlace copiado" : "Link copied"); return "copied"; }
+  if (!dlg?.showModal) { if (await copyText(url)) toast(isEs ? "Enlace copiado" : "Link copied"); return "copied"; }
   const t = shareTargets({ title, text, url });
   dlg.querySelector("[data-share-title]").textContent = title;
   dlg.querySelector("[data-share-url]").value = url;
@@ -46,7 +47,7 @@ export async function share({ title, text, url }, toast = () => {}) {
   dlg.querySelector("[data-share-email]").href = t.email;
   dlg.querySelector("[data-share-whatsapp]").href = t.whatsapp;
   dlg.querySelector("[data-share-copy]").onclick = async () => {
-    const ok = await copy(url);
+    const ok = await copyText(url);
     toast(ok ? (isEs ? "Enlace copiado" : "Link copied") : (isEs ? "Copie el enlace del cuadro" : "Copy the link from the box"));
     if (ok) dlg.close();
   };
