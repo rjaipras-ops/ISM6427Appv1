@@ -37,6 +37,9 @@ batch contains.
   gpt-oss-120b if GROQ_API_KEY is set, otherwise Gemini 2.5 Flash with thinking; 150 a day cap);
   "possible matches" (homes whose description mentions the wish are shown first and tagged); a
   "Requests we can't filter yet" list on the admin Search insights tab; privacy policy updated (Dec 6).
+- Sharing: a Share button on listing pages, "Share" on search results (shares the search with its
+  filters) and "Share iToured" in the About box; phones open the device's share sheet, other browsers
+  get Copy link / Text message / Email / WhatsApp (js/share.js).
 
 (Last deploy, Dec 3 2026 (second): chat assistant on itoured.com (bubble; answers questions and runs
 searches with Gemini, GEMINI_API_KEY_2); Spanish "Hasta $250K" chip labels; privacy policy (chat);

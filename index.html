@@ -177,20 +177,23 @@
           <h1 class="list-title" id="listTitle">South Florida homes for sale</h1>
           <p class="muted" id="resultCount"></p>
         </div>
-        <label class="sort">Sort
-          <select id="sort">
-            <option value="relevant">Recommended</option>
-            <option value="newest">Newest listings</option>
-            <option value="cutPct">Biggest price cut (%)</option>
-            <option value="priceAsc">Price (low to high)</option>
-            <option value="priceDesc">Price (high to low)</option>
-            <option value="ppsf">Price per sq ft</option>
-            <option value="sqft">Largest home</option>
-            <option value="lot">Largest lot</option>
-            <option value="rating">Top tour rating</option>
-            <option value="reviews">Most tour reviews</option>
-          </select>
-        </label>
+        <div class="list-tools">
+          <button class="share-btn share-search" type="button" data-share="search" aria-label="Share this search"><span class="share-ico"></span><span class="share-txt">Share</span></button>
+          <label class="sort">Sort
+            <select id="sort">
+              <option value="relevant">Recommended</option>
+              <option value="newest">Newest listings</option>
+              <option value="cutPct">Biggest price cut (%)</option>
+              <option value="priceAsc">Price (low to high)</option>
+              <option value="priceDesc">Price (high to low)</option>
+              <option value="ppsf">Price per sq ft</option>
+              <option value="sqft">Largest home</option>
+              <option value="lot">Largest lot</option>
+              <option value="rating">Top tour rating</option>
+              <option value="reviews">Most tour reviews</option>
+            </select>
+          </label>
+        </div>
       </div>
       <div class="cards" id="cards"></div>
       <div class="empty" id="empty" hidden>
@@ -440,9 +443,26 @@
       <p class="muted about-text">iToured is a home search where buyers who toured a home share what the listing doesn't tell you. Listings are provided by BeachesMLS.</p>
       <div class="about-actions">
         <button class="btn" type="button" id="aboutContact">Contact</button>
+        <button class="btn btn-ghost share-btn" type="button" data-share="site"><span class="share-ico"></span><span class="share-txt">Share iToured</span></button>
       </div>
       <p class="about-links about-pages"><a href="#" data-install>📲 Get the iToured app</a> · <a href="/about">About iToured</a> · <a href="/how-it-works">How it works</a> · <a href="/faq">FAQ</a> · <a href="/fl">Homes by city</a></p>
       <p class="muted about-links"><a href="privacy.html">Privacy policy</a> · <a href="terms.html">Terms of service</a></p>
+    </div>
+  </dialog>
+
+  <!-- Share menu, for browsers without the device share sheet (js/share.js) -->
+  <dialog class="modal" id="shareModal" aria-labelledby="shareTitle">
+    <div class="modal-body share-body">
+      <button class="iconbtn auth-close" type="button" aria-label="Close" onclick="this.closest('dialog').close()">✕</button>
+      <h2 id="shareTitle">Share</h2>
+      <p class="muted share-what" data-share-title translate="no"></p>
+      <input class="share-url" type="text" readonly data-share-url aria-label="Link" onclick="this.select()" />
+      <div class="share-actions">
+        <button class="btn" type="button" data-share-copy>Copy link</button>
+        <a class="btn btn-ghost" data-share-sms href="#">Text message</a>
+        <a class="btn btn-ghost" data-share-email href="#">Email</a>
+        <a class="btn btn-ghost" data-share-whatsapp href="#" target="_blank" rel="noopener noreferrer">WhatsApp</a>
+      </div>
     </div>
   </dialog>
 

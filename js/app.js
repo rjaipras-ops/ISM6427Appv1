@@ -12,6 +12,7 @@ import { taxEstimates } from "./taxes.js";
 import { houseSVG, typeIcon } from "./art.js";
 import { SITE } from "./config.js";
 import { outreachEmail, FOLLOW_UP_DAYS } from "./outreach.js";
+import { share, SHARE_ICON } from "./share.js";
 import { startTranslating, setLang, isEs, LOCALE } from "./i18n.js";
 import { parseSearch } from "./nlsearch.js";
 import { homeKey, homeSlug, reviewHomeKey } from "./homekey.js";
@@ -32,6 +33,39 @@ const stars = (v, size = "") => {
   for (let i = 1; i <= 5; i++) s += i <= full ? "★" : (i - 0.5 === full ? "★" : `<span class="off">★</span>`);
   return `<span class="stars ${size}" aria-label="${v.toFixed(1)} out of 5 stars">${s}</span>`;
 };
+// Share buttons: a home, the current search, or the site (js/share.js).
+document.addEventListener("click", (e) => {
+  const b = e.target.closest("[data-share]");
+  if (!b) return;
+  e.preventDefault();
+  const origin = location.origin;
+  const kind = b.dataset.share;
+  if (kind === "listing") {
+    const l = S.byId?.get(b.dataset.id);
+    if (!l) return;
+    const where = l.AddressHidden ? `${l.City}, FL` : `${l.StreetAddress}, ${l.City}`;
+    const path = listingHref(l);
+    share({
+      title: `${fmt$(l.ListPrice)} · ${where}`,
+      text: isEs ? "Mira esta casa en iToured:" : "Take a look at this home on iToured:",
+      url: path.startsWith("#") ? `${origin}/${path}` : `${origin}${path}`,
+    }, toast);
+  } else if (kind === "search") {
+    share({
+      title: $("#listTitle")?.textContent || "South Florida homes for sale",
+      text: isEs ? "Mira estas casas en iToured:" : "Here are the homes I'm looking at on iToured:",
+      url: location.href.replace(/#\/home\/.*$/, ""),
+    }, toast);
+  } else {
+    share({
+      title: "iToured",
+      text: isEs ? "iToured: casas en venta en el sur de Florida, con reseñas de quienes las visitaron." : "iToured: South Florida homes for sale, with reviews from people who toured them.",
+      url: `${origin}/`,
+    }, toast);
+  }
+});
+document.querySelectorAll(".share-ico:empty").forEach((el) => { el.innerHTML = SHARE_ICON; });
+
 function toast(msg) {
   const t = $("#toast");
   t.textContent = msg; t.hidden = false;
@@ -1263,7 +1297,10 @@ function renderDetail(l) {
   $("#view-detail").innerHTML = `
     <div class="crumbs">
       <a class="linkbtn" href="#/" data-back>← Back to search</a>
-      <button class="save-btn" style="position:static" type="button" data-id="${l.ListingId}" aria-pressed="${saved}" aria-label="${saved ? "Remove from saved" : "Save home"}">${HEART}</button>
+      <div class="crumb-actions">
+        <button class="share-btn" type="button" data-share="listing" data-id="${l.ListingId}"><span class="share-ico">${SHARE_ICON}</span><span class="share-txt">Share</span></button>
+        <button class="save-btn" style="position:static" type="button" data-id="${l.ListingId}" aria-pressed="${saved}" aria-label="${saved ? "Remove from saved" : "Save home"}">${HEART}</button>
+      </div>
     </div>
     ${gallery}
     <div class="detail-grid">
