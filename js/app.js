@@ -751,11 +751,13 @@ function observeSearchbar() {
 /* ---------------- auth ---------------- */
 document.addEventListener("click", (e) => { if (e.target.closest("[data-signin]")) { e.preventDefault(); requireAuth(() => {}); } });
 let authThen = null;
-function requireAuth(then) {
+function requireAuth(then, why = "") {
   if (S.user) return then();
   authThen = then;
   $("#authForm").reset();
   $("#authStatus").textContent = "";
+  $("#authWhy").textContent = why;
+  $("#authWhy").hidden = !why;
   const cfg = store.authConfig();
   // Browser-only demo, or local testing: show the simple name/email form.
   $("#authForm").hidden = store.isRemote() && !cfg.devLogin;
@@ -1474,8 +1476,8 @@ function renderDetail(l) {
     <div class="tour-bar" id="tourBar"><div class="tour-bar-text"><b>${fmt$(l.ListPrice)}</b><span>${esc(l.AddressHidden ? l.City : `${l.StreetAddress}, ${l.City}`)}</span></div>
       <button class="btn" type="button" id="reqTourBar">Request a tour</button></div>`;
 
-  $("#writeReview")?.addEventListener("click", () => requireAuth(() => openReviewForm(l)));
-  $("#sideReview")?.addEventListener("click", () => mine ? $("#reviewList").scrollIntoView({ behavior: "smooth" }) : requireAuth(() => openReviewForm(l)));
+  $("#writeReview")?.addEventListener("click", () => openReviewForm(l));
+  $("#sideReview")?.addEventListener("click", () => mine ? $("#reviewList").scrollIntoView({ behavior: "smooth" }) : openReviewForm(l));
   const requestTour = () => {
     const home = `${l.UnparsedAddress}${l.MlsNumber ? ` (MLS #${l.MlsNumber})` : ""}`;
     contactAgent(`Tour request: ${home}`, isEs ? `Me gustaría visitar ${l.UnparsedAddress} (precio ${fmt$(l.ListPrice)}).` : `I'd like to tour ${l.UnparsedAddress} (listed at ${fmt$(l.ListPrice)}).`, home);
@@ -1760,7 +1762,7 @@ function panelClick(e) {
   const act = e.target.closest("[data-tp]")?.dataset.tp;
   const p = panel.property;
   if (act === "clear") { $("#tpAddr").value = ""; renderPanelHome(); $("#tpAddr").focus(); }
-  if (act === "review" && p) requireAuth(() => openReviewForm(panelListing(p)));
+  if (act === "review" && p) openReviewForm(panelListing(p));
   if (act === "tour" && p) {
     contactAgent(`Tour request: ${p.address}`, isEs ? `Me gustaría visitar ${p.address}.` : `I'd like to tour ${p.address}.`, p.address);
   }
@@ -2083,6 +2085,7 @@ function openReviewForm(l, existing = null) {
   form.innerHTML = `
     <h2 id="reviewTitle">${existing ? "Edit your review" : "Review your tour"}</h2>
     <p class="muted">${esc(l.UnparsedAddress)}</p>
+    ${S.user ? "" : `<p class="signin-needed" id="reviewSignin"><b>You'll need to sign in with Google to post this review.</b> Write it first; what you type stays here while you sign in. Reviews show only your first name and last initial; your email is never shown.</p>`}
     <div class="field-row">
       <label class="field">Date you toured<input type="date" name="tourDate" required max="${today}" min="${minDate}" value="${today}"></label>
       <label class="field">How you toured<select name="tourType" required>
@@ -2118,7 +2121,7 @@ function openReviewForm(l, existing = null) {
     <div class="form-error" id="reviewErr" role="alert"></div>
     <div class="modal-actions">
       <button class="linkbtn" value="cancel" formnovalidate>Cancel</button>
-      <button class="btn" value="ok">${existing ? "Save changes" : "Post review"}</button>
+      <button class="btn" value="ok" id="reviewPost">${existing ? "Save changes" : S.user ? "Post review" : "Sign in and post"}</button>
     </div>`;
   if (existing) { // fill in the review being edited (the tour has to be certified again)
     form.tourDate.value = existing.tour?.date || today;
@@ -2130,6 +2133,16 @@ function openReviewForm(l, existing = null) {
   form.onsubmit = async (e) => {
     if (e.submitter?.value !== "ok") return;
     e.preventDefault();
+    if (!S.user) {
+      // Not signed in: sign in now, then post what they wrote (the form stays open behind).
+      requireAuth(() => {
+        $("#reviewSignin")?.remove();
+        $("#reviewPost").textContent = "Post review";
+        if (store.getReviews(l.ListingId).some((r) => r.userId === S.user?.id)) { $("#reviewErr").textContent = "You've already reviewed this home. Edit that review from My reviews."; return; }
+        form.requestSubmit($("#reviewPost"));
+      }, "Sign in to post your review. It stays open behind this window, so nothing you typed is lost.");
+      return;
+    }
     const fd = new FormData(form);
     const ratings = {};
     for (const c of store.RATING_CATEGORIES) { const v = fd.get(`rate-${c.key}`); if (v) ratings[c.key] = Number(v); }

@@ -22,7 +22,8 @@ batch contains.
 
 ## Pending for the next deploy
 
-(Nothing yet.)
+1. Reviews: write first, sign in at "Post". Signed-out visitors see up front that posting needs a Google
+   sign-in; the button reads "Sign in and post" and the review posts right after sign-in, nothing lost.
 
 (Last deploy, Dec 9 2026, tester feedback: multi-family beds/baths from unit details (index schema 7, full
 re-pull on the first sync); map and list agree with "Search as I move the map"; address copy and Google Maps;

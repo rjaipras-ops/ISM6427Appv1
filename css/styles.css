@@ -1281,3 +1281,7 @@ body.on-search .globalfoot { display: none; }
   .list-head, #recentReviews { scroll-margin-top: calc(var(--topbar-h) + var(--searchbar-h, 104px) + 8px); }
 }
 @media (min-width: 861px) { .list-wrap { padding-bottom: 84px; } } /* room for the chat button below the last card */
+/* Review form, signed out: say up front that posting needs sign-in */
+.signin-needed { background: #fff7e6; border: 1px solid #f1d49a; border-radius: 10px; padding: 10px 12px; font-size: 14px; margin: 6px 0 12px; }
+.auth-why { background: var(--brand-tint, #e6f3ef); border-radius: 10px; padding: 10px 12px; font-size: 14px; margin: 0 0 12px; }
+.auth-why[hidden] { display: none; }
