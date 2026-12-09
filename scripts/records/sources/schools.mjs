@@ -112,7 +112,23 @@ export async function loadGrades(cfg, now = new Date()) {
       try { return { url, ...parseGrades(await readFirstSheet(file)) }; } finally { await rm(dir, { recursive: true, force: true }); }
     } catch (e) { lastErr = e; }
   }
-  throw new Error(`School grades: ${lastErr?.message || "not found"}`);
+  // fldoe.org may refuse automated downloads: use the copy kept in the repo
+  // (made with scripts/records/tools/grades-to-json.mjs from the spreadsheet downloaded in a browser).
+  for (const year of [latest, latest - 1]) {
+    const saved = savedGrades(year);
+    if (saved) return saved;
+  }
+  throw new Error(`School grades: ${lastErr?.message || "not found"}, and no saved copy in config/`);
+}
+
+/** The repo's saved copy of a year's grades ({ url, year, byCode }), or null. */
+export function savedGrades(year) {
+  try {
+    const d = JSON.parse(readFileSync(new URL(`../config/school-grades-${year}.json`, import.meta.url), "utf8"));
+    const byCode = new Map(Object.entries(d.schools || {}).map(([code, [name, grade, type, charter]]) =>
+      [code, { name, grade: /^[A-F]$/.test(grade || "") ? grade : null, type: type || null, charter: !!charter }]));
+    return byCode.size ? { url: `${d.page} (saved copy)`, year: d.year, byCode } : null;
+  } catch { return null; }
 }
 
 const pick = (props, names) => { for (const n of names) { const v = props[n]; if (v != null && String(v).trim()) return v; } return null; };

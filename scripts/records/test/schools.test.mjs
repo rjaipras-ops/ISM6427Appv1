@@ -89,3 +89,19 @@ test("downloadLayer pages through an ArcGIS layer as GeoJSON", async (t) => {
   assert.equal(f.length, 3);
   assert.match(urls[0], /outSR=4326/); assert.match(urls[0], /f=geojson/); assert.match(urls[1], /resultOffset=2/);
 });
+
+test("when fldoe.org refuses the download, the repo's saved copy of the grades is used", async (t) => {
+  const { loadGrades } = await import("../sources/schools.mjs");
+  const { writeFileSync, rmSync } = await import("node:fs");
+  const saved = new URL("../config/school-grades-2026.json", import.meta.url);
+  let existed = true;
+  try { (await import("node:fs")).readFileSync(saved); } catch { existed = false; }
+  if (!existed) writeFileSync(saved, JSON.stringify({ page: "https://www.fldoe.org/x", year: 2026, schools: { "50-2141": ["ACREAGE PINES ELEMENTARY SCHOOL", "A", "elementary", 0], "50-0101": ["ALLAMANDA", "I", "elementary", 0] } }));
+  t.after(() => { if (!existed) rmSync(saved); });
+  t.mock.method(globalThis, "fetch", async () => new Response("Forbidden", { status: 403 }));
+  const g = await loadGrades(loadSchoolConfig(), new Date("2026-12-09T12:00:00Z"));
+  assert.equal(g.year, 2026);
+  assert.match(g.url, /saved copy/);
+  assert.equal(g.byCode.get("50-2141").grade, existed ? g.byCode.get("50-2141").grade : "A");
+  if (!existed) assert.equal(g.byCode.get("50-0101").grade, null);
+});
