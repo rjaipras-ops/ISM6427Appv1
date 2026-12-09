@@ -1,0 +1,29 @@
+# Manual check: which MLS feed fields have values for multi-family listings (field names and counts
+# only; logs are public). Run from the Actions tab when needed.
+name: Feed field check
+
+on:
+  workflow_dispatch:
+    inputs:
+      match:
+        description: "Field-name pattern (regex)"
+        required: false
+        default: "bed|bath|unit|room|rent|income|lease"
+
+permissions:
+  contents: read
+
+jobs:
+  fields:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: List fields
+        run: node scripts/records/tools/feed-fields.mjs "$MATCH"
+        env:
+          SPARK_API_BEARER_TOKEN: ${{ secrets.SPARK_API_BEARER_TOKEN }}
+          MATCH: ${{ github.event.inputs.match }}
