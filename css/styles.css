@@ -1230,3 +1230,54 @@ body.on-search .globalfoot { display: none; }
   .asst-panel { right: 0; bottom: 0; width: 100vw; height: 100%; height: 100dvh; border-radius: 0; }
 }
 @media (max-width: 560px) { .asst-bubble span { display: none; } .asst-bubble { padding: 14px; } } /* icon only: clears the centered Map button */
+
+/* Card photos: flip through with the arrows or a sideways swipe */
+.card-photo { touch-action: pan-y; }
+.ph-nav { position: absolute; top: 50%; transform: translateY(-50%); z-index: 2; width: 34px; height: 34px; border-radius: 50%; border: 0;
+  background: rgba(255,255,255,.92); color: var(--ink); font-size: 24px; line-height: 1; padding: 0 0 3px; cursor: pointer;
+  box-shadow: 0 1px 3px rgba(0,0,0,.2); display: grid; place-items: center; opacity: 0; transition: opacity .15s; }
+.ph-nav[hidden] { display: none; }
+.ph-nav.prev { left: 8px; } .ph-nav.next { right: 8px; }
+.card:hover .ph-nav, .ph-nav:focus-visible { opacity: 1; }
+@media (hover: none) { .ph-nav { opacity: .85; width: 30px; height: 30px; font-size: 22px; } }
+.ph-loading::after { content: ""; position: absolute; inset: 0; background: rgba(255,255,255,.25); }
+/* Bigger heart: easier to hit with a thumb */
+.save-btn { width: 44px; height: 44px; top: 6px; right: 6px; z-index: 3; }
+.save-btn svg { width: 24px; height: 24px; }
+.save-btn.pop svg { animation: heart-pop .3s ease; }
+@keyframes heart-pop { 50% { transform: scale(1.3); } }
+/* Saved count on the Saved tab and menu link */
+.saved-badge { display: inline-grid; place-items: center; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 999px;
+  background: var(--accent); color: #fff; font-size: 11px; font-weight: 700; line-height: 1; margin-left: 6px; vertical-align: 1px; }
+.saved-badge[hidden] { display: none; }
+.tabbar a { position: relative; }
+.tabbar .saved-badge { position: absolute; top: 2px; left: calc(50% + 6px); margin: 0; }
+.keep-saves { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; background: var(--brand-50, #eef6f4); border: 1px solid var(--line);
+  border-radius: 12px; padding: 12px 14px; margin: 0 0 18px; }
+.keep-saves p { margin: 0; flex: 1 1 240px; }
+/* Phones: the chat button and the install prompt never overlap */
+@media (max-width: 860px) { body.has-install-bar .asst-bubble { bottom: calc(var(--tabbar-h) + env(safe-area-inset-bottom) + 84px); } }
+/* Recently reviewed homes (top of the search page) */
+.recent-reviews { margin: 4px 0 18px; }
+.recent-reviews h2 { font-size: 18px; margin: 0 0 10px; }
+.rr-row { display: flex; gap: 12px; overflow-x: auto; scroll-snap-type: x mandatory; padding-bottom: 6px; -webkit-overflow-scrolling: touch; }
+.rr-card { flex: 0 0 230px; scroll-snap-align: start; border: 1px solid var(--line); border-radius: 12px; overflow: hidden; background: #fff; color: inherit; text-decoration: none; display: flex; flex-direction: column; }
+.rr-card:hover { box-shadow: 0 4px 14px rgba(0,0,0,.1); }
+.rr-media { position: relative; aspect-ratio: 16 / 9; background: var(--line-2); }
+.rr-media .photo-count { display: none; }
+.rr-media > svg, .rr-media .sat-fallback > svg { width: 100%; height: 100%; display: block; }
+.rr-body { padding: 8px 10px 10px; display: flex; flex-direction: column; gap: 3px; font-size: 13.5px; min-width: 0; }
+.rr-stars { color: #f5a623; letter-spacing: 1px; } .rr-stars span { color: var(--line); }
+.rr-title { font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rr-addr, .rr-courtesy { color: var(--ink-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rr-courtesy { font-size: 12px; color: var(--ink-3); }
+.rr-courtesy .mls-logo { height: 12px; vertical-align: -1px; }
+@media (max-width: 860px) {
+  /* Scrolled into the results: the sticky bar keeps just the search box and filter row */
+  body.sb-compact .searchbar .nl-note, body.sb-compact .searchbar .chips { display: none; }
+  /* The floating Map and chat buttons never hide the last card */
+  .list-wrap { padding-bottom: 104px; }
+  /* Headings that a link scrolls to stay below the sticky bars */
+  .list-head, #recentReviews { scroll-margin-top: calc(var(--topbar-h) + var(--searchbar-h, 104px) + 8px); }
+}
+@media (min-width: 861px) { .list-wrap { padding-bottom: 84px; } } /* room for the chat button below the last card */

@@ -22,7 +22,19 @@ batch contains.
 
 ## Pending for the next deploy
 
-(Nothing yet.)
+Tester feedback (Dec 9 2026):
+1. Multi-family beds/baths from the per-unit fields; unknown shows "n/a" and bed/bath filters keep
+   unknowns. Index schema 7: the first sync after deploy re-pulls every listing.
+2. "Search as I move the map": the list now matches the map.
+3. Listing address: selects as one block; Copy address and Open in Google Maps.
+4. Edit and delete your own reviews, from My reviews and the listing page.
+5. Install banner: never on a first visit; shown on a return visit or after a save; chat button moves above it.
+6. Card photos: arrows and swipe; bigger heart; count badge on Saved.
+7. Saves follow a signed-in account (/api/saved); the Saved page asks signed-out users to sign in to keep them.
+8. "Recently reviewed homes" strip at the top of the unfiltered search page (hidden until there are real reviews).
+9. Phones: the sticky bar drops the "Searching for" note and chips once you scroll; room below the last card
+   for the Map and chat buttons.
+10. Service worker cache v10.
 
 (Last deploy, Dec 9 2026: school filter and Schools section (/api/schools); FEMA flood zones and the
 "Not in a flood zone" fix (/api/flood); new filters (55+ only, short sales, no pool, view type, pets and

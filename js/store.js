@@ -145,6 +145,7 @@ export async function signOut() {
   if (remote) {
     await api("/api/auth/logout", { method: "POST" }).catch(() => {});
     remoteUser = null;
+    write(KEYS.saved, []); // they're kept on the account; don't leave them on a shared device
     try { window.google?.accounts?.id?.disableAutoSelect(); } catch { /* ignore */ }
   } else {
     try { localStorage.removeItem(KEYS.user); } catch { /* ignore */ }
@@ -447,8 +448,20 @@ export function toggleSaved(listingId) {
   const s = getSaved();
   s.has(listingId) ? s.delete(listingId) : s.add(listingId);
   write(KEYS.saved, [...s]);
-  return s.has(listingId);
+  const on = s.has(listingId);
+  if (remote && remoteUser) api("/api/saved", { method: "POST", body: JSON.stringify(on ? { add: [listingId] } : { remove: [listingId] }) }).catch(() => {});
+  return on;
 }
+/** Signed in: saves made in this browser join the account's, and the account's come back here. */
+export async function syncSaved() {
+  if (!remote || !remoteUser) return getSaved();
+  try {
+    const { ids } = await api("/api/saved", { method: "POST", body: JSON.stringify({ add: [...getSaved()] }) });
+    write(KEYS.saved, ids);
+  } catch { /* keep this browser's list */ }
+  return getSaved();
+}
+export const savesFollowAccount = () => remote;
 
 /* ---------------- Listings ---------------- */
 // Listings come from the site's IDX API (Netlify Functions → BeachesMLS / Flexmls Spark feed).

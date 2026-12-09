@@ -147,6 +147,12 @@ export const ES = {
   "Flood zone (FEMA map)": "Zona de inundación (mapa de FEMA)", "No FEMA zone mapped here": "FEMA no tiene zona marcada aquí",
   "Edit": "Editar", "Edit your review": "Editar su reseña", "Save changes": "Guardar cambios", "Review updated": "Reseña actualizada",
   "Copy address": "Copiar dirección", "Open in Google Maps ↗": "Abrir en Google Maps ↗",
+  "Recently reviewed homes": "Casas reseñadas recientemente", "Previous photo": "Foto anterior", "Next photo": "Foto siguiente",
+  "Saved to your homes": "Guardada en sus casas", "Removed from saved homes": "Quitada de sus casas guardadas",
+  "Saved. Sign in to keep it on every device.": "Guardada. Inicie sesión para tenerla en todos sus dispositivos.",
+  "Keep these homes.": "Conserve estas casas.",
+  "Saves live only in this browser until you sign in. Sign in to keep them and see them on your other devices.": "Lo guardado queda solo en este navegador hasta que inicie sesión. Inicie sesión para conservarlo y verlo en sus otros dispositivos.",
+  "Saved homes on your account? Sign in to see them here.": "¿Tiene casas guardadas en su cuenta? Inicie sesión para verlas aquí.",
   "Share": "Compartir", "Share iToured": "Compartir iToured", "Share this search": "Compartir esta búsqueda", "Copy link": "Copiar enlace",
   "Text message": "Mensaje de texto", "WhatsApp": "WhatsApp",
   "Schools": "Escuelas", "Zoned for": "Zona escolar", "Any schools": "Cualquier escuela", "A-rated": "Calificación A", "A- or B-rated": "Calificación A o B",
@@ -243,6 +249,10 @@ export const ES = {
 // Text with numbers or names in it: [pattern, replacement]. Applied to whole text pieces only.
 export const PATTERNS = [
   [/^([\d,]+) homes?$/, "$1 casas"],
+  [/^(\d+) saved · stored in this browser( · (\d+) no longer for sale)?$/, (m, n, g, k) => `${n} guardadas · en este navegador${g ? ` · ${k} ya no están a la venta` : ""}`],
+  [/^(\d+) saved · kept on your account( · (\d+) no longer for sale)?$/, (m, n, g, k) => `${n} guardadas · en su cuenta${g ? ` · ${k} ya no están a la venta` : ""}`],
+  [/^Photo (\d+) of (\d+), (.+)$/, "Foto $1 de $2, $3"],
+  [/^Saved homes \((\d+)\)$/, "Casas guardadas ($1)"],
   [/^Est\. (\$[\d,]+)\/mo$/, "Est. $1/mes"],
   [/^(\$[\d,]+)\/mo$/, "$1/mes"],
   [/^(\$[\d,]+)\/yr$/, "$1/año"],

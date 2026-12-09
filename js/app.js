@@ -123,7 +123,8 @@ async function init() {
   initMap();
   renderAccount();
   renderBrokerage();
-  store.onAuthChange((u) => { S.user = u; renderAccount(); route(); });
+  store.onAuthChange(async (u) => { S.user = u; renderAccount(); route(); await syncSaves(); });
+  syncSaves();
   wireEvents();
   syncControls();
   observeSearchbar();
@@ -688,8 +689,10 @@ function wireEvents() {
     e.preventDefault(); e.stopPropagation();
     const on = store.toggleSaved(b.dataset.id);
     S.saved = store.getSaved();
-    $$(`.save-btn[data-id="${b.dataset.id}"]`).forEach((x) => { x.setAttribute("aria-pressed", String(on)); x.setAttribute("aria-label", on ? "Remove from saved" : "Save home"); });
-    toast(on ? "Saved to your homes" : "Removed from saved homes");
+    $$(`.save-btn[data-id="${b.dataset.id}"]`).forEach((x) => { x.setAttribute("aria-pressed", String(on)); x.setAttribute("aria-label", on ? "Remove from saved" : "Save home"); x.classList.toggle("pop", on); });
+    toast(on ? (S.user || !store.savesFollowAccount() ? "Saved to your homes" : "Saved. Sign in to keep it on every device.") : "Removed from saved homes");
+    updateSavedBadge();
+    if (on) setTimeout(maybeOfferInstall, 1500);
     if (location.hash === "#/saved") renderSaved();
   });
   $("#cards").addEventListener("mouseover", (e) => hot(e.target.closest(".card")?.dataset.id));
@@ -725,6 +728,19 @@ function closeDrawer() {
 }
 function observeSearchbar() {
   const sb = $(".searchbar");
+  // Phones: once you scroll into the results, the sticky bar keeps only the search box and filter
+  // row, so the "Searching for" note and the filter chips don't cover the list. Back at the top
+  // they show again.
+  let ticking = false;
+  window.addEventListener("scroll", () => {
+    if (ticking) return; ticking = true;
+    requestAnimationFrame(() => {
+      ticking = false;
+      const y = window.scrollY, on = document.body.classList.contains("sb-compact");
+      if (!on && y > 140) document.body.classList.add("sb-compact");
+      else if (on && y < 30) document.body.classList.remove("sb-compact");
+    });
+  }, { passive: true });
   new ResizeObserver(() => {
     document.documentElement.style.setProperty("--searchbar-h", sb.offsetHeight + "px");
     map?.invalidateSize();
@@ -733,6 +749,7 @@ function observeSearchbar() {
 }
 
 /* ---------------- auth ---------------- */
+document.addEventListener("click", (e) => { if (e.target.closest("[data-signin]")) { e.preventDefault(); requireAuth(() => {}); } });
 let authThen = null;
 function requireAuth(then) {
   if (S.user) return then();
@@ -1041,9 +1058,65 @@ function cardMedia(l) {
     <div class="sat-fallback">${houseSVG(l)}</div>
     <img src="${esc(l.primaryPhotoUrl)}" alt="Photo of ${esc(l.StreetAddress)}" loading="lazy" decoding="async"
       onerror="this.parentNode.classList.add('photo-failed')">
-    ${l.photoCount > 1 ? `<span class="photo-count">${l.photoCount} photos</span>` : ""}
+    ${l.photoCount > 1 ? `<button class="ph-nav prev" type="button" data-ph="-1" aria-label="Previous photo" hidden>‹</button><button class="ph-nav next" type="button" data-ph="1" aria-label="Next photo">›</button>
+    <span class="photo-count">${l.photoCount} photos</span>` : ""}
   </div>`;
 }
+
+// Card photos: arrows or a sideways swipe flip through a home's photos. The full photo list is
+// fetched (same request as the listing page, cached the same way) the first time someone flips.
+const cardPhotos = new Map(); // listingId -> photo list
+async function cardPhotoList(id) {
+  const c = S.details.get(id);
+  if (c?.fields?.photos) return c.fields.photos;
+  if (!loading.has(`cp:${id}`)) {
+    loading.add(`cp:${id}`);
+    try {
+      const r = await store.loadListingDetail(id);
+      if (r && !r.gone) { const { Parcel, ...fields } = r; S.details.set(id, { ...(S.details.get(id) || {}), at: Date.now(), fields }); }
+    } catch { /* keep the one photo */ } finally { loading.delete(`cp:${id}`); }
+  }
+  return S.details.get(id)?.fields?.photos || null;
+}
+async function flipCardPhoto(media, step) {
+  const card = media.closest(".card"); const id = card?.dataset.id; if (!id) return;
+  const l = S.byId.get(id); if (!l) return;
+  let list = cardPhotos.get(id);
+  if (!list) { media.classList.add("ph-loading"); list = await cardPhotoList(id); media.classList.remove("ph-loading"); if (list) cardPhotos.set(id, list); }
+  if (!list?.length) return;
+  const i = Math.max(0, Math.min(list.length - 1, (Number(media.dataset.i) || 0) + step));
+  media.dataset.i = i;
+  const st = { i };
+  const p = list[i];
+  const img = media.querySelector("img"); if (!img) return;
+  img.src = p.medium || p.url;
+  img.alt = `Photo ${st.i + 1} of ${list.length}, ${l.StreetAddress}`;
+  media.classList.remove("photo-failed");
+  media.querySelector(".ph-nav.prev").hidden = st.i === 0;
+  media.querySelector(".ph-nav.next").hidden = st.i === list.length - 1;
+  media.querySelector(".photo-count").textContent = `${st.i + 1} / ${list.length}`;
+  const nxt = list[st.i + 1]; if (nxt) new Image().src = nxt.medium || nxt.url; // ready before the next flip
+}
+document.addEventListener("click", (e) => {
+  const b = e.target.closest(".card-photo .ph-nav"); if (!b) return;
+  e.preventDefault(); e.stopPropagation();
+  flipCardPhoto(b.closest(".card-photo"), Number(b.dataset.ph));
+}, true);
+// Sideways swipe on phones; a swipe never opens the listing.
+let phTouch = null, phSwiped = 0;
+document.addEventListener("touchstart", (e) => {
+  const m = e.target.closest(".card-photo"); if (!m || !m.querySelector(".ph-nav") || e.touches.length !== 1) { phTouch = null; return; }
+  phTouch = { m, x: e.touches[0].clientX, y: e.touches[0].clientY };
+}, { passive: true });
+document.addEventListener("touchend", (e) => {
+  if (!phTouch) return;
+  const t = e.changedTouches[0], dx = t.clientX - phTouch.x, dy = t.clientY - phTouch.y;
+  if (Math.abs(dx) > 40 && Math.abs(dx) > Math.abs(dy) * 1.5) { phSwiped = Date.now(); flipCardPhoto(phTouch.m, dx < 0 ? 1 : -1); }
+  phTouch = null;
+}, { passive: true });
+document.addEventListener("click", (e) => {
+  if (Date.now() - phSwiped < 500 && e.target.closest(".card")) { e.preventDefault(); e.stopPropagation(); }
+}, true);
 
 // Keyword search: descriptions live on the server, so ask it which listings match, then re-render.
 const kw = { q: "", keys: null, pending: null };
@@ -1157,7 +1230,36 @@ function renderResults({ fitMap = false } = {}) {
     : S.f.counties.length === 1 ? `${S.f.counties[0]} County homes for sale` : "South Florida homes for sale";
   $("#chips").innerHTML = chipsFor(S.f).map((c) =>
     `<button class="chip" type="button" data-clear='${esc(JSON.stringify(c.clear))}' aria-label="Remove filter ${esc(c.label)}">${esc(c.label)} <b>✕</b></button>`).join("");
+  renderRecentReviews();
   renderMarkers(rows, fitMap);
+}
+// "Recently reviewed homes": the newest published tour reviews of homes still for sale. Shown on the
+// unfiltered search page only, and hidden until there are real reviews (never sample ones).
+function renderRecentReviews() {
+  const el = $("#recentReviews"); if (!el) return;
+  const unfiltered = !S.f.q && !chipsFor(S.f).length;
+  const seen = new Set(), items = [];
+  if (unfiltered) {
+    const all = store.getAllReviews().filter((r) => !r.sample && (!r.status || r.status === "published"))
+      .sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
+    for (const r of all) {
+      const l = S.byId.get(r.listingId);
+      if (!l || seen.has(l.ListingId)) continue;
+      seen.add(l.ListingId); items.push({ r, l });
+      if (items.length >= 8) break;
+    }
+  }
+  el.hidden = !items.length;
+  if (!items.length) { el.innerHTML = ""; return; }
+  el.innerHTML = `<h2 id="recentReviewsTitle">Recently reviewed homes</h2>
+    <div class="rr-row">${items.map(({ r, l }) => `<a class="rr-card" href="${listingHref(l)}">
+      <div class="rr-media">${cardMedia(l).replace(/<button class="ph-nav[\s\S]*?<\/button>/g, "")}</div>
+      <div class="rr-body">
+        <span class="rr-stars" aria-label="${r.ratings.overall} out of 5">${"★".repeat(Math.round(r.ratings.overall))}<span>${"★".repeat(5 - Math.round(r.ratings.overall))}</span></span>
+        ${r.title ? `<b class="rr-title">“${esc(r.title)}”</b>` : ""}
+        <span class="rr-addr">${fmt$(l.ListPrice)} · ${esc(l.StreetAddress || l.UnparsedAddress)}, ${esc(l.City)}</span>
+        ${isMls(l) ? `<span class="rr-courtesy">${mlsMark()} Courtesy of ${esc(l.ListOfficeName)}</span>` : ""}
+      </div></a>`).join("")}</div>`;
 }
 const titleCase = (s) => s.replace(/\b\w/g, (m) => m.toUpperCase());
 
@@ -2631,9 +2733,31 @@ function adminReviewHTML(r) {
 }
 
 /* ---------------- saved / my reviews ---------------- */
+// Count on the Saved tab (phones) and the "Saved homes" menu link, once something is saved.
+function updateSavedBadge() {
+  const n = S.saved.size;
+  for (const a of $$('a[href="#/saved"]')) {
+    let b = a.querySelector(".saved-badge");
+    if (!b) { b = document.createElement("span"); b.className = "saved-badge"; b.setAttribute("aria-hidden", "true"); a.append(b); }
+    b.textContent = n > 99 ? "99+" : String(n);
+    b.hidden = !n;
+    a.setAttribute("aria-label", n ? `Saved homes (${n})` : "Saved homes");
+  }
+}
+async function syncSaves() {
+  S.saved = await store.syncSaved();
+  updateSavedBadge();
+  $$(".save-btn").forEach((x) => { const on = S.saved.has(x.dataset.id); x.setAttribute("aria-pressed", String(on)); x.setAttribute("aria-label", on ? "Remove from saved" : "Save home"); });
+  if (location.hash === "#/saved") renderSaved();
+}
 function renderSaved() {
   const rows = S.listings.filter((l) => S.saved.has(l.ListingId));
-  $("#view-saved").innerHTML = `<h1>Saved homes</h1><p class="muted" style="margin-bottom:18px">${rows.length} saved · stored in this browser</p>
+  const gone = S.saved.size - rows.length; // saved homes that are no longer for sale
+  const synced = store.savesFollowAccount() && S.user;
+  const keep = store.savesFollowAccount() && !S.user
+    ? `<div class="keep-saves"><p>${rows.length ? "<b>Keep these homes.</b> Saves live only in this browser until you sign in. Sign in to keep them and see them on your other devices." : "Saved homes on your account? Sign in to see them here."}</p><button class="btn" type="button" data-signin>Sign in</button></div>` : "";
+  $("#view-saved").innerHTML = `<h1>Saved homes</h1><p class="muted" style="margin-bottom:18px">${rows.length} saved · ${synced ? "kept on your account" : "stored in this browser"}${gone > 0 ? ` · ${gone} no longer for sale` : ""}</p>
+    ${keep}
     ${rows.length ? `<div class="cards">${rows.map((l) => cardHTML(l)).join("")}</div>` : `<div class="empty"><h2>Nothing saved yet</h2><p>Tap the heart on any home to keep it here.</p><a class="btn" href="#/" style="text-decoration:none;display:inline-block">Browse homes</a></div>`}`;
 }
 // The home a review belongs to, for editing from My reviews (the listing if it's still for sale).
@@ -2677,8 +2801,22 @@ function renderMyReviews() {
 
 /* ---------------- installable app (PWA) ---------------- */
 if ("serviceWorker" in navigator) window.addEventListener("load", () => navigator.serviceWorker.register("/sw.js").catch(() => {}));
-// Install prompt on phones. Shown again 14 days after it's dismissed; never inside the installed app.
-const install = { event: null };
+// Install prompt on phones: never on a first visit. It appears on a return visit (a new session at
+// least an hour after the first), or right after someone saves a home. Shown again 14 days after
+// it's dismissed; never inside the installed app.
+const install = { event: null, eligible: false, ready: null };
+const visit = (() => {
+  try {
+    const first = Number(localStorage.getItem("toured.firstVisit")) || 0;
+    if (!first) localStorage.setItem("toured.firstVisit", String(Date.now()));
+    const newSession = !sessionStorage.getItem("toured.session");
+    sessionStorage.setItem("toured.session", "1");
+    return { returning: first > 0 && newSession && Date.now() - first > 36e5 || localStorage.getItem("toured.returned") === "1" };
+  } catch { return { returning: false }; }
+})();
+if (visit.returning) try { localStorage.setItem("toured.returned", "1"); } catch { /* private mode */ }
+/** Called after a save: the moment someone shows interest is when the app is worth offering. */
+function maybeOfferInstall() { if (install.eligible && install.ready) install.ready(); }
 function installInstructions() {
   const ua = navigator.userAgent;
   const ios = /iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
@@ -2721,18 +2859,20 @@ document.addEventListener("click", (e) => { if (e.target.closest("[data-install]
   try { dismissedAt = Number(localStorage.getItem("toured.install.dismissedAt")) || 0; localStorage.removeItem("toured.install.dismissed"); } catch { /* private mode */ }
   const recentlyDismissed = Date.now() - dismissedAt < 14 * 864e5;
   const phone = matchMedia("(max-width: 860px)").matches;
-  // Chrome/Edge on Android (and desktop): the browser offers a one-tap install when it's allowed.
-  window.addEventListener("beforeinstallprompt", (e) => {
-    e.preventDefault(); install.event = e;
-    if (phone && !standalone && !recentlyDismissed) showInstallBar("Get the iToured app: faster, full screen, one tap from your home screen.", { button: true });
-  });
-  window.addEventListener("appinstalled", () => hideInstallBar(true));
-  if (standalone || recentlyDismissed || !phone) return;
-  // Other phone browsers (Safari, Chrome on iPhone, Samsung Internet, Firefox) have no install event:
-  // show the steps, unless the app is already installed (Chrome on Android can tell us).
-  setTimeout(async () => {
-    if (install.event || !$("#installBar").hidden) return;
+  install.eligible = phone && !standalone && !recentlyDismissed;
+  let shown = false;
+  const show = async () => {
+    if (shown || !install.eligible) return;
+    shown = true;
+    if (install.event) { showInstallBar("Get the iToured app: faster, full screen, one tap from your home screen.", { button: true }); return; }
+    // Other phone browsers (Safari, Chrome on iPhone, Samsung Internet, Firefox) have no install event:
+    // show the steps, unless the app is already installed (Chrome on Android can tell us).
     try { if ((await navigator.getInstalledRelatedApps?.())?.length) return; } catch { /* not supported */ }
     showInstallBar(installInstructions());
-  }, 5000);
+  };
+  install.ready = show;
+  // Chrome/Edge on Android (and desktop): the browser offers a one-tap install when it's allowed.
+  window.addEventListener("beforeinstallprompt", (e) => { e.preventDefault(); install.event = e; });
+  window.addEventListener("appinstalled", () => hideInstallBar(true));
+  if (install.eligible && visit.returning) setTimeout(show, 5000);
 })();
