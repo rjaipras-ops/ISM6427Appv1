@@ -25,7 +25,10 @@ export function setLang(lang) {
   try { localStorage.setItem(KEY, lang); } catch { /* private mode */ }
   const u = new URL(location.href);
   u.searchParams.delete("lang");
-  location.replace(u.toString());
+  // Going to the same address only jumps within the page when it ends in #/… (search, listings),
+  // so reload in that case; otherwise drop ?lang= from the address as we reload.
+  if (u.href === location.href) location.reload();
+  else location.replace(u.toString());
 }
 
 /* ---------------- dictionary: English (exactly as on the page) -> Spanish ---------------- */

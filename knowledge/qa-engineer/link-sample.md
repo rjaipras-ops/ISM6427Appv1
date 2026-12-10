@@ -12,3 +12,9 @@ parcel number for unit 717 (MLS data issue, can't be checked automatically in Le
 `scripts/qa/header-check.cjs` (needs the dev server with AUTH_DEV_LOGIN=true): brokerage name not
 cut off, language buttons >= 24px, header 56px, in English/Spanish, signed out/in, 390/360/320px.
 Run it after any header change.
+
+## Language switch (added Dec 10, 2026)
+A tester found EN/ES did nothing on addresses ending in `#/…` (search after visiting a listing, every listing
+page): the switch reloaded to the same address, which browsers treat as an in-page jump. Fixed in js/i18n.js.
+Before any deploy touching the header, routing or i18n, run `scripts/qa/lang-switch.cjs` (instructions at its
+top). Test each case in a fresh browser: a language already remembered from an earlier tap hides the bug.
