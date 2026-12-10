@@ -22,7 +22,10 @@ batch contains.
 
 ## Pending for the next deploy
 
-(Nothing yet.)
+1. Listing page: "Back to search", Share and Save stay at the top while scrolling (phone and desktop); the
+   pinned "Want to see it in person?" card sits below that bar on desktop.
+2. Monthly cost box: "Cash needed to buy (est.)": down payment in dollars, closing costs at 2%–5% of the price
+   (Freddie Mac, linked), and the total at closing; updates with the down payment %. English and Spanish.
 
 Held back by the owner (Dec 10): the rental income filter (reported rent and gross yield, index schema 8),
 commit 7569754, pending the owner's IDX research. See knowledge/idx-compliance-expert/open-questions.md.

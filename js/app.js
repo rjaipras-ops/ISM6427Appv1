@@ -759,6 +759,7 @@ function observeSearchbar() {
     requestAnimationFrame(() => {
       ticking = false;
       const y = window.scrollY, on = document.body.classList.contains("sb-compact");
+      document.querySelector("#view-detail .crumbs")?.classList.toggle("stuck", y > 8);
       if (!on && y > 140) document.body.classList.add("sb-compact");
       else if (on && y < 30) document.body.classList.remove("sb-compact");
     });
@@ -2105,8 +2106,16 @@ function renderCalc(l) {
     $(".total", el).textContent = fmt$(total) + "/mo";
     $(".bar", el).innerHTML = parts.map(([, v, c]) => `<span style="width:${(v / total) * 100}%;background:${c}"></span>`).join("");
     $(".legend", el).innerHTML = parts.map(([k, v, c]) => `<span><i style="background:${c}"></i>${k}: ${fmt$(v)}</span>`).join("");
+    // Cash needed to buy: the down payment plus closing costs, which Freddie Mac puts at 2%–5% of the price.
+    const price = Number(l.ListPrice) || 0, downAmt = price * Math.min(Math.max(st.down, 0), 100) / 100;
+    const cLo = price * 0.02, cHi = price * 0.05, r = (v) => Math.round(v / 10) * 10;
+    $(".cash", el).innerHTML = `<h4>Cash needed to buy (est.)</h4>
+      <div class="cash-row"><span>Down payment (${+Number(st.down).toFixed(2)}%)</span><b>${fmt$(r(downAmt))}</b></div>
+      <div class="cash-row"><span>Closing costs (2%–5%)</span><b>${fmt$(r(cLo))}–${fmt$(r(cHi))}</b></div>
+      <div class="cash-row cash-total"><span>Total at closing</span><b>${fmt$(r(downAmt + cLo))}–${fmt$(r(downAmt + cHi))}</b></div>
+      <p class="muted cash-note"><span>Closing costs usually run 2% to 5% of the price; your lender's Loan Estimate has the real figure. The deposit you pay when the contract is signed counts toward this total, not on top of it.</span> <span>Source:</span> <a href="https://myhome.freddiemac.com/buying/understanding-costs" target="_blank" rel="noopener noreferrer">Freddie Mac</a></p>`;
   };
-  el.innerHTML = `<h3>Monthly cost estimate</h3><div class="total"></div><div class="bar"></div><div class="legend"></div>
+  el.innerHTML = `<h3>Monthly cost estimate</h3><div class="total"></div><div class="bar"></div><div class="legend"></div><div class="cash"></div>
     <div style="margin-top:12px">
       <label>Down payment (%)<input type="number" min="0" max="100" step="1" value="${st.down}" data-k="down"></label>
       <label>Interest rate (%)<input type="number" min="0" max="20" step="0.05" value="${st.rate}" data-k="rate"></label>
