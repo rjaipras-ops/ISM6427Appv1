@@ -301,16 +301,38 @@ function buildControls() {
   drawHistogram();
 }
 
-// County checkboxes from the listings: the busiest counties first, with counts.
+// County checkboxes from the listings: the busiest counties first, with counts. The list is
+// collapsed to the busiest few (plus any that are checked) with a button to show them all.
+const COUNTIES_SHOWN = 8;
+let countiesExpanded = false;
 function buildCountyFilters() {
   const n = new Map();
   for (const l of S.listings) if (l.County) n.set(l.County, (n.get(l.County) || 0) + 1);
   for (const c of S.f.counties) if (!n.has(c)) n.set(c, 0);
   const list = [...n.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
   for (const el of $$(".county-list")) {
-    el.innerHTML = list.map(([c, k]) => `<label class="check"><input type="checkbox" name="county" value="${esc(c)}" /> ${esc(c)} <span class="muted">${k ? fmtN(k) : ""}</span></label>`).join("");
+    el.innerHTML = list.map(([c, k], i) => `<label class="check${i >= COUNTIES_SHOWN ? " county-more" : ""}"><input type="checkbox" name="county" value="${esc(c)}" /> ${esc(c)} <span class="muted">${k ? fmtN(k) : ""}</span></label>`).join("");
+    let btn = el.nextElementSibling?.classList.contains("county-toggle") ? el.nextElementSibling : null;
+    if (list.length <= COUNTIES_SHOWN) { btn?.remove(); el.classList.remove("collapsed"); continue; }
+    if (!btn) { btn = document.createElement("button"); btn.type = "button"; btn.className = "linkbtn county-toggle"; el.after(btn); }
+    btn.dataset.total = String(list.length);
+  }
+  setCountiesExpanded(countiesExpanded);
+}
+function setCountiesExpanded(on) {
+  countiesExpanded = on;
+  for (const el of $$(".county-list")) el.classList.toggle("collapsed", !on);
+  for (const b of $$(".county-toggle")) {
+    b.textContent = on ? "Show fewer" : `Show all ${b.dataset.total} counties`;
+    b.setAttribute("aria-expanded", String(on));
   }
 }
+document.addEventListener("click", (e) => {
+  const b = e.target.closest(".county-toggle"); if (!b) return;
+  e.preventDefault(); e.stopPropagation();
+  setCountiesExpanded(!countiesExpanded);
+  if (!countiesExpanded) b.previousElementSibling?.scrollTo({ top: 0 });
+}, true); // capture: the dropdown panel stops clicks from bubbling (so it doesn't close itself)
 
 function drawHistogram() {
   const c = $("#priceHist");

@@ -884,6 +884,10 @@ body.on-search .globalfoot { display: none; }
 .county-list { max-height: 320px; overflow-y: auto; }
 .dd-panel .county-list { min-width: 240px; }
 .county-list .muted { font-size: 12px; margin-left: 4px; }
+/* Collapsed: the busiest counties, plus any that are checked */
+.county-list.collapsed { max-height: none; overflow: visible; }
+.county-list.collapsed .county-more:not(:has(input:checked)) { display: none; }
+.county-toggle { display: block; margin-top: 8px; font-weight: 600; }
 
 /* Review prompts: what the photos don't show */
 .obs { border: 1px solid var(--line); border-radius: var(--radius-sm); padding: 12px 14px; margin: 16px 0 4px; }
