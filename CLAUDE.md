@@ -22,19 +22,13 @@ batch contains.
 
 ## Pending for the next deploy
 
-1. Card photos: a real swipe strip that follows the finger (scroll snapping); the photo list starts loading
-   when the finger lands; arrows scroll it on computers.
-2. Spanish mode tells Chrome not to offer "Translate Spanish to English".
-3. Land under $5,000 hidden (leases and typos: 71 listings on Dec 10); "Recommended" lists homes before land.
-4. County list (dropdown and Filters panel) collapsed to the 8 busiest counties plus any checked, with
-   "Show all 62 counties" / "Show fewer".
-5. Rental income filter (Filters panel): rent the listing reports for income properties (units' actual rents,
-   else gross income ÷ 12) and gross yield; shown on cards and the listing page as "Rent (per listing)".
-   Never an estimate. Index schema 8: the deploy restarts the full re-pull (about 6 hours).
-6. 320px phones: the Sort menu shrinks so "Sort" isn't cut off next to Share.
+(Nothing yet.)
 
-(Last deploy, Dec 10 2026: reviews written first with sign-in at "Post"; index rows from before a schema change
-padded (the "81,920 units" fix); EN/ES switch works on #/ addresses.)
+Held back by the owner (Dec 10): the rental income filter (reported rent and gross yield, index schema 8),
+commit 7569754, pending the owner's IDX research. See knowledge/idx-compliance-expert/open-questions.md.
+
+(Last deploy, Dec 10 2026, second: card photo swipe strip; no Chrome translate offer in Spanish; land under
+$5,000 hidden and homes before land in Recommended; collapsible county list; Sort fits on 320px phones.)
 
 ## Credits warning
 
@@ -43,7 +37,7 @@ The owner wants to be told when about **60 credits** are left for deploys (4 dep
 credits, so the real balance is on Netlify (Team settings → Billing / Usage), not in this repo.
 Before each deploy, if the owner has given a recent balance, subtract 15 per deploy since then and
 warn at 60 or below. Deploy log (this billing period, resets monthly):
-- Nov 25 2026, Nov 26 2026, Nov 27 2026 (header switch), Dec 3 2026 (lot sizes), Dec 3 2026 (chat assistant), Dec 9 2026 (schools, flood, filters, smarter AI, sharing), Dec 9 2026 (tester fixes), Dec 10 2026 (review sign-in, units fix, language switch). A new billing
+- Nov 25 2026, Nov 26 2026, Nov 27 2026 (header switch), Dec 3 2026 (lot sizes), Dec 3 2026 (chat assistant), Dec 9 2026 (schools, flood, filters, smarter AI, sharing), Dec 9 2026 (tester fixes), Dec 10 2026 (review sign-in, units fix, language switch), Dec 10 2026 (swipe, county list, land minimum). A new billing
   period may have started in December; check Netlify for the real balance.
 
 ## Landing page (separate Netlify site)

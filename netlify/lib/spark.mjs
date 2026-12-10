@@ -37,9 +37,6 @@ export const RESO_SELECT = [
   "Unit_sp_1_sp_Details_co_Beds_sp_Total", "Unit_sp_2_sp_Details_co_Beds_sp_Total2", "Unit_sp_3_sp_Details_co_Beds_sp_Total3", "Unit_sp_4_sp_Details_co_Beds_sp_Total4",
   "Unit_sp_1_sp_Details_co_Baths_sp_Full", "Unit_sp_2_sp_Details_co_Baths_sp_Full2", "Unit_sp_3_sp_Details_co_Baths_sp_Full3", "Unit_sp_4_sp_Details_co_Baths_sp_Full4",
   "Unit_sp_1_sp_Details_co_Baths_sp_Half", "Unit_sp_2_sp_Details_co_Baths_sp_Half2", "Unit_sp_3_sp_Details_co_Baths_sp_Half3", "Unit_sp_4_sp_Details_co_Baths_sp_Half4",
-  // Rent the listing reports for income properties (monthly per unit; gross income is yearly)
-  "Unit_sp_1_sp_Details_co_Actual_sp_Rent", "Unit_sp_2_sp_Details_co_Actual_sp_Rent2", "Unit_sp_3_sp_Details_co_Actual_sp_Rent3", "Unit_sp_4_sp_Details_co_Actual_sp_Rent4",
-  "GrossIncome",
 ];
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));

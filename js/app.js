@@ -1066,7 +1066,6 @@ function cardHTML(l, { compact = false } = {}) {
     <div class="card-body">
       <div class="price">${fmt$(l.ListPrice)}${l.demo.PriceReduced && !compact ? `<s>${fmt$(l.demo.OriginalListPrice)}</s>` : ""}${compact ? "" : `<span class="est-pay" title="Estimated monthly cost: ${S.f.payDown ?? 20}% down, ${S.f.payRate ?? PAY_DEFAULTS.rate}% 30-yr, plus est. taxes, insurance and HOA">Est. ${fmt$(monthlyCost(l, { down: S.f.payDown, rate: S.f.payRate }).total)}/mo</span>`}</div>
       <div class="facts">${factsHTML(l, "card")}${compact ? "" : `<span>${l.PropertyType}</span>`}</div>
-      ${!compact && l.demo.RentMonthly > 0 ? `<span class="rent-tag" title="Rent the listing reports. Gross yield is before taxes, insurance, repairs and vacancy.">Rent ${fmt$(l.demo.RentMonthly)}/mo · ${(l.demo.RentMonthly * 1200 / l.ListPrice).toFixed(1)}% gross yield</span>` : ""}
       ${!compact && S.f.softQ && soft.q === S.f.softQ && soft.keys?.has(l.ListingId) ? `<span class="mention-tag" title="The listing description mentions it. Check the listing.">Mentions ${esc(S.f.softLabel || "your request")}</span>` : ""}
       <p class="addr">${esc(l.UnparsedAddress)}</p>
       ${isMls(l) ? `<p class="courtesy">${mlsMark()}<span>Courtesy of ${esc(l.ListOfficeName)}</span></p>` : ""}
@@ -1120,6 +1119,9 @@ async function fillCardPhotos(media) {
     track.insertAdjacentHTML("beforeend", rest.map((p, i) => `<img src="${esc(p.medium || p.url)}" alt="Photo ${i + 2} of ${l.StreetAddress}" loading="lazy" decoding="async">`).join(""));
     media.dataset.filled = "1";
     media.dataset.total = String(track.children.length);
+    // The finger already swiped left while the list was loading: finish that swipe.
+    if (media._swipedEarly && track.children.length > 1) track.scrollTo({ left: track.clientWidth, behavior: "smooth" });
+    media._swipedEarly = false;
     updateCardPhoto(media);
     return track;
   })();
@@ -1137,6 +1139,14 @@ function updateCardPhoto(media) {
 // ready by the time the swipe happens.
 document.addEventListener("pointerdown", (e) => { const m = e.target.closest(".card-photo"); if (m) fillCardPhotos(m); }, { passive: true, capture: true });
 document.addEventListener("pointerover", (e) => { const m = e.target.closest(".card-photo"); if (m && e.pointerType === "mouse") fillCardPhotos(m); }, { passive: true });
+// A left swipe that ends before the photos have loaded is remembered and finished when they arrive.
+document.addEventListener("touchstart", (e) => { const m = e.target.closest(".card-photo"); if (m && e.touches.length === 1) { m._x0 = e.touches[0].clientX; m._y0 = e.touches[0].clientY; } }, { passive: true });
+document.addEventListener("touchend", (e) => {
+  const m = e.target.closest(".card-photo"); if (!m || m.dataset.filled || m._x0 == null) return;
+  const t = e.changedTouches[0], dx = t.clientX - m._x0, dy = t.clientY - m._y0;
+  if (dx < -40 && Math.abs(dx) > Math.abs(dy)) m._swipedEarly = true;
+  m._x0 = null;
+}, { passive: true });
 document.addEventListener("scroll", (e) => {
   const t = e.target; if (!(t instanceof Element) || !t.classList.contains("ph-track")) return;
   const m = t.closest(".card-photo"); if (!m) return;
@@ -1381,7 +1391,6 @@ function renderDetail(l) {
       : d.LotSizeListedAcres != null && ["Lot size", `<span class="lot-unclear">Unclear. The listing says ${fmtN(d.LotSizeListedAcres)} acres, which doesn't fit the price (likely an entry error). Check the county record on this page, or ask the listing agent.</span>`],
     l.PricePerSqFt && ["Price / sqft", fmt$(l.PricePerSqFt)],
     ["HOA", d.AssociationFee ? `${fmt$(d.AssociationFee)}/mo` : "None listed"],
-    d.RentMonthly > 0 && ["Rent (per listing)", `${fmt$(d.RentMonthly)}/mo · ${(d.RentMonthly * 1200 / l.ListPrice).toFixed(1)}% gross yield`],
     ["Garage", d.GarageSpaces ? `${d.GarageSpaces} space${d.GarageSpaces > 1 ? "s" : ""}` : "None listed"],
     d.StoriesTotal && ["Stories", d.StoriesTotal],
     d.DaysOnMarket != null && ["Days on market", d.DaysOnMarket],

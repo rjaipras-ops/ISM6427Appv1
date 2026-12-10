@@ -19,8 +19,10 @@
 11. May the daily job use the feed's latitude/longitude to derive public data shown on the site
     (assigned schools)? Related to question 4.
 
-## Rent estimates (Dec 10, 2026, owner asked for "expected rent or ROI")
-Built: rent the listing itself reports (income properties) and gross yield computed from it, labeled
-"per listing". Not built, pending the owner: an estimated rent for every home (for example HUD Small Area
-Fair Market Rents by ZIP and bedrooms). That is an automated estimate next to listings, which the
-SEFMLS rule and NAR's broker opt-out may restrict. Ask BeachesMLS before building it.
+## Rent and yield (Dec 10, 2026, owner asked for "expected rent or ROI")
+A filter on the rent the listing itself reports (income properties: units' actual rents, gross income)
+and the gross yield computed from it was built and tested, then held back by the owner pending
+research (commit 7569754; restore with `git revert` of the commit that removed it). Questions:
+1. May an IDX site show a gross yield computed from listing-reported rent and price?
+2. An estimated rent for every home (e.g. HUD Small Area Fair Market Rents): an automated estimate next to
+   listings, which the SEFMLS rule and NAR's broker opt-out may restrict. Not built.
