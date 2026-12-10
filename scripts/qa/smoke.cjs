@@ -1,0 +1,134 @@
+// Pre-deploy smoke check: the main pages and flows on two phone sizes and a computer.
+//   npm run dev   (in another terminal)   then
+//   node scripts/qa/smoke.cjs http://localhost:8888/ [listings.json]
+// The optional listings file (a saved copy of /api/idx/listings from the live site) makes the
+// check run on real listings; listing details are then read from the live site.
+// Prints one line per check; every line must start with "ok". Run before every deploy.
+const { chromium, devices } = require("playwright");
+const fs = require("fs");
+const base = (process.argv[2] || "http://localhost:8888/").replace(/\/?$/, "/");
+const indexFile = process.argv[3];
+const LIVE = "https://itoured.com";
+const IGNORE = /Failed to load resource|ERR_TUNNEL|ERR_PROXY|net::ERR|gis is not defined|google|gstatic/i;
+const results = [];
+const check = (name, ok, extra = "") => results.push(`${ok ? "ok  " : "BAD "} ${name}${extra ? " — " + extra : ""}`);
+
+async function newPage(b, dev) {
+  const opts = dev === "desktop" ? { viewport: { width: 1360, height: 860 } } : { ...devices[dev] };
+  const ctx = await b.newContext(opts);
+  if (indexFile) {
+    await ctx.route("**/api/idx/listings*", (r) => r.fulfill({ body: fs.readFileSync(indexFile), contentType: "application/json" }));
+    for (const pat of ["**/api/idx/listing/**", "**/api/idx/parcel/**"]) {
+      await ctx.route(pat, async (r) => { const u = new URL(r.request().url()); try { r.fulfill({ response: await r.fetch({ url: LIVE + u.pathname }) }); } catch { r.abort(); } });
+    }
+  }
+  const p = await ctx.newPage();
+  p.errs = [];
+  p.on("pageerror", (e) => p.errs.push(e.message));
+  p.on("console", (m) => { if (m.type() === "error" && !IGNORE.test(m.text())) p.errs.push(m.text()); });
+  return { ctx, p };
+}
+const overflow = (p) => p.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+const errs = (p) => { const e = p.errs.splice(0); return e.length ? e.slice(0, 2).join(" | ").slice(0, 200) : ""; };
+
+(async () => {
+  const b = await chromium.launch();
+  for (const dev of ["Galaxy S9+", "iPhone 13", "desktop"]) {
+    const phone = dev !== "desktop";
+    const { ctx, p } = await newPage(b, dev);
+    const T = (s) => `[${dev}] ${s}`;
+    try {
+      // Search page
+      await p.goto(base, { waitUntil: "load" }); await p.waitForTimeout(3000);
+      const count = await p.locator("#resultCount").textContent();
+      check(T("search page loads listings"), /\d[\d,]* homes?/.test(count) && (await p.locator(".card").count()) > 0, count);
+      check(T("search page: no sideways scroll"), (await overflow(p)) <= 1, `overflow ${await overflow(p)}px`);
+      // Beds filter
+      if (phone) { await p.click("#moreBtn"); await p.waitForTimeout(400); await p.locator('#drawer [data-seg="bedsMin"] button[data-v="2"]').click(); await p.locator("#drawer .drawer-foot .btn").first().click(); }
+      else { await p.click('[data-dd="beds"] > .pill'); await p.locator('[data-dd="beds"] [data-seg="bedsMin"] button[data-v="2"]').click(); await p.keyboard.press("Escape"); await p.mouse.click(5, 300); }
+      await p.waitForTimeout(600);
+      const chips = await p.locator("#chips .chip").allTextContents();
+      check(T("beds filter adds a chip and filters"), chips.some((c) => /2\+ beds/.test(c)) && (await p.locator("#resultCount").textContent()) !== count, chips.join(", "));
+      // Sort by price
+      await p.selectOption("#sort", "priceAsc"); await p.waitForTimeout(500);
+      const prices = await p.$$eval(".card .price", (els) => els.slice(0, 5).map((e) => Number(e.childNodes[0].textContent.replace(/[^\d]/g, ""))));
+      check(T("sort by price, low to high"), prices.length > 1 && prices.every((v, i) => !i || v >= prices[i - 1]), prices.join(", "));
+      await p.goto(base, { waitUntil: "load" }); await p.waitForTimeout(2500);
+      // County dropdown (desktop) / Filters panel (phones): collapsed with a Show all button
+      if (!phone) { await p.click('[data-dd="county"] > .pill'); await p.waitForTimeout(300); }
+      else { await p.click("#moreBtn"); await p.waitForTimeout(300); }
+      const tog = p.locator(phone ? "#drawer .county-toggle" : '[data-dd="county"] .county-toggle');
+      const before = await p.locator(phone ? "#drawer .county-list label:visible" : '[data-dd="county"] .county-list label:visible').count();
+      await tog.click(); await p.waitForTimeout(200);
+      const after = await p.locator(phone ? "#drawer .county-list label:visible" : '[data-dd="county"] .county-list label:visible').count();
+      check(T("county list collapses and expands"), before > 0 && after > before, `${before} → ${after}`);
+      await tog.click();
+      if (phone) await p.locator("#drawer .drawer-head .iconbtn").click(); else await p.keyboard.press("Escape");
+      await p.waitForTimeout(300);
+      // Phone map toggle
+      if (phone) {
+        await p.click("#mobileMapBtn"); await p.waitForTimeout(800);
+        const mapOn = await p.locator("#map").isVisible();
+        await p.click("#mobileMapBtn"); await p.waitForTimeout(500);
+        check(T("map opens and closes"), mapOn && (await p.locator(".card").first().isVisible()));
+      }
+      // Save a home → badge, Saved page
+      await p.locator(".card .save-btn").first().click(); await p.waitForTimeout(400);
+      const badge = await p.locator(phone ? ".tabbar .saved-badge" : ".mainnav .saved-badge").textContent().catch(() => "");
+      check(T("saving a home shows the Saved badge"), badge.trim() === "1", `badge "${badge}"`);
+      // Listing page
+      const id = await p.locator(".card").first().getAttribute("data-id");
+      await p.goto(base + "#/home/" + id); await p.waitForTimeout(3000);
+      check(T("listing page: gallery, cost box, cash to close"), (await p.locator(".carousel-open, .gal-label").count()) > 0 && /Down payment/.test(await p.locator("#calc").innerText().catch(() => "")));
+      check(T("listing page: no sideways scroll"), (await overflow(p)) <= 1, `overflow ${await overflow(p)}px`);
+      await p.evaluate(() => window.scrollTo(0, 900)); await p.waitForTimeout(300);
+      const stick = await p.evaluate(() => { const c = document.querySelector("#view-detail .crumbs")?.getBoundingClientRect(); const t = document.querySelector(".topbar").getBoundingClientRect(); return c && Math.abs(c.top - t.bottom) <= 2; });
+      check(T("listing page: Back/Share/Save bar stays at the top"), !!stick);
+      if (phone) check(T("listing page: Request a tour bar"), await p.locator("#tourBar").isVisible());
+      await p.evaluate(() => window.scrollTo(0, 0));
+      if (await p.locator(".carousel-open").count()) {
+        await p.locator(".carousel-open").first().click(); await p.waitForTimeout(500);
+        const open = await p.locator("#photoModal").evaluate((d) => d.open);
+        await p.keyboard.press("Escape"); await p.waitForTimeout(300);
+        check(T("photo viewer opens and closes"), open && !(await p.locator("#photoModal").evaluate((d) => d.open)));
+      }
+      await p.locator("#view-detail .crumbs [data-back]").click(); await p.waitForTimeout(1200);
+      check(T("Back to search returns to the list"), (await p.locator("#view-search").isVisible()) && (await p.locator(".card").count()) > 0);
+      // Other views
+      for (const [h, sel, name] of [["#/saved", "#view-saved .card", "Saved page lists the saved home"], ["#/my-reviews", "#view-myreviews h1, #view-myreviews .empty, #view-myreviews button", "My reviews page"], ["#/lookup", "#view-mlssearch input, #view-mlssearch h1", "Look up page"]]) {
+        await p.goto(base + h); await p.waitForTimeout(1200);
+        check(T(name), (await p.locator(sel).count()) > 0 && (await overflow(p)) <= 1);
+      }
+      // Chat assistant opens and closes (search page)
+      await p.goto(base, { waitUntil: "load" }); await p.waitForTimeout(2000);
+      if (await p.locator(".asst-bubble").isVisible()) {
+        await p.locator(".asst-bubble").click(); await p.waitForTimeout(400);
+        const open = await p.locator("#asstPanel").isVisible();
+        await p.keyboard.press("Escape"); await p.waitForTimeout(300);
+        check(T("chat assistant opens"), open);
+      }
+      // Spanish
+      await p.goto(base + "?lang=es", { waitUntil: "load" }); await p.waitForTimeout(2500);
+      check(T("Spanish search page"), (await p.evaluate(() => document.documentElement.lang)) === "es" && /casas?/.test(await p.locator("#resultCount").textContent()));
+      await p.goto(base + "?lang=en", { waitUntil: "load" }); await p.waitForTimeout(800);
+      const e = errs(p);
+      check(T("no script errors"), !e, e);
+    } catch (err) {
+      check(T("run finished"), false, err.message.split("\n")[0].slice(0, 200));
+    }
+    await ctx.close();
+  }
+  // Server-made pages
+  const { ctx, p } = await newPage(b, "iPhone 13");
+  for (const path of ["about", "faq", "how-it-works", "privacy", "terms", "fl", "sitemap.xml", "robots.txt"]) {
+    const res = await p.goto(base + path, { waitUntil: "load" }).catch(() => null);
+    check(`[pages] /${path}`, res && res.status() === 200 && (path.includes(".") || (await overflow(p)) <= 1), res ? `status ${res.status()}` : "no response");
+  }
+  const e = errs(p); check("[pages] no script errors", !e, e);
+  await ctx.close();
+  await b.close();
+  console.log(results.join("\n"));
+  const bad = results.filter((r) => r.startsWith("BAD")).length;
+  console.log(bad ? `${bad} problem(s)` : "All checks passed");
+  process.exit(bad ? 1 : 0);
+})();

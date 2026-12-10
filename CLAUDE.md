@@ -22,16 +22,14 @@ batch contains.
 
 ## Pending for the next deploy
 
-1. Listing page: "Back to search", Share and Save stay at the top while scrolling (phone and desktop); the
-   pinned "Want to see it in person?" card sits below that bar on desktop.
-2. Monthly cost box: "Cash needed to buy (est.)": down payment in dollars, closing costs at 2%–5% of the price
-   (Freddie Mac, linked), and the total at closing; updates with the down payment %. English and Spanish.
+(Nothing yet.)
 
 Held back by the owner (Dec 10): the rental income filter (reported rent and gross yield, index schema 8),
 commit 7569754, pending the owner's IDX research. See knowledge/idx-compliance-expert/open-questions.md.
 
-(Last deploy, Dec 10 2026, second: card photo swipe strip; no Chrome translate offer in Spanish; land under
-$5,000 hidden and homes before land in Recommended; collapsible county list; Sort fits on 320px phones.)
+(Last deploy, Dec 10 2026, third: sticky Back/Share/Save bar on listing pages; "Cash needed to buy" (down
+payment in dollars, closing costs 2%–5% per Freddie Mac, total at closing). Checked first with
+scripts/qa/smoke.cjs and scripts/qa/lang-switch.cjs.)
 
 ## Credits warning
 
@@ -42,10 +40,10 @@ Before each deploy, if the owner has given a recent balance, subtract 15 per dep
 warn at 60 or below.
 
 **Balance from the owner: 247 credits on Dec 10, 2026 (after the Dec 10 deploys). The billing period resets on
-Dec 12, 2026** (so the 12th of each month). Subtract 15 per deploy from 247 until then; start a new log on Dec 12.
+Dec 12, 2026** (so the 12th of each month). Subtract 15 per deploy from 247 until then; start a new log on Dec 12. After the Dec 10 third deploy: about 232.
 
 Deploy log (this billing period, resets on the 12th):
-- Nov 25 2026, Nov 26 2026, Nov 27 2026 (header switch), Dec 3 2026 (lot sizes), Dec 3 2026 (chat assistant), Dec 9 2026 (schools, flood, filters, smarter AI, sharing), Dec 9 2026 (tester fixes), Dec 10 2026 (review sign-in, units fix, language switch), Dec 10 2026 (swipe, county list, land minimum). A new billing
+- Nov 25 2026, Nov 26 2026, Nov 27 2026 (header switch), Dec 3 2026 (lot sizes), Dec 3 2026 (chat assistant), Dec 9 2026 (schools, flood, filters, smarter AI, sharing), Dec 9 2026 (tester fixes), Dec 10 2026 (review sign-in, units fix, language switch), Dec 10 2026 (swipe, county list, land minimum), Dec 10 2026 (sticky listing bar, cash to close). A new billing
   period may have started in December; check Netlify for the real balance.
 
 ## Landing page (separate Netlify site)
