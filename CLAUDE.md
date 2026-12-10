@@ -22,18 +22,10 @@ batch contains.
 
 ## Pending for the next deploy
 
-1. Reviews: write first, sign in at "Post". Signed-out visitors see up front that posting needs a Google
-   sign-in; the button reads "Sign in and post" and the review posts right after sign-in, nothing lost.
-2. Index rows saved before a field is added (during a schema re-pull) are padded, so their flags aren't read
-   as the new field. Fixes the "81,920 units" cards seen on Dec 9 while schema 7 was re-pulling.
-3. EN/ES switch works on every page: it did nothing on addresses ending in #/… (search after a listing, listing
-   pages). Check: scripts/qa/lang-switch.cjs.
+(Nothing yet.)
 
-(Last deploy, Dec 9 2026, tester feedback: multi-family beds/baths from unit details (index schema 7, full
-re-pull on the first sync); map and list agree with "Search as I move the map"; address copy and Google Maps;
-edit/delete your own reviews; install banner only on a return visit or after a save; card photo swipe, bigger
-heart, Saved badge; saves follow a signed-in account (/api/saved); "Recently reviewed homes"; compact sticky
-bar on phones; service worker cache v10.)
+(Last deploy, Dec 10 2026: reviews written first with sign-in at "Post"; index rows from before a schema change
+padded (the "81,920 units" fix); EN/ES switch works on #/ addresses.)
 
 ## Credits warning
 
@@ -42,7 +34,7 @@ The owner wants to be told when about **60 credits** are left for deploys (4 dep
 credits, so the real balance is on Netlify (Team settings → Billing / Usage), not in this repo.
 Before each deploy, if the owner has given a recent balance, subtract 15 per deploy since then and
 warn at 60 or below. Deploy log (this billing period, resets monthly):
-- Nov 25 2026, Nov 26 2026, Nov 27 2026 (header switch), Dec 3 2026 (lot sizes), Dec 3 2026 (chat assistant), Dec 9 2026 (schools, flood, filters, smarter AI, sharing), Dec 9 2026 (tester fixes). A new billing
+- Nov 25 2026, Nov 26 2026, Nov 27 2026 (header switch), Dec 3 2026 (lot sizes), Dec 3 2026 (chat assistant), Dec 9 2026 (schools, flood, filters, smarter AI, sharing), Dec 9 2026 (tester fixes), Dec 10 2026 (review sign-in, units fix, language switch). A new billing
   period may have started in December; check Netlify for the real balance.
 
 ## Landing page (separate Netlify site)
