@@ -44,8 +44,9 @@ test("a request with an unfilterable part gets a second look from a thinking mod
   assert.deepEqual(r.patch, { types: ["Condo"], boatDock: true });
   assert.deepEqual(r.ideas, [{ w: "near a marina", n: "marina locations" }]);
   assert.equal(seen.length, 2);
-  assert.match(seen[1].url, /gemini-2\.5-flash/);
-  assert.ok(seen[1].body.generationConfig.thinkingConfig.thinkingBudget > 0);
+  assert.match(seen[1].url, /gemini-3\.8-flash/);
+  assert.equal(seen[1].body.generationConfig.thinkingConfig.thinkingLevel, "medium"); // Gemini 3.x: no thinkingBudget
+  assert.equal(seen[1].body.generationConfig.thinkingConfig.thinkingBudget, undefined);
   assert.match(seen[1].body.systemInstruction.parts[0].text, /SECOND LOOK/);
 });
 
@@ -67,7 +68,7 @@ test("Groq's reasoning model goes first when its key is set; Gemini thinking is 
   assert.match(seen[1].url, /\/openai\/v1\/chat\/completions/);
   assert.equal(seen[1].body.model, "openai/gpt-oss-120b");
   assert.equal(seen[1].body.reasoning_effort, "medium");
-  assert.match(seen[2].url, /gemini-2\.5-flash/);
+  assert.match(seen[2].url, /gemini-3\.8-flash/);
   assert.deepEqual(r.patch, { softQ: "home office|office|den", softLabel: "home office" });
   delete process.env.GROQ_API_KEY;
 });

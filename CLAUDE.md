@@ -22,7 +22,10 @@ batch contains.
 
 ## Pending for the next deploy
 
-(Nothing yet.)
+1. AI reasoning (second look) fixed: Gemini 2.5 Flash was retired on Dec 1, 2026 and the newer models take
+   thinkingLevel, so every second look had been failing silently since then. Now Gemini 3.8 Flash, then 3.6
+   Flash, then 3.5 Flash-Lite. Status line on Admin → Search insights: Working / Failing (error) / Off,
+   the model, uses today. After deploying, check it with a chat request that has an unfilterable wish.
 
 Held back by the owner (Dec 10): the rental income filter (reported rent and gross yield, index schema 8),
 commit 7569754, pending the owner's IDX research. See knowledge/idx-compliance-expert/open-questions.md.

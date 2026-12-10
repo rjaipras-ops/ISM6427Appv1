@@ -2421,6 +2421,9 @@ async function renderInsights() {
     <p class="muted">What visitors searched for and opened on iToured. Anonymous totals: no names, accounts or IP addresses are kept, and search engines are left out. Counts are approximate.</p>
     <div class="seg ins-range">${[7, 30, 90].map((n) => `<button type="button" data-insdays="${n}" aria-pressed="${n === days}">Last ${n} days</button>`).join("")}</div>
     <div class="ins-stats"><div><b>${d.searches.toLocaleString("en-US")}</b><span>searches</span></div><div><b>${d.typedCount.toLocaleString("en-US")}</b><span>typed requests</span></div><div><b>${d.views.toLocaleString("en-US")}</b><span>homes opened</span></div></div>
+    ${d.ai ? (() => { const a = d.ai, l = a.last;
+      const state = !a.enabled ? `<b class="ai-bad">Off</b> (no AI key set)` : !l ? `<b>Not used yet</b>` : l.ok ? `<b class="ai-ok">Working</b>` : `<b class="ai-bad">Failing</b> (last error: ${esc(String(l.code))})`;
+      return `<p class="ai-status">AI reasoning (second look): ${state} · ${esc((l && l.model) || a.model)} · used ${a.today} of ${a.dailyLimit} times today${l ? ` · last try ${esc(fmtDateTime(l.at))}${l.ms ? `, ${(l.ms / 1000).toFixed(1)} s` : ""}` : ""}</p>`; })() : ""}
     <div class="ins-days" aria-label="Activity per day">${d.byDay.map((x) => `<span title="${x.day}: ${x.searches} searches, ${x.views} homes opened" style="height:${Math.round(((x.searches + x.views) / maxDay) * 100)}%"></span>`).join("")}</div>
     ${(() => {
       const rows = d.unmet || [], idea = Object.fromEntries(rows.map(([w, , n]) => [w, n]));
