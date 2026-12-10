@@ -17,7 +17,11 @@ export const SEGMENTS = {
   stories: [["", "Any"], ["single", "Single story"], ["multi", "Multi-story"]],
   garageMin: [["", "Any"], ["1", "1+"], ["2", "2+"], ["3", "3+"]],
   cutMin: [["", "Any"], ["5", "5%+"], ["10", "10%+"], ["15", "15%+"], ["20", "20%+"]],
+  rentMin: [["", "Any"], ["1", "Reported"], ["2000", "$2K+"], ["3000", "$3K+"], ["5000", "$5K+"]],
+  yieldMin: [["", "Any"], ["6", "6%+"], ["8", "8%+"], ["10", "10%+"]],
 };
+/** Gross yield: a year of the rent the listing reports ÷ the price, before any expenses. */
+export const grossYield = (l) => (l.demo?.RentMonthly > 0 && l.ListPrice > 0 ? (l.demo.RentMonthly * 12 * 100) / l.ListPrice : null);
 
 /* ---------- Description phrases (pets, rentals) ---------- */
 // Wishes the MLS feed has no field for, matched on the listing description: a description with any
@@ -107,7 +111,7 @@ const BOOL_KEYS = [
   "impactWindows", "boatDock", "oceanAccess", "golf", "noFloodZone", "cbs", "str",
   "belowArea", "motivated", "hideOverpriced", "seniorOnly", "shortSale", "noPool", "petsOk", "rentalsOk",
 ];
-const NUM_KEYS = ["commuteMin", "cutMin", "priceMin", "priceMax", "bedsMin", "bathsMin", "sqftMin", "sqftMax", "lotMin", "lotMax", "yearMin", "yearMax", "hoaMax", "domMax", "garageMin", "minRating", "payMax", "payDown", "payRate"];
+const NUM_KEYS = ["rentMin", "yieldMin", "commuteMin", "cutMin", "priceMin", "priceMax", "bedsMin", "bathsMin", "sqftMin", "sqftMax", "lotMin", "lotMax", "yearMin", "yearMax", "hoaMax", "domMax", "garageMin", "minRating", "payMax", "payDown", "payRate"];
 
 export function defaults() {
   return {
@@ -126,6 +130,8 @@ export function defaults() {
     petsOk: false, rentalsOk: false,
     // Seller signals
     cutMin: null, belowArea: false, motivated: false, hideOverpriced: false,
+    // Rental income the listing reports (income properties only; never an estimate)
+    rentMin: null, yieldMin: null,
     // Commute: homes within commuteMin minutes of commuteQ (the area itself is loaded separately).
     commuteQ: "", commuteMin: null, commuteMode: "",
     // Schools: zoned for public schools graded schoolGrade ("A", or "B" = A or B) or better at schoolLevel.
@@ -143,7 +149,7 @@ export const DRAWER_KEYS = [
   "openHouse", "priceReduced", "newConstruction", "foreclosure", "virtualTour", "hideSenior",
   "pool", "waterfront", "view", "fireplace", "centralAir", "basement", "gated", "solar", "ev", "minRating", "keyword",
   "impactWindows", "boatDock", "oceanAccess", "golf", "noFloodZone", "cbs", "str", "schoolGrade",
-  "shortSale", "seniorOnly", "noPool", "viewKind", "petsOk", "rentalsOk",
+  "shortSale", "seniorOnly", "noPool", "viewKind", "petsOk", "rentalsOk", "rentMin", "yieldMin",
 ];
 
 // One spelling for common abbreviations, applied to both the search and the listing ("ft lauderdale",
@@ -198,6 +204,8 @@ export function matches(l, f, summary, kwKeys, motivatedKeys) {
   if (f.yearMin != null && d.YearBuilt < f.yearMin) return false;
   if (f.yearMax != null && d.YearBuilt > f.yearMax) return false;
   if (f.hoaMax != null && d.AssociationFee > f.hoaMax) return false;
+  if (f.rentMin != null && !(d.RentMonthly >= f.rentMin)) return false;
+  if (f.yieldMin != null && !(grossYield(l) >= f.yieldMin)) return false;
   if (f.payMax != null && monthlyCost(l, { down: f.payDown, rate: f.payRate }).total > f.payMax) return false;
   if (f.domMax != null && d.DaysOnMarket > f.domMax) return false;
   if (f.stories === "single" && d.StoriesTotal !== 1) return false;
@@ -339,6 +347,8 @@ export function chipsFor(f) {
   if (f.yearMin != null || f.yearMax != null) add(`Built ${f.yearMin ?? "…"}–${f.yearMax ?? "…"}`, { yearMin: null, yearMax: null });
   if (f.payMax != null) add(`≤ $${Math.round(f.payMax).toLocaleString()}/mo`, { payMax: null });
   if (f.hoaMax != null) add(f.hoaMax === 0 ? "No HOA" : `HOA ≤ $${f.hoaMax}`, { hoaMax: null });
+  if (f.rentMin != null) add(f.rentMin <= 1 ? "Reports rent" : `Rent $${(f.rentMin / 1000).toFixed(0)}K+/mo`, { rentMin: null });
+  if (f.yieldMin != null) add(`Gross yield ${f.yieldMin}%+`, { yieldMin: null });
   if (f.domMax != null) add(f.domMax === 1 ? "New listings" : `≤ ${f.domMax} days listed`, { domMax: null });
   if (f.stories) add(f.stories === "single" ? "Single story" : "Multi-story", { stories: "" });
   if (f.garageMin != null) add(`${f.garageMin}+ garage`, { garageMin: null });

@@ -18,3 +18,9 @@
     required for school information (e.g. "verify school assignment")?
 11. May the daily job use the feed's latitude/longitude to derive public data shown on the site
     (assigned schools)? Related to question 4.
+
+## Rent estimates (Dec 10, 2026, owner asked for "expected rent or ROI")
+Built: rent the listing itself reports (income properties) and gross yield computed from it, labeled
+"per listing". Not built, pending the owner: an estimated rent for every home (for example HUD Small Area
+Fair Market Rents by ZIP and bedrooms). That is an automated estimate next to listings, which the
+SEFMLS rule and NAR's broker opt-out may restrict. Ask BeachesMLS before building it.

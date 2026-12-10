@@ -1293,3 +1293,5 @@ body.on-search .globalfoot { display: none; }
 .signin-needed { background: #fff7e6; border: 1px solid #f1d49a; border-radius: 10px; padding: 10px 12px; font-size: 14px; margin: 6px 0 12px; }
 .auth-why { background: var(--brand-tint, #e6f3ef); border-radius: 10px; padding: 10px 12px; font-size: 14px; margin: 0 0 12px; }
 .auth-why[hidden] { display: none; }
+.rent-tag { display: inline-block; margin-top: 6px; padding: 2px 8px; border-radius: 6px; font-size: 13px; font-weight: 600; background: var(--brand-tint, #e6f3ef); color: var(--brand-ink, #0b5a4d); }
+@media (max-width: 860px) { .list-tools { min-width: 0; } .list-tools .sort { min-width: 0; flex: 1 1 auto; } .list-tools .sort select { min-width: 0; flex: 1 1 auto; max-width: 100%; } .list-tools .share-btn { flex: none; } } /* 320px phones: the sort menu shrinks instead of pushing "Sort" off screen */

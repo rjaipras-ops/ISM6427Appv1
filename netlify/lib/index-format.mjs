@@ -10,6 +10,7 @@ export const INDEX_FIELDS = [
   "demo.StandardStatus", "demo.OriginalListPrice", "demo.DaysOnMarket", "demo.YearBuilt", "demo.LotSizeSquareFeet",
   "demo.AssociationFee", "demo.GarageSpaces", "demo.StoriesTotal", "demo.View", "demo.ArchitecturalStyle",
   "demo.Units", // added with schema 7
+  "demo.RentMonthly", // added with schema 8: rent the listing reports (income properties)
 ];
 
 // Boolean fields packed into one integer per listing.
@@ -21,7 +22,8 @@ export const INDEX_FLAGS = [
   "demo.Foreclosure", "demo.ShortSale", "demo.CBS", "demo.ShortTermRental",
   "demo.SolarPanels", "demo.EVCharging",
 ];
-export const INDEX_SCHEMA = 7; // 7: multi-family beds/baths from the per-unit fields; unknown beds/baths are null
+export const INDEX_SCHEMA = 8; // 8: reported rent (income properties)
+// 7: multi-family beds/baths from the per-unit fields; unknown beds/baths are null
 // 6: adds Residential Income, Land and Farm listings
 // // 5: statewide (all Florida counties) // 4: also builds the description search shards
 

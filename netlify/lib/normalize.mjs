@@ -110,6 +110,19 @@ export function bedsBaths(rec, type) {
   return { beds, baths, units: type === "Multi-Family" ? units : null };
 }
 
+/**
+ * Monthly rent the listing itself reports (income properties): the units' actual rents added up,
+ * else the yearly gross income ÷ 12. Never an estimate. Null when missing or implausible (under
+ * $300 a month, or over 3% of the price a month, which is a typo or a yearly figure in a monthly box).
+ */
+export function reportedRent(rec, price) {
+  const units = [1, 2, 3, 4].map((i) => num(rec[`Unit_sp_${i}_sp_Details_co_Actual_sp_Rent${i === 1 ? "" : i}`])).filter((v) => v > 0);
+  let rent = units.length ? units.reduce((a, b) => a + b, 0) : null;
+  if (!rent && num(rec.GrossIncome) > 0) rent = num(rec.GrossIncome) / 12;
+  if (!rent || rent < 300 || (price > 0 && rent > price * 0.03)) return null;
+  return Math.round(rent);
+}
+
 /** Full listing (for the detail view). Returns null if the listing may not be displayed. */
 export function normalizeListing(rec, { syncedAt } = {}) {
   if (rec.InternetEntireListingDisplayYN === false) return null; // seller opted out of internet display
@@ -189,6 +202,7 @@ export function normalizeListing(rec, { syncedAt } = {}) {
       CentralAir: /central/i.test(cooling),
       GarageSpaces: Number(rec.GarageSpaces) || 0,
       Units: bb.units,
+      RentMonthly: reportedRent(rec, num(rec.ListPrice)),
       Basement: false,
       SeniorCommunityYN: yes(rec.SeniorCommunityYN) || yes(rec.General_sp_Property_sp_Information_co_Senior_sp_Community_sp_YN),
       Foreclosure: /reo|foreclos|bank owned|auction/i.test(list(rec.SpecialListingConditions)),

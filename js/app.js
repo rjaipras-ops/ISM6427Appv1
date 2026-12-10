@@ -1066,6 +1066,7 @@ function cardHTML(l, { compact = false } = {}) {
     <div class="card-body">
       <div class="price">${fmt$(l.ListPrice)}${l.demo.PriceReduced && !compact ? `<s>${fmt$(l.demo.OriginalListPrice)}</s>` : ""}${compact ? "" : `<span class="est-pay" title="Estimated monthly cost: ${S.f.payDown ?? 20}% down, ${S.f.payRate ?? PAY_DEFAULTS.rate}% 30-yr, plus est. taxes, insurance and HOA">Est. ${fmt$(monthlyCost(l, { down: S.f.payDown, rate: S.f.payRate }).total)}/mo</span>`}</div>
       <div class="facts">${factsHTML(l, "card")}${compact ? "" : `<span>${l.PropertyType}</span>`}</div>
+      ${!compact && l.demo.RentMonthly > 0 ? `<span class="rent-tag" title="Rent the listing reports. Gross yield is before taxes, insurance, repairs and vacancy.">Rent ${fmt$(l.demo.RentMonthly)}/mo · ${(l.demo.RentMonthly * 1200 / l.ListPrice).toFixed(1)}% gross yield</span>` : ""}
       ${!compact && S.f.softQ && soft.q === S.f.softQ && soft.keys?.has(l.ListingId) ? `<span class="mention-tag" title="The listing description mentions it. Check the listing.">Mentions ${esc(S.f.softLabel || "your request")}</span>` : ""}
       <p class="addr">${esc(l.UnparsedAddress)}</p>
       ${isMls(l) ? `<p class="courtesy">${mlsMark()}<span>Courtesy of ${esc(l.ListOfficeName)}</span></p>` : ""}
@@ -1380,6 +1381,7 @@ function renderDetail(l) {
       : d.LotSizeListedAcres != null && ["Lot size", `<span class="lot-unclear">Unclear. The listing says ${fmtN(d.LotSizeListedAcres)} acres, which doesn't fit the price (likely an entry error). Check the county record on this page, or ask the listing agent.</span>`],
     l.PricePerSqFt && ["Price / sqft", fmt$(l.PricePerSqFt)],
     ["HOA", d.AssociationFee ? `${fmt$(d.AssociationFee)}/mo` : "None listed"],
+    d.RentMonthly > 0 && ["Rent (per listing)", `${fmt$(d.RentMonthly)}/mo · ${(d.RentMonthly * 1200 / l.ListPrice).toFixed(1)}% gross yield`],
     ["Garage", d.GarageSpaces ? `${d.GarageSpaces} space${d.GarageSpaces > 1 ? "s" : ""}` : "None listed"],
     d.StoriesTotal && ["Stories", d.StoriesTotal],
     d.DaysOnMarket != null && ["Days on market", d.DaysOnMarket],

@@ -28,6 +28,10 @@ batch contains.
 3. Land under $5,000 hidden (leases and typos: 71 listings on Dec 10); "Recommended" lists homes before land.
 4. County list (dropdown and Filters panel) collapsed to the 8 busiest counties plus any checked, with
    "Show all 62 counties" / "Show fewer".
+5. Rental income filter (Filters panel): rent the listing reports for income properties (units' actual rents,
+   else gross income ÷ 12) and gross yield; shown on cards and the listing page as "Rent (per listing)".
+   Never an estimate. Index schema 8: the deploy restarts the full re-pull (about 6 hours).
+6. 320px phones: the Sort menu shrinks so "Sort" isn't cut off next to Share.
 
 (Last deploy, Dec 10 2026: reviews written first with sign-in at "Post"; index rows from before a schema change
 padded (the "81,920 units" fix); EN/ES switch works on #/ addresses.)
