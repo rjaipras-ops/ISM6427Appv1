@@ -36,7 +36,12 @@ The owner wants to be told when about **60 credits** are left for deploys (4 dep
 15 credits each, but the account's other usage (functions, bandwidth, form submissions) also uses
 credits, so the real balance is on Netlify (Team settings → Billing / Usage), not in this repo.
 Before each deploy, if the owner has given a recent balance, subtract 15 per deploy since then and
-warn at 60 or below. Deploy log (this billing period, resets monthly):
+warn at 60 or below.
+
+**Balance from the owner: 247 credits on Dec 10, 2026 (after the Dec 10 deploys). The billing period resets on
+Dec 12, 2026** (so the 12th of each month). Subtract 15 per deploy from 247 until then; start a new log on Dec 12.
+
+Deploy log (this billing period, resets on the 12th):
 - Nov 25 2026, Nov 26 2026, Nov 27 2026 (header switch), Dec 3 2026 (lot sizes), Dec 3 2026 (chat assistant), Dec 9 2026 (schools, flood, filters, smarter AI, sharing), Dec 9 2026 (tester fixes), Dec 10 2026 (review sign-in, units fix, language switch), Dec 10 2026 (swipe, county list, land minimum). A new billing
   period may have started in December; check Netlify for the real balance.
 
