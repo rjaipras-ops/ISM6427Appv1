@@ -481,6 +481,8 @@ function decodeIndex(data) {
   const pi = data.fields.indexOf("primaryPhotoUrl");
   if (data.photoPrefix && pi >= 0) for (const r of data.rows) if (typeof r[pi] === "string" && r[pi][0] === "~") r[pi] = data.photoPrefix + r[pi].slice(1);
   return data.rows.map((row) => {
+    // A row saved before a field was added is shorter: its flags are still the last value.
+    if (row.length < data.fields.length) row = [...row.slice(0, -1), ...Array(data.fields.length - row.length).fill(null), row[row.length - 1]];
     const l = { demo: {} };
     data.fields.forEach((f, i) => {
       if (i === fi) return;

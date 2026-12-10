@@ -10,6 +10,7 @@
 //   reconcile-keys   keys seen during an in-progress reconcile
 
 import { mkdir, readFile, writeFile, rm } from "node:fs/promises";
+import { INDEX_FIELDS } from "./index-format.mjs";
 import { join, dirname } from "node:path";
 
 let backendPromise;
@@ -63,7 +64,19 @@ export async function getState() {
   };
 }
 export const setState = (s) => setJSON("state", s);
-export async function getIndex() { return (await getJSON("index")) || {}; }
+export async function getIndex() { return padIndexRows((await getJSON("index")) || {}); }
+/**
+ * Rows written before a field was appended to INDEX_FIELDS are one column short, so their flags
+ * would be read from the new field's position. While a schema re-pull is still going, give those
+ * rows empty values for the new fields, so the flags are always the last column.
+ */
+export function padIndexRows(index) {
+  const want = INDEX_FIELDS.length + 1;
+  for (const row of Object.values(index)) {
+    if (Array.isArray(row) && row.length < want) row.splice(row.length - 1, 0, ...Array(want - row.length).fill(null));
+  }
+  return index;
+}
 // Read-only copy for pages and APIs: a warm function instance keeps it until the next sync bumps
 // the version, instead of downloading and parsing ~50,000 listings on every request.
 // (Never modify the object it returns; the sync uses getIndex()/setIndex().)

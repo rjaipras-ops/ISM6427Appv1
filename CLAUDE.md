@@ -24,6 +24,8 @@ batch contains.
 
 1. Reviews: write first, sign in at "Post". Signed-out visitors see up front that posting needs a Google
    sign-in; the button reads "Sign in and post" and the review posts right after sign-in, nothing lost.
+2. Index rows saved before a field is added (during a schema re-pull) are padded, so their flags aren't read
+   as the new field. Fixes the "81,920 units" cards seen on Dec 9 while schema 7 was re-pulling.
 
 (Last deploy, Dec 9 2026, tester feedback: multi-family beds/baths from unit details (index schema 7, full
 re-pull on the first sync); map and list agree with "Search as I move the map"; address copy and Google Maps;
