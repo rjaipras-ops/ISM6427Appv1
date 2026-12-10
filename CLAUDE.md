@@ -22,7 +22,10 @@ batch contains.
 
 ## Pending for the next deploy
 
-(Nothing yet.)
+1. Card photos: a real swipe strip that follows the finger (scroll snapping); the photo list starts loading
+   when the finger lands; arrows scroll it on computers.
+2. Spanish mode tells Chrome not to offer "Translate Spanish to English".
+3. Land under $5,000 hidden (leases and typos: 71 listings on Dec 10); "Recommended" lists homes before land.
 
 (Last deploy, Dec 10 2026: reviews written first with sign-in at "Post"; index rows from before a schema change
 padded (the "81,920 units" fix); EN/ES switch works on #/ addresses.)

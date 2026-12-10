@@ -1058,15 +1058,16 @@ function cardMedia(l) {
   if (!l.primaryPhotoUrl) return satelliteThumb(l, { fallback: houseSVG(l) });
   return `<div class="card-photo">
     <div class="sat-fallback">${houseSVG(l)}</div>
-    <img src="${esc(l.primaryPhotoUrl)}" alt="Photo of ${esc(l.StreetAddress)}" loading="lazy" decoding="async"
-      onerror="this.parentNode.classList.add('photo-failed')">
+    <div class="ph-track"><img src="${esc(l.primaryPhotoUrl)}" alt="Photo of ${esc(l.StreetAddress)}" loading="lazy" decoding="async"
+      onerror="this.closest('.card-photo').classList.add('photo-failed')"></div>
     ${l.photoCount > 1 ? `<button class="ph-nav prev" type="button" data-ph="-1" aria-label="Previous photo" hidden>‹</button><button class="ph-nav next" type="button" data-ph="1" aria-label="Next photo">›</button>
     <span class="photo-count">${l.photoCount} photos</span>` : ""}
   </div>`;
 }
 
-// Card photos: arrows or a sideways swipe flip through a home's photos. The full photo list is
-// fetched (same request as the listing page, cached the same way) the first time someone flips.
+// Card photos: a sideways strip that follows the finger (native scroll snapping), or arrows on
+// computers. The full photo list is fetched (same request as the listing page, cached the same way)
+// the first time someone touches or points at a card's photo, then added to the strip.
 const cardPhotos = new Map(); // listingId -> photo list
 async function cardPhotoList(id) {
   const c = S.details.get(id);
@@ -1080,44 +1081,51 @@ async function cardPhotoList(id) {
   }
   return S.details.get(id)?.fields?.photos || null;
 }
-async function flipCardPhoto(media, step) {
-  const card = media.closest(".card"); const id = card?.dataset.id; if (!id) return;
-  const l = S.byId.get(id); if (!l) return;
-  let list = cardPhotos.get(id);
-  if (!list) { media.classList.add("ph-loading"); list = await cardPhotoList(id); media.classList.remove("ph-loading"); if (list) cardPhotos.set(id, list); }
-  if (!list?.length) return;
-  const i = Math.max(0, Math.min(list.length - 1, (Number(media.dataset.i) || 0) + step));
-  media.dataset.i = i;
-  const st = { i };
-  const p = list[i];
-  const img = media.querySelector("img"); if (!img) return;
-  img.src = p.medium || p.url;
-  img.alt = `Photo ${st.i + 1} of ${list.length}, ${l.StreetAddress}`;
-  media.classList.remove("photo-failed");
-  media.querySelector(".ph-nav.prev").hidden = st.i === 0;
-  media.querySelector(".ph-nav.next").hidden = st.i === list.length - 1;
-  media.querySelector(".photo-count").textContent = `${st.i + 1} / ${list.length}`;
-  const nxt = list[st.i + 1]; if (nxt) new Image().src = nxt.medium || nxt.url; // ready before the next flip
+/** Fills a card's strip with all its photos (once). Resolves to the strip, or null. */
+async function fillCardPhotos(media) {
+  if (media.dataset.filled) return media.querySelector(".ph-track");
+  const id = media.closest(".card")?.dataset.id; const l = id && S.byId.get(id);
+  if (!l || !media.querySelector(".ph-nav")) return null;
+  if (media._filling) return media._filling;
+  media._filling = (async () => {
+    let list = cardPhotos.get(id);
+    if (!list) { list = await cardPhotoList(id); if (list) cardPhotos.set(id, list); }
+    const track = media.querySelector(".ph-track");
+    if (!list?.length || !track || !media.isConnected) return null;
+    const first = list[0].medium || list[0].url;
+    const rest = (first === l.primaryPhotoUrl ? list.slice(1) : list).slice(0, 40);
+    track.insertAdjacentHTML("beforeend", rest.map((p, i) => `<img src="${esc(p.medium || p.url)}" alt="Photo ${i + 2} of ${l.StreetAddress}" loading="lazy" decoding="async">`).join(""));
+    media.dataset.filled = "1";
+    media.dataset.total = String(track.children.length);
+    updateCardPhoto(media);
+    return track;
+  })();
+  return media._filling;
 }
-document.addEventListener("click", (e) => {
+function updateCardPhoto(media) {
+  const track = media.querySelector(".ph-track"); if (!track) return;
+  const n = track.children.length, i = Math.round(track.scrollLeft / (track.clientWidth || 1));
+  const prev = media.querySelector(".ph-nav.prev"), next = media.querySelector(".ph-nav.next"), count = media.querySelector(".photo-count");
+  if (prev) prev.hidden = i <= 0;
+  if (next) next.hidden = media.dataset.filled ? i >= n - 1 : false;
+  if (count && media.dataset.filled) count.textContent = `${i + 1} / ${n}`;
+}
+// Start loading the photos as soon as a finger or pointer reaches the photo, so the strip is
+// ready by the time the swipe happens.
+document.addEventListener("pointerdown", (e) => { const m = e.target.closest(".card-photo"); if (m) fillCardPhotos(m); }, { passive: true, capture: true });
+document.addEventListener("pointerover", (e) => { const m = e.target.closest(".card-photo"); if (m && e.pointerType === "mouse") fillCardPhotos(m); }, { passive: true });
+document.addEventListener("scroll", (e) => {
+  const t = e.target; if (!(t instanceof Element) || !t.classList.contains("ph-track")) return;
+  const m = t.closest(".card-photo"); if (!m) return;
+  if (!m.dataset.filled) fillCardPhotos(m);
+  cancelAnimationFrame(m._raf); m._raf = requestAnimationFrame(() => updateCardPhoto(m));
+}, { passive: true, capture: true });
+document.addEventListener("click", async (e) => {
   const b = e.target.closest(".card-photo .ph-nav"); if (!b) return;
   e.preventDefault(); e.stopPropagation();
-  flipCardPhoto(b.closest(".card-photo"), Number(b.dataset.ph));
-}, true);
-// Sideways swipe on phones; a swipe never opens the listing.
-let phTouch = null, phSwiped = 0;
-document.addEventListener("touchstart", (e) => {
-  const m = e.target.closest(".card-photo"); if (!m || !m.querySelector(".ph-nav") || e.touches.length !== 1) { phTouch = null; return; }
-  phTouch = { m, x: e.touches[0].clientX, y: e.touches[0].clientY };
-}, { passive: true });
-document.addEventListener("touchend", (e) => {
-  if (!phTouch) return;
-  const t = e.changedTouches[0], dx = t.clientX - phTouch.x, dy = t.clientY - phTouch.y;
-  if (Math.abs(dx) > 40 && Math.abs(dx) > Math.abs(dy) * 1.5) { phSwiped = Date.now(); flipCardPhoto(phTouch.m, dx < 0 ? 1 : -1); }
-  phTouch = null;
-}, { passive: true });
-document.addEventListener("click", (e) => {
-  if (Date.now() - phSwiped < 500 && e.target.closest(".card")) { e.preventDefault(); e.stopPropagation(); }
+  const media = b.closest(".card-photo");
+  const track = await fillCardPhotos(media); if (!track) return;
+  track.scrollBy({ left: Number(b.dataset.ph) * track.clientWidth, behavior: "smooth" });
 }, true);
 
 // Keyword search: descriptions live on the server, so ask it which listings match, then re-render.

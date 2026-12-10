@@ -67,6 +67,7 @@ let remote = false;      // true once /api/reviews answered
 let remoteUser = null;   // { id, displayName, email, picture } from the session
 let reviewCache = [];    // all reviews, loaded once at startup
 const MIN_HOME_PRICE = 10000;
+const MIN_LAND_PRICE = 5000; // South Florida land under $5,000 is a lease or a typo ("$1,500 for 2 acres in Miami")
 let authCfg = { googleClientId: null, devLogin: false };
 let serverReviewsDisabled = [];
 
@@ -511,9 +512,9 @@ function decodeIndex(data) {
     const c = fixCoords(Number(l.Latitude), Number(l.Longitude));
     if (!c) return null;
     [l.Latitude, l.Longitude] = c;
-    // A "home for sale" under $10,000 is almost always a rental entered as a sale. Land can be that cheap,
-    // but never free: a $0 price is missing data.
-    if (!(l.ListPrice > 0) || (l.ListPrice < MIN_HOME_PRICE && l.PropertyType !== "Land")) return null;
+    // A "home for sale" under $10,000 is almost always a rental entered as a sale; land under $5,000
+    // is a lease or a typo. A $0 price is missing data.
+    if (!(l.ListPrice > 0) || l.ListPrice < (l.PropertyType === "Land" ? MIN_LAND_PRICE : MIN_HOME_PRICE)) return null;
     return l;
   }).filter(Boolean);
 }

@@ -356,6 +356,9 @@ export function translateTree(root) {
 export function startTranslating() {
   if (!isEs) return;
   document.documentElement.lang = "es";
+  // The visitor chose Spanish: stop Chrome offering to translate the page back to English.
+  document.documentElement.classList.add("notranslate");
+  if (!document.querySelector('meta[name="google"]')) document.head.insertAdjacentHTML("beforeend", '<meta name="google" content="notranslate">');
   translateTree(document.body);
   new MutationObserver((muts) => {
     for (const m of muts) {

@@ -273,10 +273,11 @@ export function sortListings(rows, sort, summaries) {
     case "rating": return r.sort((a, b) => rating(b) - rating(a) || count(b) - count(a));
     case "reviews": return r.sort((a, b) => count(b) - count(a) || rating(b) - rating(a));
     default:
-      // Recommended: reviewed homes and fresh listings first, then price.
+      // Recommended: reviewed homes and fresh listings first, homes before land, then price.
       return r.sort((a, b) =>
         (count(b) > 0) - (count(a) > 0) ||
         (a.demo.DaysOnMarket > 30) - (b.demo.DaysOnMarket > 30) ||
+        (a.PropertyType === "Land") - (b.PropertyType === "Land") ||
         a.ListPrice - b.ListPrice);
   }
 }

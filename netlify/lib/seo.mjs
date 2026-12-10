@@ -83,7 +83,7 @@ const avgRating = (rows) => rows.reduce((a, r) => a + (r.ratings?.overall || 0),
 const TOUR_TYPE = { open_house: "open house", private_showing: "private showing", builder_tour: "builder tour" };
 
 // Homes "for sale" under $10,000 are almost always rentals entered as sales (the app hides them too).
-const mispriced = (l) => !(l.ListPrice > 0) || (l.ListPrice < 10000 && l.PropertyType !== "Land");
+const mispriced = (l) => !(l.ListPrice > 0) || l.ListPrice < (l.PropertyType === "Land" ? 5000 : 10000); // same as js/store.js
 
 export const listingPath = (l) => `/homes/${l.ListingKey}-${slugify(l.AddressHidden ? `${l.City} fl ${l.PostalCode}` : `${l.StreetAddress} ${l.City} fl ${l.PostalCode}`)}`;
 
