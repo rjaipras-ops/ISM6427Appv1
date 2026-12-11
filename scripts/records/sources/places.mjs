@@ -22,7 +22,7 @@ const OVERPASS = () => (process.env.OVERPASS_URL ? [process.env.OVERPASS_URL] : 
   "https://overpass.kumi.systems/api/interpreter",
   "https://maps.mail.ru/osm/tools/overpass/api/interpreter",
 ]);
-export const TILE_DEG = 0.2; // parks are asked for in squares of about 13 miles, only where listings are
+export const TILE_DEG = 0.1; // parks are asked for in squares of about 7 miles, only where listings are
 // FDOT's own copy on ArcGIS Online (item ceb698fb86d446c08f0b8e54acab6293, marked authoritative). FDOT's
 // gis.fdot.gov server refuses requests from GitHub's servers (HTTP 403), so the job reads this one.
 const FDOT = () => process.env.FDOT_AADT_LAYER || "https://services1.arcgis.com/O1JpcwDW8sjYuddV/arcgis/rest/services/Annual_Average_Daily_Traffic_TDA/FeatureServer/0";
@@ -94,7 +94,7 @@ export class SegmentIndex {
 /** Overpass query: named public parks (ways and multipolygons) with their outlines, in a box [S, W, N, E]. */
 export function overpassQuery([s, w, n, e]) {
   const box = `${s},${w},${n},${e}`;
-  return `[out:json][timeout:180];(way["leisure"="park"]["name"](${box});relation["leisure"="park"]["name"](${box}););out geom tags;`;
+  return `[out:json][timeout:60][maxsize:67108864];(way["leisure"="park"]["name"](${box});relation["leisure"="park"]["name"](${box}););out geom tags;`;
 }
 /**
  * Overpass elements → [{ name, rings: [[ [lng, lat], ... ], ...] }]. Private parks are dropped;
@@ -135,7 +135,7 @@ async function fetchParks(box, { attempts = 2 } = {}) {
     for (let i = 1; i <= attempts; i++) {
       try {
         const res = await fetch(url, { method: "POST", headers: { ...UA, "Content-Type": "application/x-www-form-urlencoded" },
-          body: new URLSearchParams({ data: overpassQuery(box) }), signal: AbortSignal.timeout(200000) });
+          body: new URLSearchParams({ data: overpassQuery(box) }), signal: AbortSignal.timeout(90000) });
         if (!res.ok) throw new Error(`Overpass HTTP ${res.status}`);
         return parseParks(await res.json());
       } catch (e) {
@@ -159,8 +159,14 @@ export function parseRoads(json) {
   }
   return out;
 }
-async function fetchRoads([s, w, n, e], { pageSize = 1000, attempts = 3 } = {}) {
+async function fetchRoads([s, w, n, e], { pageSize = 1000, attempts = 3, log = () => {} } = {}) {
   const all = [];
+  let fetched = 0, pages = 0, expected = null;
+  try {
+    const qc = new URLSearchParams({ where: `AADT >= ${BUSY_AADT}`, returnCountOnly: "true", geometry: `${w},${s},${e},${n}`,
+      geometryType: "esriGeometryEnvelope", inSR: "4326", spatialRel: "esriSpatialRelIntersects", f: "json" });
+    expected = (await (await fetch(`${FDOT()}/query?${qc}`, { headers: UA, signal: AbortSignal.timeout(60000) })).json()).count ?? null;
+  } catch { /* the count is only for the log */ }
   for (let offset = 0; offset < 100000; offset += pageSize) {
     const qs = new URLSearchParams({
       where: `AADT >= ${BUSY_AADT}`, outFields: "AADT", returnGeometry: "true", outSR: "4326",
@@ -180,9 +186,11 @@ async function fetchRoads([s, w, n, e], { pageSize = 1000, attempts = 3 } = {}) 
         await sleep(3000 * i);
       }
     }
+    pages++; fetched += (j.features || []).length;
     all.push(...parseRoads(j));
     if (!j.exceededTransferLimit && (j.features || []).length < pageSize) break;
   }
+  log(`  road segments: server count ${expected ?? "?"}, fetched ${fetched} in ${pages} page(s), kept ${all.length}`);
   return all;
 }
 
@@ -246,7 +254,7 @@ export async function buildPlaces(byCounty, { log = () => {} } = {}) {
   for (const [county, ls] of Object.entries(byCounty)) {
     const box = boxOf(ls);
     if (!box) continue;
-    const r = await fetchRoads(box);
+    const r = await fetchRoads(box, { log });
     log(`Places, ${county}: ${r.length} busy road segments`);
     roads.push(...r); listings.push(...ls);
   }
@@ -254,12 +262,25 @@ export async function buildPlaces(byCounty, { log = () => {} } = {}) {
   // that still fails stops the whole step (the site keeps its last good data rather than wrongly
   // showing "no park nearby").
   const tiles = tilesFor(listings), byKey = new Map();
+  let failed = [];
   for (const box of tiles) {
-    for (const p of await fetchParks(box)) byKey.set(p.key, p);
-    await sleep(2000);
+    try { for (const p of await fetchParks(box, { attempts: 1 })) byKey.set(p.key, p); }
+    catch { failed.push(box); }
+    await sleep(1500);
+  }
+  const firstFailures = failed.length;
+  if (failed.length) {
+    await sleep(60000);
+    const retry = failed; failed = [];
+    for (const box of retry) {
+      try { for (const p of await fetchParks(box)) byKey.set(p.key, p); }
+      catch { failed.push(box); }
+      await sleep(3000);
+    }
   }
   const parks = [...byKey.values()];
-  log(`Places: ${parks.length} named parks from ${tiles.length} map squares`);
+  log(`Places: ${parks.length} named parks from ${tiles.length} map squares (${firstFailures} needed a second try, ${failed.length} still failed)`);
+  if (failed.length) throw new Error(`${failed.length} map square(s) of parks failed`);
   if (!parks.length || !roads.length) throw new Error(`no ${parks.length ? "busy roads" : "parks"} returned`);
   return computeNear(listings, parks, roads);
 }

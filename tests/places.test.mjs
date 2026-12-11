@@ -88,7 +88,7 @@ test("filters: near a park and away from busy roads; unknown homes are left out"
 
 test("parks are asked for in small squares, only where listings are", () => {
   const tiles = S.tilesFor([{ lat: 26.35, lng: -80.1 }, { lat: 26.36, lng: -80.12 }, { lat: 25.77, lng: -80.19 }, { lat: null, lng: null }]);
-  assert.equal(tiles.length, 2);
-  for (const [s, w, n, e] of tiles) { assert.ok(n - s < 0.27 && e - w < 0.27); }
-  assert.ok(tiles.some(([s, w, n, e]) => s < 26.35 && n > 26.36 && w < -80.12 && e > -80.1));
+  assert.ok(tiles.length >= 2 && tiles.length <= 3);
+  for (const [s, w, n, e] of tiles) { assert.ok(n - s < 0.17 && e - w < 0.17); }
+  for (const [lat, lng] of [[26.35, -80.1], [26.36, -80.12], [25.77, -80.19]]) assert.ok(tiles.some(([s, w, n, e]) => s < lat && n > lat && w < lng && e > lng), `${lat},${lng} covered`);
 });
