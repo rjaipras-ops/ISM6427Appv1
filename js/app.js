@@ -931,6 +931,10 @@ function initMap() {
   // "Search as I move the map": only real moves of a visible map. On phones the map is hidden when
   // the list is shown, and a hidden map reports a zero-size area that would empty the list.
   map.on("moveend", () => { if (S.f.bounds && mapVisible()) setFilters({ bounds: boundsArr() }, { fromMap: true }); });
+  // "View on map": pins near the edge are redrawn as the map moves, so keep the home's highlight.
+  map.on("moveend zoomend", () => setTimeout(() => {
+    if (mapFocusId && location.hash.startsWith("#/map/")) $(`.pin[data-id="${mapFocusId}"]`)?.classList.add("is-hot");
+  }, 0));
 }
 function mapVisible() { const el = $("#map"); return !!(el && el.offsetWidth > 0 && el.offsetHeight > 0); }
 function boundsArr() {
@@ -943,6 +947,7 @@ function pinPrice(p) { return p >= 1e6 ? `$${(p / 1e6).toFixed(p >= 1e7 ? 0 : 1)
 function renderMarkers(rows, fit) {
   if (!map) return;
   markerLayer.clearLayers(); markers.clear();
+  if (focusPin) { focusPin.remove(); focusPin = null; }
   const batch = [];
   for (const l of rows) {
     const reviewed = !!S.summaries[l.ListingId];
@@ -953,7 +958,7 @@ function renderMarkers(rows, fit) {
       iconSize: [0, 0],
     });
     const m = L.marker([l.Latitude, l.Longitude], { icon, riseOnHover: true, keyboard: true, title: l.UnparsedAddress })
-      .bindPopup(() => `<div class="map-pop">${cardHTML(l, { compact: true })}</div>`, { closeButton: false, offset: [0, -6] })
+      .bindPopup(() => `<div class="map-pop">${cardHTML(l, { compact: true })}</div>`, { closeButton: false, offset: [0, -6], autoPanPaddingTopLeft: [12, 64], autoPanPaddingBottomRight: [12, 24] })
       .on("mouseover", () => hot(l.ListingId, false))
       .on("mouseout", () => hot(null, false));
     batch.push(m);
@@ -961,9 +966,12 @@ function renderMarkers(rows, fit) {
   }
   if (markerLayer.addLayers) markerLayer.addLayers(batch); else batch.forEach((m) => m.addTo(markerLayer));
   if (fit && rows.length) fitToResults();
+  if (mapFocusId) { if (location.hash.startsWith("#/map/")) setTimeout(markHomeOnMap, 0); else mapFocusId = null; }
 }
 function hot(id, scroll = false) {
   $$(".pin.is-hot, .card.is-hot").forEach((e) => e.classList.remove("is-hot"));
+  // The home opened with "View on map" stays highlighted while you hover other pins.
+  if (mapFocusId && location.hash.startsWith("#/map/")) $(`.pin[data-id="${mapFocusId}"]`)?.classList.add("is-hot");
   if (!id) return;
   $(`.pin[data-id="${id}"]`)?.classList.add("is-hot");
   const c = $(`#cards .card[data-id="${id}"]`);
@@ -1061,7 +1069,7 @@ function factsHTML(l, where) {
   const n = (v) => (v == null ? `<b title="${isEs ? "No indicado en el anuncio" : "Not given in the listing"}">n/a</b>` : `<b>${v}</b>`);
   const units = l.PropertyType === "Multi-Family" && l.demo?.Units > 1 ? `<span><b>${l.demo.Units}</b> units</span>` : "";
   const total = units && l.BedroomsTotal != null && where === "detail" ? " total" : "";
-  return `${units}<span>${n(l.BedroomsTotal)} ${b[0]}${total}</span><span>${n(l.BathroomsTotalInteger)} ${b[1]}${total}</span><span><b>${fmtN(l.LivingArea)}</b> sqft</span>`;
+  return `${units}<span>${n(l.BedroomsTotal)} ${b[0]}${total}</span><span>${n(l.BathroomsTotalInteger)} ${b[1]}${total}</span><span>${l.LivingArea ? `<b>${fmtN(l.LivingArea)}</b>` : n(null)} sqft</span>`;
 }
 
 function cardHTML(l, { compact = false } = {}) {
@@ -1388,11 +1396,50 @@ function route() {
     return;
   }
   if (S.feed.mode === "pending") { show("view-mlssearch"); renderMlsSearch({ withFlexmls: true }); return; }
+  const onMap = h.match(/^#\/map\/([\w-]+)/);
+  const focus = onMap && S.byId.get(onMap[1]);
   show("view-search");
   document.title = "iToured: South Florida homes for sale, reviewed by buyers who toured them";
-  renderResults({ fitMap: firstSearchRender && !S.f.bounds });
+  renderResults({ fitMap: firstSearchRender && !S.f.bounds && !focus });
   firstSearchRender = false;
-  setTimeout(() => map?.invalidateSize(), 0);
+  setTimeout(() => { map?.invalidateSize(); if (focus) showHomeOnMap(focus); }, 0);
+}
+
+// "View on map" from a listing page: the search map, centered on the home at street level, its pin
+// highlighted and its card open. On phones the map view opens. A home outside the current filters
+// gets a temporary pin (removed the next time the pins are drawn).
+let focusPin = null, mapFocusId = null;
+function showHomeOnMap(l) {
+  if (!map) return;
+  mapFocusId = l.ListingId;
+  const v = $("#view-search");
+  if (v && !v.classList.contains("show-map") && matchMedia("(max-width: 860px)").matches) {
+    v.classList.add("show-map");
+    $("#mobileMapBtn").textContent = "List";
+    window.scrollTo(0, 0);
+  }
+  needsFit = false;
+  setTimeout(() => {
+    map.invalidateSize();
+    map.setView([l.Latitude, l.Longitude], 17, { animate: false });
+    markHomeOnMap();
+  }, 60);
+}
+/** Highlights the focused home and opens its card: its own pin, or a temporary one if the filters leave it out. */
+function markHomeOnMap() {
+  const l = mapFocusId && S.byId.get(mapFocusId);
+  if (!map || !l) return;
+  if (focusPin) { focusPin.remove(); focusPin = null; }
+  const m = markers.get(l.ListingId);
+  if (m && markerLayer.hasLayer(m)) {
+    const open = () => { m.openPopup(); hot(l.ListingId); };
+    if (markerLayer.zoomToShowLayer) markerLayer.zoomToShowLayer(m, open); else open();
+  } else {
+    focusPin = L.marker([l.Latitude, l.Longitude], { icon: L.divIcon({ className: "pin-icon", html: `<div class="pin is-hot" data-id="${l.ListingId}">${pinPrice(l.ListPrice)}</div>`, iconSize: [0, 0] }), zIndexOffset: 1000 })
+      .bindPopup(() => `<div class="map-pop">${cardHTML(l, { compact: true })}<p class="muted map-pop-note">Not in your current search filters</p></div>`, { closeButton: false, offset: [0, -6], autoPanPaddingTopLeft: [12, 64], autoPanPaddingBottomRight: [12, 24] })
+      .addTo(map);
+    focusPin.openPopup();
+  }
 }
 
 /* ---------------- detail ---------------- */
@@ -1500,6 +1547,7 @@ function renderDetail(l) {
         <p class="d-addr" translate="no">${esc(l.UnparsedAddress)}</p>
         <div class="addr-actions">
           ${l.AddressHidden ? "" : `<button class="linkbtn" type="button" data-copy-addr="${esc(l.UnparsedAddress)}">Copy address</button><span aria-hidden="true">·</span>`}
+          <a class="linkbtn" href="#/map/${esc(l.ListingId)}">View on map</a><span aria-hidden="true">·</span>
           <a class="linkbtn" href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(l.AddressHidden ? `${l.City}, FL ${l.PostalCode || ""}` : l.UnparsedAddress)}" target="_blank" rel="noopener noreferrer">Open in Google Maps ↗</a>
         </div>
         <div class="status-line">

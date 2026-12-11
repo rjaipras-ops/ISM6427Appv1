@@ -22,7 +22,11 @@ batch contains.
 
 ## Pending for the next deploy
 
-(Nothing yet.)
+1. "View on map" on listing pages: opens the search map centered on the home at street level, its pin
+   highlighted and its card open (phones switch to the map); a home outside the filters gets a temporary pin
+   with "Not in your current search filters"; Back returns to the listing. Map cards now open below the
+   "Search as I move the map" box.
+2. Missing living area shows "n/a sqft" instead of "0 sqft".
 
 Held back by the owner (Dec 10): the rental income filter (reported rent and gross yield, index schema 8),
 commit 7569754, pending the owner's IDX research. See knowledge/idx-compliance-expert/open-questions.md.

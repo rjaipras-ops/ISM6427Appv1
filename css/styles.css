@@ -1307,3 +1307,4 @@ body.on-search .globalfoot { display: none; }
 @media (max-width: 860px) { .list-tools { min-width: 0; } .list-tools .sort { min-width: 0; flex: 1 1 auto; } .list-tools .sort select { min-width: 0; flex: 1 1 auto; max-width: 100%; } .list-tools .share-btn { flex: none; } } /* 320px phones: the sort menu shrinks instead of pushing "Sort" off screen */
 aside > .side-card:first-child { box-shadow: 0 -16px 0 var(--bg), var(--shadow); } /* covers the gap under the sticky bar so the cost box doesn't show through */
 .ai-status { margin: 10px 0 14px; padding: 10px 14px; background: #fff; border: 1px solid var(--line); border-radius: 10px; font-size: 14px; } .ai-ok { color: var(--brand); } .ai-bad { color: var(--accent); }
+.map-pop-note { margin: 6px 0 0; font-size: 12px; }

@@ -151,6 +151,7 @@ export const ES = {
   "Edit": "Editar", "Edit your review": "Editar su reseña", "Save changes": "Guardar cambios", "Review updated": "Reseña actualizada",
   "Copy address": "Copiar dirección", "Open in Google Maps ↗": "Abrir en Google Maps ↗",
   "Show fewer": "Mostrar menos",
+  "View on map": "Ver en el mapa", "Not in your current search filters": "No está en sus filtros de búsqueda actuales",
   "Parks and traffic": "Parques y tráfico", "Parks & traffic": "Parques y tráfico", "Near a park": "Cerca de un parque",
   "Away from busy roads": "Lejos de vías con mucho tráfico",
   "no road with 10,000+ cars a day within about 500 ft": "ninguna vía con 10,000+ autos al día a menos de unos 500 pies",
