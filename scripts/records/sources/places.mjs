@@ -16,7 +16,13 @@ export const PLACES_SOURCES = {
 export const BUSY_AADT = 10000;      // cars a day
 export const PARK_MAX_M = 3200;      // nearest park looked for within 2 miles
 export const ROAD_MAX_M = 1000;      // nearest busy road looked for within 1 km
-const OVERPASS = () => process.env.OVERPASS_URL || "https://overpass-api.de/api/interpreter";
+// Public Overpass servers (listed on the OpenStreetMap wiki): the main one first, then mirrors when it's busy.
+const OVERPASS = () => (process.env.OVERPASS_URL ? [process.env.OVERPASS_URL] : [
+  "https://overpass-api.de/api/interpreter",
+  "https://overpass.kumi.systems/api/interpreter",
+  "https://maps.mail.ru/osm/tools/overpass/api/interpreter",
+]);
+export const TILE_DEG = 0.2; // parks are asked for in squares of about 13 miles, only where listings are
 // FDOT's own copy on ArcGIS Online (item ceb698fb86d446c08f0b8e54acab6293, marked authoritative). FDOT's
 // gis.fdot.gov server refuses requests from GitHub's servers (HTTP 403), so the job reads this one.
 const FDOT = () => process.env.FDOT_AADT_LAYER || "https://services1.arcgis.com/O1JpcwDW8sjYuddV/arcgis/rest/services/Annual_Average_Daily_Traffic_TDA/FeatureServer/0";
@@ -99,27 +105,46 @@ export function parseParks(json) {
   for (const el of json?.elements || []) {
     const tags = el.tags || {};
     if (!tags.name || /^(private|no)$/i.test(tags.access || "")) continue;
+    const key = `${el.type}/${el.id}`;
     const rings = [];
     const toRing = (geom) => (geom || []).map((g) => [Number(g.lon), Number(g.lat)]).filter((p) => Number.isFinite(p[0]) && Number.isFinite(p[1]));
     if (el.type === "way") rings.push(toRing(el.geometry));
     else if (el.type === "relation") for (const m of el.members || []) if (m.type === "way" && (m.role || "outer") === "outer") rings.push(toRing(m.geometry));
     const good = rings.filter((r) => r.length >= 2);
-    if (good.length) out.push({ name: String(tags.name).slice(0, 80), rings: good });
+    if (good.length) out.push({ key, name: String(tags.name).slice(0, 80), rings: good });
   }
   return out;
 }
-async function fetchParks(box, { attempts = 3 } = {}) {
-  for (let i = 1; ; i++) {
-    try {
-      const res = await fetch(OVERPASS(), { method: "POST", headers: { ...UA, "Content-Type": "application/x-www-form-urlencoded" },
-        body: new URLSearchParams({ data: overpassQuery(box) }), signal: AbortSignal.timeout(240000) });
-      if (!res.ok) throw new Error(`Overpass HTTP ${res.status}`);
-      return parseParks(await res.json());
-    } catch (e) {
-      if (i >= attempts) throw e;
-      await sleep(15000 * i); // Overpass asks clients to back off when busy
+/** Squares of TILE_DEG degrees that hold at least one listing, as boxes [S, W, N, E]. */
+export function tilesFor(listings, size = TILE_DEG) {
+  const seen = new Map();
+  for (const l of listings) {
+    const lat = Number(l.lat), lng = Number(l.lng);
+    if (!Number.isFinite(lat) || !Number.isFinite(lng) || (!lat && !lng)) continue;
+    const i = Math.floor(lat / size), j = Math.floor(lng / size);
+    seen.set(`${i},${j}`, [i, j]);
+  }
+  const r = (v) => Math.round(v * 1e6) / 1e6;
+  // Each square is padded by about 3 km, so a park just across its edge still counts.
+  return [...seen.values()].map(([i, j]) => [r(i * size - 0.03), r(j * size - 0.03), r((i + 1) * size + 0.03), r((j + 1) * size + 0.03)]);
+}
+/** Parks in one square: each server in turn, a few tries each, backing off when they're busy. */
+async function fetchParks(box, { attempts = 2 } = {}) {
+  let last;
+  for (const url of OVERPASS()) {
+    for (let i = 1; i <= attempts; i++) {
+      try {
+        const res = await fetch(url, { method: "POST", headers: { ...UA, "Content-Type": "application/x-www-form-urlencoded" },
+          body: new URLSearchParams({ data: overpassQuery(box) }), signal: AbortSignal.timeout(200000) });
+        if (!res.ok) throw new Error(`Overpass HTTP ${res.status}`);
+        return parseParks(await res.json());
+      } catch (e) {
+        last = e;
+        await sleep(10000 * i); // Overpass asks clients to back off when busy
+      }
     }
   }
+  throw last;
 }
 
 /* ---------------- busy roads (Florida DOT traffic counts) ---------------- */
@@ -216,16 +241,25 @@ export function computeNear(listings, parks, roads) {
  * Throws if a source fails, so the site keeps its last good data instead of a partial set.
  */
 export async function buildPlaces(byCounty, { log = () => {} } = {}) {
-  const parks = [], roads = [], listings = [];
+  const roads = [], listings = [];
+  // Busy roads: one query per county (FDOT's ArcGIS Online copy handles that easily).
   for (const [county, ls] of Object.entries(byCounty)) {
     const box = boxOf(ls);
     if (!box) continue;
-    const p = await fetchParks(box);
-    await sleep(5000); // be polite to the shared Overpass server
     const r = await fetchRoads(box);
-    log(`Places, ${county}: ${p.length} named parks, ${r.length} busy road segments`);
-    parks.push(...p); roads.push(...r); listings.push(...ls);
+    log(`Places, ${county}: ${r.length} busy road segments`);
+    roads.push(...r); listings.push(...ls);
   }
+  // Parks: small squares, one at a time, so the shared Overpass servers aren't overloaded. Any square
+  // that still fails stops the whole step (the site keeps its last good data rather than wrongly
+  // showing "no park nearby").
+  const tiles = tilesFor(listings), byKey = new Map();
+  for (const box of tiles) {
+    for (const p of await fetchParks(box)) byKey.set(p.key, p);
+    await sleep(2000);
+  }
+  const parks = [...byKey.values()];
+  log(`Places: ${parks.length} named parks from ${tiles.length} map squares`);
   if (!parks.length || !roads.length) throw new Error(`no ${parks.length ? "busy roads" : "parks"} returned`);
   return computeNear(listings, parks, roads);
 }

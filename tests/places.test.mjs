@@ -85,3 +85,10 @@ test("filters: near a park and away from busy roads; unknown homes are left out"
   assert.equal(F.matches(home(null, null, false), q), false);
   assert.deepEqual(F.chipsFor({ ...F.defaults(), parkMax: 800, awayBusy: true }).map((c) => c.label), ["Within ½ mi of a park", "Away from busy roads"]);
 });
+
+test("parks are asked for in small squares, only where listings are", () => {
+  const tiles = S.tilesFor([{ lat: 26.35, lng: -80.1 }, { lat: 26.36, lng: -80.12 }, { lat: 25.77, lng: -80.19 }, { lat: null, lng: null }]);
+  assert.equal(tiles.length, 2);
+  for (const [s, w, n, e] of tiles) { assert.ok(n - s < 0.27 && e - w < 0.27); }
+  assert.ok(tiles.some(([s, w, n, e]) => s < 26.35 && n > 26.36 && w < -80.12 && e > -80.1));
+});
