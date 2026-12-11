@@ -22,18 +22,13 @@ batch contains.
 
 ## Pending for the next deploy
 
-1. Parks and busy roads: "Near a park" (¼ / ½ / 1 mi) and "Away from busy roads" filters, a "Parks & traffic"
-   section on listing pages, and the chat / search box understand "near a park" and "quiet street". Data:
-   OpenStreetMap parks (credit shown) and Florida DOT traffic counts, worked out by the daily record check
-   (scripts/records/sources/places.mjs) for Miami-Dade, Broward and Palm Beach, served by /api/places.
-   After deploying, run the record check once so the data exists (until then the site says it isn't ready).
+(Nothing yet.)
 
 Held back by the owner (Dec 10): the rental income filter (reported rent and gross yield, index schema 8),
 commit 7569754, pending the owner's IDX research. See knowledge/idx-compliance-expert/open-questions.md.
 
-(Last deploy, Dec 11 2026: AI reasoning second look fixed (Gemini 2.5 Flash retired Dec 1; now Gemini 3.8 /
-3.6 Flash / 3.5 Flash-Lite with thinkingLevel), Groq first now that GROQ_API_KEY is set in Netlify, and the
-status line on Admin → Search insights. Checked first with scripts/qa/smoke.cjs.)
+(Last deploy, Dec 11 2026, second: parks and busy roads ("Near a park", "Away from busy roads", Parks & traffic
+on listing pages, AI and phrase search), data from the daily record check (OpenStreetMap, Florida DOT).)
 
 ## Credits warning
 
@@ -44,10 +39,10 @@ Before each deploy, if the owner has given a recent balance, subtract 15 per dep
 warn at 60 or below.
 
 **Balance from the owner: 247 credits on Dec 10, 2026 (after the Dec 10 deploys). The billing period resets on
-Dec 12, 2026** (so the 12th of each month). Subtract 15 per deploy from 247 until then; start a new log on Dec 12. After the Dec 10 third deploy: about 232. After the Dec 11 deploy: about 217.
+Dec 12, 2026** (so the 12th of each month). Subtract 15 per deploy from 247 until then; start a new log on Dec 12. After the Dec 10 third deploy: about 232. After the Dec 11 deploy: about 217. After the Dec 11 second deploy: about 202.
 
 Deploy log (this billing period, resets on the 12th):
-- Nov 25 2026, Nov 26 2026, Nov 27 2026 (header switch), Dec 3 2026 (lot sizes), Dec 3 2026 (chat assistant), Dec 9 2026 (schools, flood, filters, smarter AI, sharing), Dec 9 2026 (tester fixes), Dec 10 2026 (review sign-in, units fix, language switch), Dec 10 2026 (swipe, county list, land minimum), Dec 10 2026 (sticky listing bar, cash to close), Dec 11 2026 (AI reasoning fix, Groq). A new billing
+- Nov 25 2026, Nov 26 2026, Nov 27 2026 (header switch), Dec 3 2026 (lot sizes), Dec 3 2026 (chat assistant), Dec 9 2026 (schools, flood, filters, smarter AI, sharing), Dec 9 2026 (tester fixes), Dec 10 2026 (review sign-in, units fix, language switch), Dec 10 2026 (swipe, county list, land minimum), Dec 10 2026 (sticky listing bar, cash to close), Dec 11 2026 (AI reasoning fix, Groq), Dec 11 2026 (parks and busy roads). A new billing
   period may have started in December; check Netlify for the real balance.
 
 ## Landing page (separate Netlify site)
