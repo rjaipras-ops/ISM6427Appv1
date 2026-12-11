@@ -38,6 +38,21 @@ jobs:
             .records-cache/dor/*.zip
             .records-cache/dor/*.meta.json
           key: dor-${{ steps.dor.outputs.key }}
+      # Parks for "Near a park": OpenStreetMap's daily Florida file from Geofabrik (one download instead of
+      # many queries to the shared Overpass servers), cut down to South Florida's named parks with osmium.
+      # If this step fails, the record check still runs (the parks step then tries Overpass, time-limited).
+      - name: OpenStreetMap parks
+        continue-on-error: true
+        timeout-minutes: 15
+        run: |
+          sudo apt-get update -qq > /dev/null && sudo apt-get install -y -qq osmium-tool > /dev/null
+          mkdir -p .records-cache/osm && cd .records-cache/osm
+          curl -fsS --retry 3 -o florida.osm.pbf https://download.geofabrik.de/north-america/us/florida-latest.osm.pbf
+          osmium tags-filter florida.osm.pbf wr/leisure=park -o parks.osm.pbf -O
+          osmium extract -b -81.0,25.0,-79.8,27.1 -s smart parks.osm.pbf -o sfl-parks.osm.pbf -O
+          osmium export sfl-parks.osm.pbf -f geojsonseq --geometry-types=polygon --add-unique-id=type_id -o parks.tmp -O
+          mv parks.tmp parks.geojsonseq && rm -f florida.osm.pbf
+          echo "Park areas in South Florida: $(grep -c . parks.geojsonseq)"
       - name: Check listings against public records
         run: node scripts/records/daily.mjs
         env:

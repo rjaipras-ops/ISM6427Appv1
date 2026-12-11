@@ -92,3 +92,18 @@ test("parks are asked for in small squares, only where listings are", () => {
   for (const [s, w, n, e] of tiles) { assert.ok(n - s < 0.17 && e - w < 0.17); }
   for (const [lat, lng] of [[26.35, -80.1], [26.36, -80.12], [25.77, -80.19]]) assert.ok(tiles.some(([s, w, n, e]) => s < lat && n > lat && w < lng && e > lng), `${lat},${lng} covered`);
 });
+
+test("parks from the OpenStreetMap Florida file (osmium output): named public parks only, outer rings", async () => {
+  const { readFileSync } = await import("node:fs");
+  const text = readFileSync(new URL("./fixtures/osm-parks-sample.geojsonseq", import.meta.url), "utf8");
+  const parks = S.parseParksGeoJSONSeq(text + "\nnot json\n\n");
+  // The sample has a named park (way), a private park, a named park drawn as a relation, and an unnamed one.
+  assert.deepEqual(parks.map((p) => p.name).sort(), ["Relation Park", "Test Park"]);
+  const tp = parks.find((p) => p.name === "Test Park");
+  assert.equal(tp.rings.length, 1);
+  assert.deepEqual(tp.rings[0][0], [-80.2, 26.1]);
+  // A home inside it is 0 m away; one 0.01° north of its top edge is about 1.1 km away.
+  const { near } = S.computeNear([{ id: "in", lat: 26.105, lng: -80.195 }, { id: "out", lat: 26.12, lng: -80.195 }], parks, [{ aadt: 20000, paths: [[[-80.3, 26.0], [-80.3, 26.01]]] }]);
+  assert.equal(near.in[0], 0);
+  assert.ok(near.out[0] > 1050 && near.out[0] < 1170, String(near.out[0]));
+});

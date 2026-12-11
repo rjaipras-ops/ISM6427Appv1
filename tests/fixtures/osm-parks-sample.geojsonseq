@@ -1,0 +1,4 @@
+{"type":"Feature","id":"a200","geometry":{"type":"MultiPolygon","coordinates":[[[[-80.2,26.1],[-80.19,26.1],[-80.19,26.11],[-80.2,26.11],[-80.2,26.1]]]]},"properties":{"leisure":"park","name":"Test Park"}}
+{"type":"Feature","id":"a202","geometry":{"type":"MultiPolygon","coordinates":[[[[-80.2,26.2],[-80.19,26.2],[-80.19,26.21],[-80.2,26.21],[-80.2,26.2]]]]},"properties":{"leisure":"park","name":"Private Park","access":"private"}}
+{"type":"Feature","id":"a401","geometry":{"type":"MultiPolygon","coordinates":[[[[-80.2,26.3],[-80.19,26.3],[-80.19,26.31],[-80.2,26.3]]]]},"properties":{"leisure":"park","name":"Relation Park"}}
+{"type":"Feature","id":"a206","geometry":{"type":"MultiPolygon","coordinates":[[[[-80.2,26.3],[-80.19,26.3],[-80.19,26.31],[-80.2,26.3]]]]},"properties":{"leisure":"park"}}

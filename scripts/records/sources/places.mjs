@@ -27,6 +27,9 @@ export const TILE_DEG = 0.1; // parks are asked for in squares of about 7 miles,
 // gis.fdot.gov server refuses requests from GitHub's servers (HTTP 403), so the job reads this one.
 const FDOT = () => process.env.FDOT_AADT_LAYER || "https://services1.arcgis.com/O1JpcwDW8sjYuddV/arcgis/rest/services/Annual_Average_Daily_Traffic_TDA/FeatureServer/0";
 const UA = { "User-Agent": "iToured places lookup (daily public-record check)" };
+import { existsSync } from "node:fs";
+import { readFile } from "node:fs/promises";
+
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 /* ---------------- geometry (degrees in, meters out) ---------------- */
@@ -129,13 +132,15 @@ export function tilesFor(listings, size = TILE_DEG) {
   return [...seen.values()].map(([i, j]) => [r(i * size - 0.03), r(j * size - 0.03), r((i + 1) * size + 0.03), r((j + 1) * size + 0.03)]);
 }
 /** Parks in one square: each server in turn, a few tries each, backing off when they're busy. */
-async function fetchParks(box, { attempts = 2 } = {}) {
+async function fetchParks(box, { attempts = 2, stopAt = Infinity } = {}) {
   let last;
   for (const url of OVERPASS()) {
     for (let i = 1; i <= attempts; i++) {
+      const left = stopAt - Date.now();
+      if (left < 5000) throw last || new Error("time budget used up");
       try {
         const res = await fetch(url, { method: "POST", headers: { ...UA, "Content-Type": "application/x-www-form-urlencoded" },
-          body: new URLSearchParams({ data: overpassQuery(box) }), signal: AbortSignal.timeout(90000) });
+          body: new URLSearchParams({ data: overpassQuery(box) }), signal: AbortSignal.timeout(Math.min(90000, left)) });
         if (!res.ok) throw new Error(`Overpass HTTP ${res.status}`);
         return parseParks(await res.json());
       } catch (e) {
@@ -248,7 +253,7 @@ export function computeNear(listings, parks, roads) {
  * The daily job's entry point: parks and busy roads for each county's listings.
  * Throws if a source fails, so the site keeps its last good data instead of a partial set.
  */
-export async function buildPlaces(byCounty, { log = () => {} } = {}) {
+export async function buildPlaces(byCounty, { log = () => {}, parksFile, budgetMs = Number(process.env.PLACES_BUDGET_MIN || 10) * 60000 } = {}) {
   const roads = [], listings = [];
   // Busy roads: one query per county (FDOT's ArcGIS Online copy handles that easily).
   for (const [county, ls] of Object.entries(byCounty)) {
@@ -258,22 +263,62 @@ export async function buildPlaces(byCounty, { log = () => {} } = {}) {
     log(`Places, ${county}: ${r.length} busy road segments`);
     roads.push(...r); listings.push(...ls);
   }
-  // Parks: small squares, one at a time, so the shared Overpass servers aren't overloaded. Any square
-  // that still fails stops the whole step (the site keeps its last good data rather than wrongly
-  // showing "no park nearby").
+  await roadsByCounty(log);
+  // Parks: from OpenStreetMap's Florida file when the workflow prepared it (one download from Geofabrik,
+  // see record-check.yml); otherwise from the shared Overpass servers, within a time budget.
+  const file = parksFile ?? process.env.PARKS_FILE ?? ".records-cache/osm/parks.geojsonseq";
+  let parks;
+  if (file && existsSync(file)) {
+    parks = parseParksGeoJSONSeq(await readFile(file, "utf8"));
+    log(`Places: ${parks.length} named public parks from the OpenStreetMap Florida file`);
+  } else {
+    parks = await parksFromOverpass(listings, { log, budgetMs });
+  }
+  if (!parks.length || !roads.length) throw new Error(`no ${parks.length ? "busy roads" : "parks"} returned`);
+  return computeNear(listings, parks, roads);
+}
+
+/**
+ * Parks from `osmium export -f geojsonseq --geometry-types=polygon --add-unique-id=type_id` (one feature
+ * per line, maybe with a leading record separator) → the same shape as parseParks. Only outer rings are
+ * kept; private and unnamed parks are dropped.
+ */
+export function parseParksGeoJSONSeq(text) {
+  const out = [];
+  for (let line of String(text).split("\n")) {
+    line = line.replace(/^\u001e/, "").trim();
+    if (!line) continue;
+    let f;
+    try { f = JSON.parse(line); } catch { continue; }
+    const tags = f?.properties || {};
+    if (tags.leisure !== "park" || !tags.name || /^(private|no)$/i.test(tags.access || "")) continue;
+    const g = f.geometry || {};
+    const polys = g.type === "Polygon" ? [g.coordinates] : g.type === "MultiPolygon" ? g.coordinates : [];
+    const rings = polys.map((poly) => (poly?.[0] || []).map(([x, y]) => [Number(x), Number(y)])
+      .filter((p) => Number.isFinite(p[0]) && Number.isFinite(p[1]))).filter((r) => r.length >= 2);
+    if (rings.length) out.push({ key: String(f.id ?? out.length), name: String(tags.name).slice(0, 80), rings });
+  }
+  return out;
+}
+
+/** Backup: parks square by square from Overpass. Gives up (throws) when the time budget runs out. */
+async function parksFromOverpass(listings, { log, budgetMs }) {
+  const stopAt = Date.now() + budgetMs;
   const tiles = tilesFor(listings), byKey = new Map();
-  let failed = [];
+  let failed = [], done = 0;
   for (const box of tiles) {
-    try { for (const p of await fetchParks(box, { attempts: 1 })) byKey.set(p.key, p); }
+    if (Date.now() > stopAt) throw new Error(`parks time budget used up after ${done} of ${tiles.length} map squares`);
+    try { for (const p of await fetchParks(box, { attempts: 1, stopAt })) byKey.set(p.key, p); }
     catch { failed.push(box); }
+    done++;
     await sleep(1500);
   }
   const firstFailures = failed.length;
   if (failed.length) {
-    await sleep(60000);
     const retry = failed; failed = [];
     for (const box of retry) {
-      try { for (const p of await fetchParks(box)) byKey.set(p.key, p); }
+      if (Date.now() > stopAt) throw new Error(`parks time budget used up on the second try`);
+      try { for (const p of await fetchParks(box, { stopAt })) byKey.set(p.key, p); }
       catch { failed.push(box); }
       await sleep(3000);
     }
@@ -281,6 +326,24 @@ export async function buildPlaces(byCounty, { log = () => {} } = {}) {
   const parks = [...byKey.values()];
   log(`Places: ${parks.length} named parks from ${tiles.length} map squares (${firstFailures} needed a second try, ${failed.length} still failed)`);
   if (failed.length) throw new Error(`${failed.length} map square(s) of parks failed`);
-  if (!parks.length || !roads.length) throw new Error(`no ${parks.length ? "busy roads" : "parks"} returned`);
-  return computeNear(listings, parks, roads);
+  return parks;
+}
+
+/** Log line only: busy road segments per county as FDOT counts them (county names and counts). */
+async function roadsByCounty(log) {
+  try {
+    const qs = new URLSearchParams({ where: `AADT >= ${BUSY_AADT}`, groupByFieldsForStatistics: "COUNTY", f: "json",
+      outStatistics: JSON.stringify([{ statisticType: "count", onStatisticField: "AADT", outStatisticFieldName: "n" }]) });
+    const j = await (await fetch(`${FDOT()}/query?${qs}`, { headers: UA, signal: AbortSignal.timeout(60000) })).json();
+    if (j.error || !Array.isArray(j.features)) {
+      const meta = await (await fetch(`${FDOT()}?f=json`, { headers: UA, signal: AbortSignal.timeout(60000) })).json();
+      log(`  road segments by county: not available; layer fields: ${(meta.fields || []).map((f) => f.name).join(", ").slice(0, 400)}`);
+      return;
+    }
+    const want = /PALM|BROWARD|DADE/i;
+    const rows = j.features.map((f) => f.attributes || {}).filter((a) => want.test(String(a.COUNTY ?? "")));
+    log(`  road segments by county (FDOT): ${rows.map((a) => `${a.COUNTY} ${a.n}`).join(", ") || "none matched"}`);
+  } catch (e) {
+    log(`  road segments by county: not available (${String(e?.message || e).slice(0, 80)})`);
+  }
 }

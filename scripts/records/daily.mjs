@@ -5,7 +5,8 @@
 //   3. Match, check, private signals, tax estimate.
 //   4. Public school zones and grades for each listing (sources/schools.mjs), for the school filter.
 //      FEMA flood zones (sources/flood.mjs): new listings looked up, known ones kept.
-//      Parks (OpenStreetMap) and busy roads (FDOT traffic counts) near each listing (sources/places.mjs).
+//      Parks (OpenStreetMap, from the Florida file the workflow prepares) and busy roads (FDOT traffic
+//      counts) near each listing (sources/places.mjs), within a time budget.
 //   5. Send the private report to the site (POST /api/records/upload, gzip), where it is kept in
 //      Netlify Blobs for the admin page's "Record checks" tab.
 //
