@@ -47,7 +47,14 @@ jobs:
         run: |
           sudo apt-get update -qq > /dev/null && sudo apt-get install -y -qq osmium-tool > /dev/null
           mkdir -p .records-cache/osm && cd .records-cache/osm
-          curl -fsS --retry 3 -o florida.osm.pbf https://download.geofabrik.de/north-america/us/florida-latest.osm.pbf
+          # Geofabrik first, then OpenStreetMap France's mirror; a file is used only if osmium can read it.
+          for url in https://download.geofabrik.de/north-america/us/florida-latest.osm.pbf \
+                     https://download.openstreetmap.fr/extracts/north-america/us/florida-latest.osm.pbf; do
+            info=$(curl -fsSL --retry 3 -A "iToured daily public-record check" -o florida.osm.pbf -w "%{http_code} %{content_type} %{size_download}" "$url" || true)
+            echo "Download from ${url#https://}: ${info:-failed}"
+            if osmium fileinfo florida.osm.pbf > /dev/null 2>&1; then break; fi
+            rm -f florida.osm.pbf
+          done
           osmium tags-filter florida.osm.pbf wr/leisure=park -o parks.osm.pbf -O
           osmium extract -b -81.0,25.0,-79.8,27.1 -s smart parks.osm.pbf -o sfl-parks.osm.pbf -O
           osmium export sfl-parks.osm.pbf -f geojsonseq --geometry-types=polygon --add-unique-id=type_id -o parks.tmp -O
