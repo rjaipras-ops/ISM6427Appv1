@@ -17,7 +17,9 @@ export const BUSY_AADT = 10000;      // cars a day
 export const PARK_MAX_M = 3200;      // nearest park looked for within 2 miles
 export const ROAD_MAX_M = 1000;      // nearest busy road looked for within 1 km
 const OVERPASS = () => process.env.OVERPASS_URL || "https://overpass-api.de/api/interpreter";
-const FDOT = () => process.env.FDOT_AADT_LAYER || "https://gis.fdot.gov/arcgis/rest/services/RCI_Layers/FeatureServer/0";
+// FDOT's own copy on ArcGIS Online (item ceb698fb86d446c08f0b8e54acab6293, marked authoritative). FDOT's
+// gis.fdot.gov server refuses requests from GitHub's servers (HTTP 403), so the job reads this one.
+const FDOT = () => process.env.FDOT_AADT_LAYER || "https://services1.arcgis.com/O1JpcwDW8sjYuddV/arcgis/rest/services/Annual_Average_Daily_Traffic_TDA/FeatureServer/0";
 const UA = { "User-Agent": "iToured places lookup (daily public-record check)" };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -138,7 +140,7 @@ async function fetchRoads([s, w, n, e], { pageSize = 1000, attempts = 3 } = {}) 
     const qs = new URLSearchParams({
       where: `AADT >= ${BUSY_AADT}`, outFields: "AADT", returnGeometry: "true", outSR: "4326",
       geometry: `${w},${s},${e},${n}`, geometryType: "esriGeometryEnvelope", inSR: "4326", spatialRel: "esriSpatialRelIntersects",
-      resultOffset: String(offset), resultRecordCount: String(pageSize), orderByFields: "OBJECTID", f: "json",
+      resultOffset: String(offset), resultRecordCount: String(pageSize), f: "json",
     });
     let j;
     for (let i = 1; ; i++) {
