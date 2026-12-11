@@ -22,17 +22,14 @@ batch contains.
 
 ## Pending for the next deploy
 
-1. AI reasoning (second look) fixed: Gemini 2.5 Flash was retired on Dec 1, 2026 and the newer models take
-   thinkingLevel, so every second look had been failing silently since then. Now Gemini 3.8 Flash, then 3.6
-   Flash, then 3.5 Flash-Lite. Status line on Admin → Search insights: Working / Failing (error) / Off,
-   the model, uses today. After deploying, check it with a chat request that has an unfilterable wish.
+(Nothing yet.)
 
 Held back by the owner (Dec 10): the rental income filter (reported rent and gross yield, index schema 8),
 commit 7569754, pending the owner's IDX research. See knowledge/idx-compliance-expert/open-questions.md.
 
-(Last deploy, Dec 10 2026, third: sticky Back/Share/Save bar on listing pages; "Cash needed to buy" (down
-payment in dollars, closing costs 2%–5% per Freddie Mac, total at closing). Checked first with
-scripts/qa/smoke.cjs and scripts/qa/lang-switch.cjs.)
+(Last deploy, Dec 11 2026: AI reasoning second look fixed (Gemini 2.5 Flash retired Dec 1; now Gemini 3.8 /
+3.6 Flash / 3.5 Flash-Lite with thinkingLevel), Groq first now that GROQ_API_KEY is set in Netlify, and the
+status line on Admin → Search insights. Checked first with scripts/qa/smoke.cjs.)
 
 ## Credits warning
 
@@ -43,10 +40,10 @@ Before each deploy, if the owner has given a recent balance, subtract 15 per dep
 warn at 60 or below.
 
 **Balance from the owner: 247 credits on Dec 10, 2026 (after the Dec 10 deploys). The billing period resets on
-Dec 12, 2026** (so the 12th of each month). Subtract 15 per deploy from 247 until then; start a new log on Dec 12. After the Dec 10 third deploy: about 232.
+Dec 12, 2026** (so the 12th of each month). Subtract 15 per deploy from 247 until then; start a new log on Dec 12. After the Dec 10 third deploy: about 232. After the Dec 11 deploy: about 217.
 
 Deploy log (this billing period, resets on the 12th):
-- Nov 25 2026, Nov 26 2026, Nov 27 2026 (header switch), Dec 3 2026 (lot sizes), Dec 3 2026 (chat assistant), Dec 9 2026 (schools, flood, filters, smarter AI, sharing), Dec 9 2026 (tester fixes), Dec 10 2026 (review sign-in, units fix, language switch), Dec 10 2026 (swipe, county list, land minimum), Dec 10 2026 (sticky listing bar, cash to close). A new billing
+- Nov 25 2026, Nov 26 2026, Nov 27 2026 (header switch), Dec 3 2026 (lot sizes), Dec 3 2026 (chat assistant), Dec 9 2026 (schools, flood, filters, smarter AI, sharing), Dec 9 2026 (tester fixes), Dec 10 2026 (review sign-in, units fix, language switch), Dec 10 2026 (swipe, county list, land minimum), Dec 10 2026 (sticky listing bar, cash to close), Dec 11 2026 (AI reasoning fix, Groq). A new billing
   period may have started in December; check Netlify for the real balance.
 
 ## Landing page (separate Netlify site)
