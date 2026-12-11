@@ -461,6 +461,7 @@ async function countMatches(f) {
   if (f.motivated && !motivated.keys && S.feed.mode !== "demo") { motivatedKeys(f); await motivated.pending; }
   if (f.schoolGrade) await ensureSchoolGrades(f);
   if (f.noFloodZone) await ensureFloodZones(f);
+  if (f.parkMax != null || f.awayBusy) await ensurePlaces(f);
   await ensurePhraseKeys(f);
   const mk = motivatedKeys(f);
   for (const l of S.listings) if (matches(l, f, S.summaries[l.ListingId], keys, mk)) n++;
@@ -482,6 +483,15 @@ async function resolveAiPatch(rawPatch) {
     const r = await loadCommuteArea(patch.commuteQ, patch.commuteMin || 30, patch.commuteMode || "drive");
     if (!r) { dropped.push(`within ${patch.commuteMin || 30} min of ${patch.commuteQ}`); delete patch.commuteQ; delete patch.commuteMin; delete patch.commuteMode; }
   } else if (S.f.commuteQ) { setCommuteArea(null); drawCommute(null); }
+  // Parks and traffic: if the data isn't there yet, say so instead of showing no homes.
+  if (patch.parkMax != null || patch.awayBusy) {
+    await ensurePlaces({ ...defaults(), ...patch });
+    if (places.unavailable) {
+      if (patch.parkMax != null) dropped.push("near a park (park data not available yet)");
+      if (patch.awayBusy) dropped.push("away from busy roads (traffic data not available yet)");
+      delete patch.parkMax; delete patch.awayBusy;
+    }
+  }
   let f = { ...defaults(), ...patch };
   const label = (k) => chipsFor({ ...defaults(), [k]: f[k] }).map((c) => c.label)[0] || k;
   for (const k of [null, "keyword", "motivated", "lotMin", "sqftMin", "yearMin", "garageMin"]) {
@@ -1197,6 +1207,25 @@ function ensureFloodZones(f = S.f) {
   return flood.pending;
 }
 
+// Parks and busy roads (/api/places), loaded the first time "Near a park" or "Away from busy roads" is
+// used. Fills in demo.ParkM / demo.BusyRoadM (meters; null = none nearby) and demo.PlacesKnown.
+const places = { pending: null, loaded: false, unavailable: false };
+function ensurePlaces(f = S.f) {
+  if ((f.parkMax == null && !f.awayBusy) || places.loaded || S.feed.mode === "demo") return null;
+  places.pending ||= store.loadPlaces().then((d) => {
+    places.loaded = true;
+    const near = d?.near || {};
+    places.unavailable = !Object.keys(near).length; // not loaded yet by the daily check, or the server is down
+    for (const l of S.listings) {
+      const v = near[l.ListingId];
+      if (!v) continue;
+      l.demo.PlacesKnown = true; l.demo.ParkM = v[0]; l.demo.BusyRoadM = v[1];
+    }
+    renderResults();
+  });
+  return places.pending;
+}
+
 // Description-phrase filters (pets, rentals): listings whose description has a "yes" phrase and no
 // "no" phrase, from the server's description search. Loaded the first time each is used.
 const phrases = {};
@@ -1259,7 +1288,7 @@ function renderResults({ fitMap = false } = {}) {
   S.summaries = store.getReviewSummaries(S.listings);
   const kwKeys = keywordKeys();
   const mk = motivatedKeys();
-  const schoolWait = ensureSchoolGrades() || ensureFloodZones() || ensurePhraseKeys();
+  const schoolWait = ensureSchoolGrades() || ensureFloodZones() || ensurePlaces() || ensurePhraseKeys();
   let rows = sortListings(S.listings.filter((l) => matches(l, S.f, S.summaries[l.ListingId], kwKeys, mk)), S.f.sort, S.summaries);
   const sk = softKeys();
   if (sk?.size) rows = [...rows.filter((l) => sk.has(l.ListingId)), ...rows.filter((l) => !sk.has(l.ListingId))];
@@ -1268,8 +1297,8 @@ function renderResults({ fitMap = false } = {}) {
   cards.innerHTML = rows.slice(0, 200).map((l) => cardHTML(l)).join("");
   $("#empty").hidden = rows.length > 0 || !!schoolWait;
   const reviewed = rows.filter((l) => S.summaries[l.ListingId]).length;
-  $("#resultCount").textContent = schoolWait ? (S.f.schoolGrade && !schoolGradesLoaded() ? "Checking school zones…" : S.f.noFloodZone && !flood.loaded ? "Checking flood zones…" : "Checking descriptions…")
-    : `${rows.length} home${rows.length === 1 ? "" : "s"}${reviewed ? ` · ${reviewed} with tour reviews` : ""}${S.f.schoolGrade && schools.failed ? " · school data unavailable right now" : ""}`;
+  $("#resultCount").textContent = schoolWait ? (S.f.schoolGrade && !schoolGradesLoaded() ? "Checking school zones…" : S.f.noFloodZone && !flood.loaded ? "Checking flood zones…" : (S.f.parkMax != null || S.f.awayBusy) && !places.loaded ? "Checking parks and roads…" : "Checking descriptions…")
+    : `${rows.length} home${rows.length === 1 ? "" : "s"}${reviewed ? ` · ${reviewed} with tour reviews` : ""}${S.f.schoolGrade && schools.failed ? " · school data unavailable right now" : ""}${(S.f.parkMax != null || S.f.awayBusy) && places.unavailable ? " · park and traffic data isn't available yet" : ""}`;
   $("#listTitle").textContent = S.f.q ? `${titleCase(S.f.q)} homes for sale`
     : S.f.counties.length === 1 ? `${S.f.counties[0]} County homes for sale` : "South Florida homes for sale";
   $("#chips").innerHTML = chipsFor(S.f).map((c) =>
@@ -1489,6 +1518,7 @@ function renderDetail(l) {
         </section>
         ${publicRecordsHTML(l)}
         ${floodHTML(l)}
+        <div id="placesSlot"></div>
         <div id="schoolsSlot"></div>
         <div id="solarSlot"></div>
         <section class="section">
@@ -1500,7 +1530,7 @@ function renderDetail(l) {
           ${mls ? `
           <p class="idx-source">${mlsMark()}<span>Listing information provided by BeachesMLS through IDX. Listing courtesy of <b>${esc(l.ListOfficeName)}</b>. MLS #${esc(l.MlsNumber || "—")}. Last updated ${esc(fmtDateTime(l.ModificationTimestamp))}; feed refreshed <span class="feed-refreshed">${esc(fmtDateTime(S.feed.lastSyncTimestamp))}</span>.</span></p>
           <p class="idx-disclaimer">${esc(SITE.mlsDisclaimer())}</p>
-          <p class="muted" style="font-size:13px">Displayed by ${esc(SITE.agentName)}, ${esc(SITE.brokerage)}. Public records, tax estimates, school zones and grades, satellite imagery and tour reviews on this page are not from BeachesMLS.</p>` : `
+          <p class="muted" style="font-size:13px">Displayed by ${esc(SITE.agentName)}, ${esc(SITE.brokerage)}. Public records, tax estimates, school zones and grades, flood zones, parks and traffic, satellite imagery and tour reviews on this page are not from BeachesMLS.</p>` : `
           <p class="muted" style="font-size:13px">Listed by <b>${esc(l.ListOfficeName)}</b>. Listing facts retrieved ${fmtDate(l.SourceRetrieved)} from public listing data (<a href="${esc(l.SourceUrl)}" target="_blank" rel="noopener noreferrer">source</a>). Fields marked ${est} are placeholders. Tour reviews are user opinions and are not verified by the listing broker.</p>
           <p class="muted" style="font-size:12px">Demo data — not from an MLS feed.</p>`}
         </section>
@@ -1557,6 +1587,7 @@ function renderDetail(l) {
   if (mls) loadMlsExtras(l);
   loadElevationFor(l);
   loadFloodFor(l);
+  loadPlacesFor(l);
   loadSchoolsFor(l);
   loadSolarFor(l);
 }
@@ -1955,6 +1986,34 @@ function floodSection(l, zoneLabel, zoneHTML) {
     </div>
     <p class="muted" style="font-size:13px">Elevation is the ground at the home's map location (NAVD88), not the floor height. Flood insurance depends on the FEMA flood zone and the home's elevation certificate, so ask the seller for the certificate.</p>
     <div class="records-links"><a class="btn btn-ghost" href="${esc(fema)}" target="_blank" rel="noopener noreferrer">FEMA flood map for this address ↗</a></div>
+  </section>`;
+}
+/* ---------------- parks & traffic (OpenStreetMap parks, Florida DOT traffic counts) ---------------- */
+const nearbyCache = new Map();
+const feetOrMiles = (m) => (m < 300 ? `${Math.max(50, Math.round((m * 3.281) / 50) * 50).toLocaleString(LOCALE)} ft` : `${(m / 1609.34).toFixed(1)} mi`);
+function loadPlacesFor(l) {
+  if (!isMls(l)) return;
+  const draw = (r) => {
+    const slot = $("#placesSlot");
+    if (!slot || location.hash !== `#/home/${l.ListingId}`) return;
+    slot.innerHTML = placesHTML(r);
+  };
+  if (nearbyCache.has(l.ListingId)) return draw(nearbyCache.get(l.ListingId));
+  store.loadListingPlaces(l.ListingId).then((r) => { if (r?.known) { nearbyCache.set(l.ListingId, r); draw(r); } });
+}
+function placesHTML(r) {
+  const park = r.park
+    ? (r.park.meters === 0 ? `<span translate="no">${esc(r.park.name)}</span> <span class="muted">· the home's map location is inside the park</span>` : `<span translate="no">${esc(r.park.name)}</span> <span>· ${feetOrMiles(r.park.meters)} away</span>`)
+    : `<span class="muted">None within 2 miles</span>`;
+  const road = r.road
+    ? `About ${Number(r.road.carsPerDay).toLocaleString(LOCALE)} cars a day · ${feetOrMiles(r.road.meters)} away`
+    : `<span class="muted">None within 1 km (0.6 mi)</span>`;
+  return `<section class="section" id="places"><h2>Parks &amp; traffic</h2>
+    <div class="records-grid">
+      <div><small>Nearest park</small><div>${park}</div></div>
+      <div><small>Nearest busy road (${Number(r.busyAadt || 10000).toLocaleString(LOCALE)}+ cars a day)</small><div>${road}</div></div>
+    </div>
+    <p class="muted" style="font-size:13px">Straight-line distance from the home's map location, not walking distance. Parks: <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">© OpenStreetMap contributors</a>. Traffic: Florida DOT annual average daily traffic counts, which cover state-counted roads only. Not from BeachesMLS.</p>
   </section>`;
 }
 /* ---------------- rooftop solar (Google Solar API; shown only when the site has a key) ---------------- */

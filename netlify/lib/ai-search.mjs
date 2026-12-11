@@ -21,12 +21,12 @@ const HOME_TYPES = ["Single Family", "Condo", "Townhouse", "Multi-Family", "Mobi
 const BOOLS = ["belowArea", "motivated", "hideOverpriced", "reviewedOnly", "openHouse", "priceReduced", "newConstruction", "foreclosure", "virtualTour", "hideSenior",
   "pool", "waterfront", "view", "fireplace", "centralAir", "basement", "gated", "solar", "ev",
   "impactWindows", "boatDock", "oceanAccess", "golf", "noFloodZone", "cbs", "str", "statusPending",
-  "seniorOnly", "shortSale", "noPool", "petsOk", "rentalsOk"];
+  "seniorOnly", "shortSale", "noPool", "petsOk", "rentalsOk", "awayBusy"];
 const VIEW_KINDS = ["ocean", "water", "golf", "city"];
 const COMMUTE_MODES = ["drive", "bike", "walk"];
 const NUMS = { priceMin: [1000, 5e8], priceMax: [1000, 5e8], payMax: [200, 5e5], bedsMin: [1, 10], bathsMin: [1, 10],
   sqftMin: [100, 1e5], sqftMax: [100, 1e5], lotMin: [100, 5e7], lotMax: [100, 5e7], yearMin: [1850, 2100], yearMax: [1850, 2100],
-  hoaMax: [0, 1e5], garageMin: [1, 10], domMax: [1, 365], cutMin: [1, 80] };
+  hoaMax: [0, 1e5], garageMin: [1, 10], domMax: [1, 365], cutMin: [1, 80], parkMax: [100, 5000] };
 const SORTS = ["relevant", "newest", "cutPct", "priceAsc", "priceDesc", "ppsf", "sqft", "lot", "rating", "reviews"];
 
 export const aiSearchEnabled = () => Boolean(process.env.GEMINI_API_KEY);
@@ -53,15 +53,17 @@ Allowed keys (omit any that the request doesn't mention; never guess):
 - "viewKind": "ocean" ("ocean view", "oceanfront", "beachfront", "direct ocean"), "water" ("water view", "bay", "Intracoastal", "lake" or "canal view"), "golf" ("golf course view") or "city" ("city", "skyline view"). Use view: true only for "a view" of no stated kind.
 - "commuteQ", "commuteMin", "commuteMode": homes within a travel time of a place. commuteQ is the place as the buyer said it ("Downtown Miami", "Jackson Memorial Hospital", "Boca Raton"), commuteMin minutes (10 to 60; "half an hour" = 30; "close to work" with no time = 20), commuteMode "drive" (default), "bike" or "walk". Use this, not "q", when the buyer gives a travel time or says near their job, office or school.
 - "schoolGrade": "A" or "B". Homes whose location is zoned (by the school district's attendance zones) for public schools with this Florida school grade or better ("B" = A or B). "A school", "A-rated school", "next to/near/zoned for an A school", "top-rated schools" -> "A"; "good schools" or "B or better" -> "B". Only for Miami-Dade, Broward and Palm Beach.
+- "parkMax": homes whose nearest named public park is within this many meters (straight line): 400 (a quarter mile, "across from a park", "next to a park", "walk to a park"), 800 (half a mile, the default for "near a park", "close to a park"), 1600 (a mile). Only for Miami-Dade, Broward and Palm Beach.
+- "awayBusy": true for "quiet street", "not on a busy road", "away from traffic", "no traffic noise", "away from main roads" (no road with 10,000+ cars a day within about 500 ft, from Florida DOT traffic counts). It is about traffic only, never about the people who live nearby. Only for Miami-Dade, Broward and Palm Beach.
 - "schoolLevel": which zoned school the grade applies to: "elementary" (the default when the buyer doesn't say), "middle", "high", or "all" (every level: "all A schools", "A schools all the way through").
 - "sort": one of ${JSON.stringify(SORTS)} (priceAsc = cheapest first, sqft = largest first, cutPct = biggest price cut first).
 - "keyword": ONE or TWO words to look for in listing descriptions, for the single most important wish that no filter covers. Every word must appear in the description, so choose the plainest distinctive word a listing agent would write: "fenced" (not "fenced yard"), "renovated" or "updated" (not "updated kitchen"), "in-law", "corner lot". Use only one wish here; put any other such wishes in "unsupported".
-- "unsupported": array of the parts of the request you could not turn into a filter or keyword, each as {"wish": "short phrase in English", "needs": "what data or filter would make it searchable, in a few words"} (e.g. {"wish": "near the beach", "needs": "distance from each home to the nearest beach"}, {"wish": "no special assessment", "needs": "assessment status from the association"}, {"wish": "near a park", "needs": "park locations"}). Never list parts covered by "declined".
+- "unsupported": array of the parts of the request you could not turn into a filter or keyword, each as {"wish": "short phrase in English", "needs": "what data or filter would make it searchable, in a few words"} (e.g. {"wish": "near the beach", "needs": "distance from each home to the nearest beach"}, {"wish": "no special assessment", "needs": "assessment status from the association"}, {"wish": "near a marina", "needs": "marina locations"}). Never list parts covered by "declined".
 - "phrases": for wishes in "unsupported" that are positive features a listing description could mention (not "no X", not about people or safety, not locations), up to 6 short phrases a listing agent would actually write, e.g. "home office" -> ["home office", "office", "den", "bonus room"]; "generator" -> ["generator", "whole house generator"]. The site shows homes whose description has any of them first, marked as possible matches. Never "beach".
 - "phrasesFor": a 1 to 3 word label for those phrases ("home office"). Omit both when there are none.
 - "declined": true if any part of the request is about who lives in an area or about safety (race, ethnicity, religion, nationality, sex, family status, disability, age of neighbors, crime, "safe"). Never create a filter or keyword for those parts; still fill in the rest.
 
-Rules: the site can exclude only what has its own filter (noPool, hideSenior, hoaMax 0, noFloodZone); any other "no X" or "without X" goes in "unsupported" and must never become a keyword (a keyword finds listings that DO mention it). Never use "beach" as a keyword: many city names contain "Beach". Never use "pets" as a keyword: use petsOk. If you created a filter or keyword for a wish, do NOT also list that wish in "unsupported". Only set lotMin when the buyer gives a size or clearly asks for a large lot. Do not invent locations. Numbers must be plain numbers.`;
+Rules: the site can exclude only what has its own filter (noPool, hideSenior, hoaMax 0, noFloodZone, awayBusy); any other "no X" or "without X" goes in "unsupported" and must never become a keyword (a keyword finds listings that DO mention it). Never use "beach" as a keyword: many city names contain "Beach". Never use "pets" as a keyword: use petsOk. If you created a filter or keyword for a wish, do NOT also list that wish in "unsupported". Only set lotMin when the buyer gives a size or clearly asks for a large lot. Do not invent locations. Numbers must be plain numbers.`;
 
 // The filter part of the instructions, shared with the chat assistant (lib/assistant.mjs).
 export const FILTER_GUIDE = INSTRUCTIONS.slice(INSTRUCTIONS.indexOf("Allowed keys"));

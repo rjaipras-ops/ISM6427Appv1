@@ -202,6 +202,10 @@ export function parseSearch(text, { cities = [], counties = [] } = {}) {
   // age ("I'm a senior", "I'm over 55", "for my retirement"): narrowing by the buyer's age is steering.
   else if (take(/\b(55 plus|55 ?\+|age restricted)\s*(communit(y|ies)|homes?|housing|condos?|developments?)?(?![a-z0-9])|\b(senior|retirement|over 55|55 and (over|older))\s+(communit(y|ies)|homes?|housing|condos?|developments?)\b/)) hit({ seniorOnly: true }, "55+ communities only");
   if (take(/\b(not in|no|outside( of)?|out of|low risk|minimal)( a| the)? flood( zone| risk)?\b|\bflood zone x\b/)) hit({ noFloodZone: true }, "Not in a flood zone");
+  // Parks and busy roads (OpenStreetMap parks, Florida DOT traffic counts). "Quiet" is about traffic only.
+  if (take(/\b(across( the street)? from|next to|by|on|walk(ing distance)? to|steps (from|to))( a| the)? park\b/)) hit({ parkMax: 400 }, "Within ¼ mi of a park");
+  else if (take(/\b(near|close to|close by|nearby|near by)( a| the)? parks?\b|\bparks? (nearby|near by|close by)\b|\bcerca de(l| un)? parque\b/)) hit({ parkMax: 800 }, "Within ½ mi of a park");
+  if (take(/\bquiet (street|road|block|cul ?de ?sac)\b|\b(not|isn ?t|never) on a (busy|main|major) (street|road)\b|\baway from (traffic|busy roads?|main roads?|major roads?|the highway)\b|\bno (traffic|road) noise\b|\bcalle tranquila\b/)) hit({ awayBusy: true }, "Away from busy roads");
   if (take(/\b(with|has|have|having)( tour)? reviews?\b|\breviewed\b|\btour reviews?\b/)) hit({ reviewedOnly: true }, "Has tour reviews");
   if (take(/\b(listed|new) today\b|\blast 24 hours\b/)) hit({ domMax: 1 }, "Listed in the last day");
   else if (take(/\b(new listings?|newly listed|just listed|this week|last (7|seven) days|past week)\b/)) hit({ domMax: 7 }, "Listed in the last 7 days");

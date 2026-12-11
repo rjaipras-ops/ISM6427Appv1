@@ -19,7 +19,7 @@ const post = (body, headers = {}) => upload(new Request("https://itoured.com/api
 test("upload: gzip sent as base64 text (how the daily job sends it) is stored", async () => {
   const res = await post(gzipSync(JSON.stringify(report)).toString("base64"), { "Content-Type": "text/plain", "X-Body-Encoding": "gzip-base64" });
   assert.equal(res.status, 200);
-  assert.deepEqual(await res.json(), { ok: true, date: "2026-11-24", items: 1, schools: [], flood: 0 });
+  assert.deepEqual(await res.json(), { ok: true, date: "2026-11-24", items: 1, schools: [], flood: 0, places: 0 });
   assert.equal(JSON.parse(readFileSync(join(dir, "records/report/2026-11-24.json"), "utf8")).items[0].id, "K1");
   assert.deepEqual(JSON.parse(readFileSync(join(dir, "records/dates.json"), "utf8")), ["2026-11-24"]);
 });
@@ -72,4 +72,17 @@ test("upload: FEMA flood zones are stored (never wiped by an empty upload) and s
   // An upload with no zones (FEMA down) keeps what's there.
   await post(JSON.stringify({ ...report, flood: { date: "2026-11-25", zones: {} } }), { "Content-Type": "application/json" });
   assert.equal(JSON.parse(readFileSync(join(dir, "flood/zones.json"), "utf8")).zones.K1, "AE");
+});
+
+test("upload: parks and busy roads travel with the report and are served by /api/places", async () => {
+  const places = { date: "2026-11-24", sources: { parks: "OpenStreetMap", roads: "FDOT AADT" }, busyAadt: 10000,
+    parkNames: ["Sugar Sand Park"], near: { K1: [442, 0, 332, 32000], K2: [null, null, null, null], BAD: [1, 5, null, null] } };
+  const res = await post(JSON.stringify({ ...report, places }), { "Content-Type": "application/json" });
+  assert.equal((await res.json()).places, 2);
+  const { default: api } = await import("../../../netlify/functions/places.mjs");
+  const all = await (await api(new Request("https://itoured.com/api/places?all=1"))).json();
+  assert.deepEqual(all.near, { K1: [442, 332], K2: [null, null] });
+  const one = await (await api(new Request("https://itoured.com/api/places?id=K1"))).json();
+  assert.deepEqual([one.known, one.park, one.road], [true, { name: "Sugar Sand Park", meters: 442 }, { carsPerDay: 32000, meters: 332 }]);
+  assert.equal((await (await api(new Request("https://itoured.com/api/places?id=NOPE"))).json()).known, false);
 });

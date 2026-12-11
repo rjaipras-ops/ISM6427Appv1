@@ -17,7 +17,12 @@ export const SEGMENTS = {
   stories: [["", "Any"], ["single", "Single story"], ["multi", "Multi-story"]],
   garageMin: [["", "Any"], ["1", "1+"], ["2", "2+"], ["3", "3+"]],
   cutMin: [["", "Any"], ["5", "5%+"], ["10", "10%+"], ["15", "15%+"], ["20", "20%+"]],
+  parkMax: [["", "Any"], ["400", "¼ mi"], ["800", "½ mi"], ["1600", "1 mi"]],
 };
+// Parks and busy roads (/api/places, worked out daily from OpenStreetMap and Florida DOT traffic counts).
+export const PARK_LABELS = { 400: "¼ mi", 800: "½ mi", 1600: "1 mi" };
+export const BUSY_ROAD_M = 150; // "away from busy roads": no road with 10,000+ cars a day within about 500 ft
+export const PLACES_COUNTIES = ["Miami-Dade", "Broward", "Palm Beach"];
 
 /* ---------- Description phrases (pets, rentals) ---------- */
 // Wishes the MLS feed has no field for, matched on the listing description: a description with any
@@ -105,9 +110,9 @@ const BOOL_KEYS = [
   "openHouse", "priceReduced", "newConstruction", "foreclosure", "virtualTour", "hideSenior",
   "pool", "waterfront", "view", "fireplace", "centralAir", "basement", "gated", "solar", "ev",
   "impactWindows", "boatDock", "oceanAccess", "golf", "noFloodZone", "cbs", "str",
-  "belowArea", "motivated", "hideOverpriced", "seniorOnly", "shortSale", "noPool", "petsOk", "rentalsOk",
+  "belowArea", "motivated", "hideOverpriced", "seniorOnly", "shortSale", "noPool", "petsOk", "rentalsOk", "awayBusy",
 ];
-const NUM_KEYS = ["commuteMin", "cutMin", "priceMin", "priceMax", "bedsMin", "bathsMin", "sqftMin", "sqftMax", "lotMin", "lotMax", "yearMin", "yearMax", "hoaMax", "domMax", "garageMin", "minRating", "payMax", "payDown", "payRate"];
+const NUM_KEYS = ["parkMax", "commuteMin", "cutMin", "priceMin", "priceMax", "bedsMin", "bathsMin", "sqftMin", "sqftMax", "lotMin", "lotMax", "yearMin", "yearMax", "hoaMax", "domMax", "garageMin", "minRating", "payMax", "payDown", "payRate"];
 
 export function defaults() {
   return {
@@ -122,6 +127,8 @@ export function defaults() {
     basement: false, gated: false, solar: false, ev: false,
     impactWindows: false, boatDock: false, oceanAccess: false, golf: false, noFloodZone: false, cbs: false, str: false,
     noPool: false, viewKind: "",
+    // Near a park (meters to the nearest named park) / away from busy roads (OpenStreetMap, FDOT)
+    parkMax: null, awayBusy: false,
     // From the listing description (PHRASE_FILTERS)
     petsOk: false, rentalsOk: false,
     // Seller signals
@@ -143,7 +150,7 @@ export const DRAWER_KEYS = [
   "openHouse", "priceReduced", "newConstruction", "foreclosure", "virtualTour", "hideSenior",
   "pool", "waterfront", "view", "fireplace", "centralAir", "basement", "gated", "solar", "ev", "minRating", "keyword",
   "impactWindows", "boatDock", "oceanAccess", "golf", "noFloodZone", "cbs", "str", "schoolGrade",
-  "shortSale", "seniorOnly", "noPool", "viewKind", "petsOk", "rentalsOk",
+  "shortSale", "seniorOnly", "noPool", "viewKind", "petsOk", "rentalsOk", "parkMax", "awayBusy",
 ];
 
 // One spelling for common abbreviations, applied to both the search and the listing ("ft lauderdale",
@@ -231,6 +238,9 @@ export function matches(l, f, summary, kwKeys, motivatedKeys) {
   if (f.oceanAccess && !d.OceanAccess) return false;
   if (f.golf && !d.GolfCommunity) return false;
   if (f.noFloodZone && d.FloodZone !== "X") return false;
+  // Homes the daily check hasn't placed yet (other counties, new listings) are left out of these.
+  if (f.parkMax != null && (!d.PlacesKnown || d.ParkM == null || d.ParkM > f.parkMax)) return false;
+  if (f.awayBusy && (!d.PlacesKnown || (d.BusyRoadM != null && d.BusyRoadM < BUSY_ROAD_M))) return false;
   if (f.cbs && !d.CBS) return false;
   if (f.str && !d.ShortTermRental) return false;
 
@@ -339,6 +349,8 @@ export function chipsFor(f) {
   if (f.yearMin != null || f.yearMax != null) add(`Built ${f.yearMin ?? "…"}–${f.yearMax ?? "…"}`, { yearMin: null, yearMax: null });
   if (f.payMax != null) add(`≤ $${Math.round(f.payMax).toLocaleString()}/mo`, { payMax: null });
   if (f.hoaMax != null) add(f.hoaMax === 0 ? "No HOA" : `HOA ≤ $${f.hoaMax}`, { hoaMax: null });
+  if (f.parkMax != null) add(`Within ${PARK_LABELS[f.parkMax] || `${(f.parkMax / 1609).toFixed(1)} mi`} of a park`, { parkMax: null });
+  if (f.awayBusy) add("Away from busy roads", { awayBusy: false });
   if (f.domMax != null) add(f.domMax === 1 ? "New listings" : `≤ ${f.domMax} days listed`, { domMax: null });
   if (f.stories) add(f.stories === "single" ? "Single story" : "Multi-story", { stories: "" });
   if (f.garageMin != null) add(`${f.garageMin}+ garage`, { garageMin: null });

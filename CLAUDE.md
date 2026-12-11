@@ -22,7 +22,11 @@ batch contains.
 
 ## Pending for the next deploy
 
-(Nothing yet.)
+1. Parks and busy roads: "Near a park" (¼ / ½ / 1 mi) and "Away from busy roads" filters, a "Parks & traffic"
+   section on listing pages, and the chat / search box understand "near a park" and "quiet street". Data:
+   OpenStreetMap parks (credit shown) and Florida DOT traffic counts, worked out by the daily record check
+   (scripts/records/sources/places.mjs) for Miami-Dade, Broward and Palm Beach, served by /api/places.
+   After deploying, run the record check once so the data exists (until then the site says it isn't ready).
 
 Held back by the owner (Dec 10): the rental income filter (reported rent and gross yield, index schema 8),
 commit 7569754, pending the owner's IDX research. See knowledge/idx-compliance-expert/open-questions.md.

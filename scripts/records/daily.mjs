@@ -5,6 +5,7 @@
 //   3. Match, check, private signals, tax estimate.
 //   4. Public school zones and grades for each listing (sources/schools.mjs), for the school filter.
 //      FEMA flood zones (sources/flood.mjs): new listings looked up, known ones kept.
+//      Parks (OpenStreetMap) and busy roads (FDOT traffic counts) near each listing (sources/places.mjs).
 //   5. Send the private report to the site (POST /api/records/upload, gzip), where it is kept in
 //      Netlify Blobs for the admin page's "Record checks" tab.
 //
@@ -24,6 +25,7 @@ import { checkCounty } from "./run.mjs";
 import { toItem, countySummary } from "./stored.mjs";
 import { buildSchools } from "./sources/schools.mjs";
 import { buildFlood, previousZones, FLOOD_SOURCE } from "./sources/flood.mjs";
+import { buildPlaces, PLACES_SOURCES, BUSY_AADT } from "./sources/places.mjs";
 
 const COUNTIES = ["Palm Beach", "Broward", "Miami-Dade"];
 const YEAR = Number(process.env.RECORDS_TAX_YEAR || 2026);
@@ -76,6 +78,17 @@ async function main() {
     console.log(`Flood zones: ${stats.known} already known, ${stats.lookedUp} looked up, ${stats.failed} failed, ${stats.noLocation} without a map location, ${stats.left} left for later runs`);
   } catch (e) {
     console.log(`Flood zones skipped: ${String(e?.message || e).slice(0, 200)}`);
+  }
+
+  // Parks (OpenStreetMap) and busy roads (Florida DOT traffic counts) near each listing. A failure
+  // never stops the record check: the site keeps its last good data.
+  try {
+    const byCounty = Object.fromEntries(COUNTIES.map((c) => [c, listings.filter((l) => l.county === c)]));
+    const { near, parkNames, stats } = await buildPlaces(byCounty, { log: console.log });
+    report.places = { date: report.date, sources: PLACES_SOURCES, busyAadt: BUSY_AADT, near, parkNames };
+    console.log(`Places: ${stats.listings} listings, ${stats.nearPark} within 2 miles of a park (${stats.insidePark} inside one), ${stats.nearBusyRoad} within 1 km of a busy road, ${stats.noLocation} without a map location`);
+  } catch (e) {
+    console.log(`Places skipped: ${String(e?.message || e).slice(0, 200)}`);
   }
 
   const body = gzipSync(JSON.stringify(report));

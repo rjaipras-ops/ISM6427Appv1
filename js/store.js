@@ -633,6 +633,23 @@ export async function loadListingFlood(listingId) {
   } catch { return null; }
 }
 
+/** Parks and busy roads near every placed listing: { near: { [ListingId]: [parkMeters|null, busyRoadMeters|null] } }. */
+let placesP = null;
+export function loadPlaces() {
+  placesP ||= fetch("/api/places?all=1", { signal: AbortSignal.timeout(20000) })
+    .then((r) => (r.ok && (r.headers.get("content-type") || "").includes("json") ? r.json() : null))
+    .catch(() => null)
+    .then((d) => { if (!d) placesP = null; return d; });
+  return placesP;
+}
+/** One listing: { known, park: { name, meters }|null, road: { carsPerDay, meters }|null, sources, date } or null. */
+export async function loadListingPlaces(listingId) {
+  try {
+    const r = await fetch(`/api/places?id=${encodeURIComponent(listingId)}`, { signal: AbortSignal.timeout(10000) });
+    return r.ok ? await r.json() : null;
+  } catch { return null; }
+}
+
 /** Server-side keyword search over listing descriptions. Returns a Set of ListingKeys, or null if unavailable. */
 /** Listing keys whose description contains any of the phrases (motivated-seller wording etc.). */
 export async function searchDescriptionsAny(phrases) {
