@@ -264,7 +264,7 @@ export async function buildPlaces(byCounty, { log = () => {}, parksFile, budgetM
     roads.push(...r); listings.push(...ls);
   }
   await roadsByCounty(log);
-  // Parks: from OpenStreetMap's Florida file when the workflow prepared it (one download from Geofabrik,
+  // Parks: from OpenStreetMap's Florida file when the workflow prepared it (one download from an OpenStreetMap extract site,
   // see record-check.yml); otherwise from the shared Overpass servers, within a time budget.
   const file = parksFile ?? process.env.PARKS_FILE ?? ".records-cache/osm/parks.geojsonseq";
   let parks;
