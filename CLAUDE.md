@@ -22,28 +22,14 @@ batch contains.
 
 ## Pending for the next deploy
 
-1. "View on map" on listing pages: opens the search map centered on the home at street level, its pin
-   highlighted and its card open (phones switch to the map); a home outside the filters gets a temporary pin
-   with "Not in your current search filters"; Back returns to the listing. Map cards now open below the
-   "Search as I move the map" box.
-2. Missing living area shows "n/a sqft" instead of "0 sqft".
-3. Faster loading: homes appear before the map pins are drawn (phones build pins only when the map is opened),
-   pins are reused between searches, faster "Recommended" sort. Slow phone: about 9 s to 5 s of processing;
-   desktop 3.7 s to 2.4 s.
-4. "Assumable loan" filter (Filters → Financing), from the listing description (about 143 homes); the search box,
-   AI search and chat assistant understand "assumable loan" in English and Spanish. Spanish filler words no longer
-   become a required keyword in the search box.
-5. Smarter AI search and chat: the reasoning model can look up the real listings before answering (how many
-   descriptions use a phrase, how many homes a set of filters returns); a free safety net shows homes whose
-   description mentions a wish the AI couldn't filter; instructions cover financing/sale terms; code checks drop
-   a home type nobody asked for, a 55+ filter from the buyer's own age, and keywords for "no X". Test set:
-   scripts/qa/ai-eval.mjs (before: search 71%, chat 82%; re-run after the deploy, a day later for the cap).
+Nothing yet.
 
 Held back by the owner (Dec 10): the rental income filter (reported rent and gross yield, index schema 8),
 commit 7569754, pending the owner's IDX research. See knowledge/idx-compliance-expert/open-questions.md.
 
-(Last deploy, Dec 11 2026, second: parks and busy roads ("Near a park", "Away from busy roads", Parks & traffic
-on listing pages, AI and phrase search), data from the daily record check (OpenStreetMap, Florida DOT).)
+(Last deploy, Dec 13 2026: "View on map", "n/a sqft", faster loading, "Assumable loan" filter, smarter AI search
+and chat (listing lookups, description safety net, code checks incl. the 55+ fair-housing fix). After it: re-run
+scripts/qa/ai-eval.mjs, a day later for the per-visitor cap; before-scores were search 71%, chat 82%.)
 
 ## Credits warning
 
@@ -53,12 +39,14 @@ credits, so the real balance is on Netlify (Team settings → Billing / Usage), 
 Before each deploy, if the owner has given a recent balance, subtract 15 per deploy since then and
 warn at 60 or below.
 
-**Balance from the owner: 247 credits on Dec 10, 2026 (after the Dec 10 deploys). The billing period resets on
-Dec 12, 2026** (so the 12th of each month). Subtract 15 per deploy from 247 until then; start a new log on Dec 12. After the Dec 10 third deploy: about 232. After the Dec 11 deploy: about 217. After the Dec 11 second deploy: about 202.
+**The billing period resets on the 12th of each month.** Last balance from the owner: 247 credits on Dec 10, 2026
+(previous period). The new period started Dec 12, 2026; no balance given for it yet: ask the owner, then subtract
+15 per deploy since Dec 12.
 
-Deploy log (this billing period, resets on the 12th):
-- Nov 25 2026, Nov 26 2026, Nov 27 2026 (header switch), Dec 3 2026 (lot sizes), Dec 3 2026 (chat assistant), Dec 9 2026 (schools, flood, filters, smarter AI, sharing), Dec 9 2026 (tester fixes), Dec 10 2026 (review sign-in, units fix, language switch), Dec 10 2026 (swipe, county list, land minimum), Dec 10 2026 (sticky listing bar, cash to close), Dec 11 2026 (AI reasoning fix, Groq), Dec 11 2026 (parks and busy roads). A new billing
-  period may have started in December; check Netlify for the real balance.
+Deploy log (billing period from Dec 12, 2026):
+- Dec 13 2026 (View on map, n/a sqft, faster loading, assumable loan, smarter AI search and chat)
+
+Previous period (to Dec 11): Nov 25, Nov 26, Nov 27, Dec 3 (x2), Dec 9 (x2), Dec 10 (x3), Dec 11 (x2).
 
 ## Landing page (separate Netlify site)
 
