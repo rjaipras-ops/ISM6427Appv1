@@ -712,7 +712,7 @@ function wireEvents() {
     const on = $("#view-search").classList.toggle("show-map");
     if (on) window.scrollTo(0, 0);
     $("#mobileMapBtn").textContent = on ? "List" : "Map";
-    setTimeout(() => { if (on) { map?.invalidateSize(); if (needsFit) fitToResults(); } }, 50);
+    setTimeout(() => { if (on) { map?.invalidateSize(); flushMarkers(); if (needsFit) fitToResults(); } }, 50);
   });
 
   // Cards: save button + hover sync with map
@@ -777,6 +777,7 @@ function observeSearchbar() {
   new ResizeObserver(() => {
     document.documentElement.style.setProperty("--searchbar-h", sb.offsetHeight + "px");
     map?.invalidateSize();
+    if (pendingMarkers && mapVisible()) scheduleMarkers(...pendingMarkers); // e.g. a phone turned to a wider screen
     if (needsFit) fitToResults();
   }).observe(sb);
 }
@@ -922,6 +923,7 @@ function initMap() {
   markerLayer = (L.markerClusterGroup
     ? L.markerClusterGroup({
         chunkedLoading: true, maxClusterRadius: 50, disableClusteringAtZoom: 15, showCoverageOnHover: false,
+        chunkProgress: (processed, total) => { if (processed >= total && total === markersExpect && markersDone) { const f = markersDone; markersDone = null; f(); } },
         spiderfyOnMaxZoom: true,
         iconCreateFunction: (c) => L.divIcon({ className: "pin-icon", html: `<div class="pin-cluster">${c.getChildCount().toLocaleString("en-US")}</div>`, iconSize: [0, 0] }),
       })
@@ -944,6 +946,26 @@ function boundsArr() {
 }
 function pinPrice(p) { return p >= 1e6 ? `$${(p / 1e6).toFixed(p >= 1e7 ? 0 : 1)}M` : `$${Math.round(p / 1e3)}K`; }
 
+// Pins are drawn after the list is on screen, and on phones only once the map is opened: building
+// tens of thousands of pins is the slowest part of a search. The latest request wins.
+let pendingMarkers = null, markerFrame = 0, markersLoading = false;
+function scheduleMarkers(rows, fit) {
+  if (!map) return;
+  pendingMarkers = [rows, fit];
+  cancelAnimationFrame(markerFrame);
+  if (!mapVisible()) return; // flushMarkers() runs when the map is shown
+  markerFrame = requestAnimationFrame(() => setTimeout(flushMarkers, 0));
+}
+/** Draws pins still waiting to be drawn. Returns true if it drew them. */
+function flushMarkers() {
+  cancelAnimationFrame(markerFrame);
+  if (!pendingMarkers || !map) return false;
+  const [rows, fit] = pendingMarkers;
+  pendingMarkers = null;
+  renderMarkers(rows, fit);
+  return true;
+}
+const markerCache = new Map(); // ListingId -> { l, key, m }: pins reused while the home is unchanged
 function renderMarkers(rows, fit) {
   if (!map) return;
   markerLayer.clearLayers(); markers.clear();
@@ -952,6 +974,9 @@ function renderMarkers(rows, fit) {
   for (const l of rows) {
     const reviewed = !!S.summaries[l.ListingId];
     const pending = l.demo.StandardStatus !== "Active";
+    const key = `${l.ListPrice}|${reviewed}|${pending}`;
+    const cached = markerCache.get(l.ListingId);
+    if (cached && cached.l === l && cached.key === key) { batch.push(cached.m); markers.set(l.ListingId, cached.m); continue; }
     const icon = L.divIcon({
       className: "pin-icon",
       html: `<div class="pin ${reviewed ? "has-reviews" : ""} ${pending ? "is-pending" : ""}" data-id="${l.ListingId}">${pinPrice(l.ListPrice)}</div>`,
@@ -963,11 +988,19 @@ function renderMarkers(rows, fit) {
       .on("mouseout", () => hot(null, false));
     batch.push(m);
     markers.set(l.ListingId, m);
+    markerCache.set(l.ListingId, { l, key, m });
   }
-  if (markerLayer.addLayers) markerLayer.addLayers(batch); else batch.forEach((m) => m.addTo(markerLayer));
+  // The cluster layer adds pins in chunks; the "View on map" home is marked once they're all in.
+  const done = () => {
+    markersLoading = false;
+    if (mapFocusId) { if (location.hash.startsWith("#/map/")) setTimeout(markHomeOnMap, 0); else mapFocusId = null; }
+  };
+  markersLoading = true;
+  if (markerLayer.addLayers) { markersDone = done; markersExpect = batch.length; markerLayer.addLayers(batch); if (markersDone === done && !markerLayer._map) done(); }
+  else { batch.forEach((m) => m.addTo(markerLayer)); done(); }
   if (fit && rows.length) fitToResults();
-  if (mapFocusId) { if (location.hash.startsWith("#/map/")) setTimeout(markHomeOnMap, 0); else mapFocusId = null; }
 }
+let markersDone = null, markersExpect = -1; // called by the cluster layer when the last chunk of this batch is in
 function hot(id, scroll = false) {
   $$(".pin.is-hot, .card.is-hot").forEach((e) => e.classList.remove("is-hot"));
   // The home opened with "View on map" stays highlighted while you hover other pins.
@@ -1312,7 +1345,7 @@ function renderResults({ fitMap = false } = {}) {
   $("#chips").innerHTML = chipsFor(S.f).map((c) =>
     `<button class="chip" type="button" data-clear='${esc(JSON.stringify(c.clear))}' aria-label="Remove filter ${esc(c.label)}">${esc(c.label)} <b>✕</b></button>`).join("");
   renderRecentReviews();
-  renderMarkers(rows, fitMap);
+  scheduleMarkers(rows, fitMap);
 }
 // "Recently reviewed homes": the newest published tour reviews of homes still for sale. Shown on the
 // unfiltered search page only, and hidden until there are real reviews (never sample ones).
@@ -1422,13 +1455,13 @@ function showHomeOnMap(l) {
   setTimeout(() => {
     map.invalidateSize();
     map.setView([l.Latitude, l.Longitude], 17, { animate: false });
-    markHomeOnMap();
+    if (!flushMarkers()) markHomeOnMap(); // drawing the pins marks the home when they're in
   }, 60);
 }
 /** Highlights the focused home and opens its card: its own pin, or a temporary one if the filters leave it out. */
 function markHomeOnMap() {
   const l = mapFocusId && S.byId.get(mapFocusId);
-  if (!map || !l) return;
+  if (!map || !l || pendingMarkers || markersLoading) return; // called again once the pins are in
   if (focusPin) { focusPin.remove(); focusPin = null; }
   const m = markers.get(l.ListingId);
   if (m && markerLayer.hasLayer(m)) {
@@ -2510,7 +2543,7 @@ const FEATURE_LABELS = { pool: "Pool", waterfront: "Waterfront", view: "View", f
   gated: "Gated community", solar: "Solar panels", ev: "EV charging", impactWindows: "Impact windows", boatDock: "Boat dock", oceanAccess: "Ocean access",
   golf: "Golf community", noFloodZone: "Not in a flood zone", cbs: "CBS construction", str: "Short-term rentals OK", newConstruction: "New construction",
   priceReduced: "Price reduced", openHouse: "Open house", foreclosure: "Foreclosure", virtualTour: "Virtual tour", hideSenior: "Hide 55+ communities",
-  shortSale: "Short sale", seniorOnly: "55+ communities only", noPool: "No pool", petsOk: "Pets allowed (description)", rentalsOk: "Rentals allowed (description)",
+  shortSale: "Short sale", seniorOnly: "55+ communities only", noPool: "No pool", petsOk: "Pets allowed (description)", rentalsOk: "Rentals allowed (description)", assumable: "Assumable loan (description)",
   schoolA: "Zoned for A-rated schools", schoolB: "Zoned for A/B-rated schools", view_ocean: "Ocean view", view_water: "Water view", view_golf: "Golf view", view_city: "City view", commute: "Commute time",
   reviewedOnly: "Has tour reviews", noHoa: "No HOA", belowArea: "Priced below area", motivated: "Motivated seller wording", hideOverpriced: "Hide likely overpriced" };
 async function renderInsights() {

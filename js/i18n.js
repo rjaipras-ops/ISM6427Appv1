@@ -146,7 +146,10 @@ export const ES = {
   "Short sale": "Venta corta (short sale)", "55+ communities": "Comunidades 55+", "Description: pets allowed": "Descripción: se aceptan mascotas",
   "Description: rentals allowed": "Descripción: se permite alquilar", "Ocean view": "Vista al océano", "Water view": "Vista al agua",
   "Golf course view": "Vista al campo de golf", "City / skyline view": "Vista a la ciudad", "Pets allowed (description)": "Se aceptan mascotas (descripción)",
-  "Rentals allowed (description)": "Se permite alquilar (descripción)", "Checking flood zones…": "Revisando zonas de inundación…", "Checking descriptions…": "Revisando descripciones…",
+  "Rentals allowed (description)": "Se permite alquilar (descripción)", "Financing": "Financiamiento", "Assumable loan": "Préstamo asumible",
+  "Description: assumable loan": "Descripción: préstamo asumible", "Assumable loan (description)": "Préstamo asumible (descripción)",
+  "The description says the seller’s mortgage can be taken over, often at a lower rate. The lender must approve the buyer: confirm the rate and terms with the listing agent.":
+    "La descripción dice que la hipoteca del vendedor se puede asumir, a menudo a una tasa más baja. El prestamista debe aprobar al comprador: confirme la tasa y las condiciones con el agente del vendedor.", "Checking flood zones…": "Revisando zonas de inundación…", "Checking descriptions…": "Revisando descripciones…",
   "Flood zone (FEMA map)": "Zona de inundación (mapa de FEMA)", "No FEMA zone mapped here": "FEMA no tiene zona marcada aquí",
   "Edit": "Editar", "Edit your review": "Editar su reseña", "Save changes": "Guardar cambios", "Review updated": "Reseña actualizada",
   "Copy address": "Copiar dirección", "Open in Google Maps ↗": "Abrir en Google Maps ↗",

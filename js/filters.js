@@ -37,6 +37,12 @@ export const PHRASE_FILTERS = {
     yes: ["rentals allowed", "rental allowed", "rentals permitted", "leasing allowed", "annual rentals allowed", "rent immediately", "lease immediately", "rent right away", "lease right away", "can be rented", "rent from day one", "lease from day one", "investor friendly", "no rental restrictions", "no rental restriction", "no leasing restrictions"],
     no: ["no rentals", "no rental ", "rentals not allowed", "rentals are not allowed", "no leasing", "leasing not allowed", "cannot be rented", "can not be rented", "no lease"],
   },
+  // The seller's mortgage can be taken over by a buyer the lender approves (usually FHA or VA).
+  assumable: {
+    yes: ["assumable", "loan assumption", "mortgage assumption", "assumption of the loan", "assumption of the mortgage", "assumption of loan",
+      "assume the loan", "assume the mortgage", "assume the existing", "assume existing", "assume seller's", "assume the seller's", "assume my"],
+    no: ["non assumable", "not assumable", "no assumable", "isn't assumable", "is not assumable", "loan is not assumable", "not an assumable"],
+  },
 };
 const phraseSets = {}; // name -> Set of ListingIds
 export const setPhraseKeys = (name, set) => { phraseSets[name] = set || null; };
@@ -110,7 +116,7 @@ const BOOL_KEYS = [
   "openHouse", "priceReduced", "newConstruction", "foreclosure", "virtualTour", "hideSenior",
   "pool", "waterfront", "view", "fireplace", "centralAir", "basement", "gated", "solar", "ev",
   "impactWindows", "boatDock", "oceanAccess", "golf", "noFloodZone", "cbs", "str",
-  "belowArea", "motivated", "hideOverpriced", "seniorOnly", "shortSale", "noPool", "petsOk", "rentalsOk", "awayBusy",
+  "belowArea", "motivated", "hideOverpriced", "seniorOnly", "shortSale", "noPool", "petsOk", "rentalsOk", "assumable", "awayBusy",
 ];
 const NUM_KEYS = ["parkMax", "commuteMin", "cutMin", "priceMin", "priceMax", "bedsMin", "bathsMin", "sqftMin", "sqftMax", "lotMin", "lotMax", "yearMin", "yearMax", "hoaMax", "domMax", "garageMin", "minRating", "payMax", "payDown", "payRate"];
 
@@ -130,7 +136,7 @@ export function defaults() {
     // Near a park (meters to the nearest named park) / away from busy roads (OpenStreetMap, FDOT)
     parkMax: null, awayBusy: false,
     // From the listing description (PHRASE_FILTERS)
-    petsOk: false, rentalsOk: false,
+    petsOk: false, rentalsOk: false, assumable: false,
     // Seller signals
     cutMin: null, belowArea: false, motivated: false, hideOverpriced: false,
     // Commute: homes within commuteMin minutes of commuteQ (the area itself is loaded separately).
@@ -150,7 +156,7 @@ export const DRAWER_KEYS = [
   "openHouse", "priceReduced", "newConstruction", "foreclosure", "virtualTour", "hideSenior",
   "pool", "waterfront", "view", "fireplace", "centralAir", "basement", "gated", "solar", "ev", "minRating", "keyword",
   "impactWindows", "boatDock", "oceanAccess", "golf", "noFloodZone", "cbs", "str", "schoolGrade",
-  "shortSale", "seniorOnly", "noPool", "viewKind", "petsOk", "rentalsOk", "parkMax", "awayBusy",
+  "shortSale", "seniorOnly", "noPool", "viewKind", "petsOk", "rentalsOk", "assumable", "parkMax", "awayBusy",
 ];
 
 // One spelling for common abbreviations, applied to both the search and the listing ("ft lauderdale",
@@ -220,7 +226,7 @@ export function matches(l, f, summary, kwKeys, motivatedKeys) {
   if (f.seniorOnly && !d.SeniorCommunityYN) return false;
   if (f.noPool && d.PoolPrivateYN) return false;
   if (f.viewKind && VIEW_KINDS[f.viewKind] && !VIEW_KINDS[f.viewKind][0].test(String(d.View || ""))) return false;
-  for (const k of ["petsOk", "rentalsOk"]) if (f[k] && !phraseSets[k]?.has(l.ListingId)) return false; // not loaded yet = none
+  for (const k of Object.keys(PHRASE_FILTERS)) if (f[k] && !phraseSets[k]?.has(l.ListingId)) return false; // not loaded yet = none
   if (f.virtualTour && !d.VirtualTour) return false;
   if (f.hideSenior && d.SeniorCommunityYN) return false;
 
@@ -282,13 +288,18 @@ export function sortListings(rows, sort, summaries) {
     case "lot": return r.sort((a, b) => (b.demo.LotSizeSquareFeet || 0) - (a.demo.LotSizeSquareFeet || 0)); // unknown last
     case "rating": return r.sort((a, b) => rating(b) - rating(a) || count(b) - count(a));
     case "reviews": return r.sort((a, b) => count(b) - count(a) || rating(b) - rating(a));
-    default:
-      // Recommended: reviewed homes and fresh listings first, homes before land, then price.
-      return r.sort((a, b) =>
-        (count(b) > 0) - (count(a) > 0) ||
-        (a.demo.DaysOnMarket > 30) - (b.demo.DaysOnMarket > 30) ||
-        (a.PropertyType === "Land") - (b.PropertyType === "Land") ||
-        a.ListPrice - b.ListPrice);
+    default: {
+      // Recommended: reviewed homes and fresh listings first, homes before land, then price. Each home's
+      // group and price are worked out once (tens of thousands of homes), then sorted by index.
+      const group = new Int8Array(r.length), price = new Float64Array(r.length);
+      for (let i = 0; i < r.length; i++) {
+        const l = r[i];
+        group[i] = (count(l) > 0 ? 0 : 4) + (l.demo.DaysOnMarket > 30 ? 2 : 0) + (l.PropertyType === "Land" ? 1 : 0);
+        price[i] = l.ListPrice ?? NaN;
+      }
+      const order = Array.from(r.keys()).sort((a, b) => group[a] - group[b] || (price[a] - price[b] || 0));
+      return order.map((i) => r[i]);
+    }
   }
 }
 
@@ -357,7 +368,7 @@ export function chipsFor(f) {
   const flags = {
     openHouse: "Open house", priceReduced: "Price reduced", newConstruction: "New construction",
     foreclosure: "Foreclosure", shortSale: "Short sale", virtualTour: "Virtual tour", hideSenior: "No 55+", seniorOnly: "55+ communities",
-    noPool: "No pool", petsOk: "Description: pets allowed", rentalsOk: "Description: rentals allowed",
+    noPool: "No pool", petsOk: "Description: pets allowed", rentalsOk: "Description: rentals allowed", assumable: "Description: assumable loan",
     pool: "Pool", waterfront: "Waterfront", view: "View", fireplace: "Fireplace", centralAir: "Central air",
     basement: "Basement", gated: "Gated", solar: "Solar", ev: "EV charging", reviewedOnly: "Has tour reviews",
     impactWindows: "Impact windows", boatDock: "Boat dock", oceanAccess: "Ocean access", golf: "Golf community", noFloodZone: "Outside flood zone",

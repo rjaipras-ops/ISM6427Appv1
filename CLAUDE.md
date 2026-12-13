@@ -27,6 +27,12 @@ batch contains.
    with "Not in your current search filters"; Back returns to the listing. Map cards now open below the
    "Search as I move the map" box.
 2. Missing living area shows "n/a sqft" instead of "0 sqft".
+3. Faster loading: homes appear before the map pins are drawn (phones build pins only when the map is opened),
+   pins are reused between searches, faster "Recommended" sort. Slow phone: about 9 s to 5 s of processing;
+   desktop 3.7 s to 2.4 s.
+4. "Assumable loan" filter (Filters → Financing), from the listing description (about 143 homes); the search box,
+   AI search and chat assistant understand "assumable loan" in English and Spanish. Spanish filler words no longer
+   become a required keyword in the search box.
 
 Held back by the owner (Dec 10): the rental income filter (reported rent and gross yield, index schema 8),
 commit 7569754, pending the owner's IDX research. See knowledge/idx-compliance-expert/open-questions.md.

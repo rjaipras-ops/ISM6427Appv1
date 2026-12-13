@@ -481,20 +481,24 @@ function decodeIndex(data) {
   const fi = data.fields.indexOf("_flags");
   const pi = data.fields.indexOf("primaryPhotoUrl");
   if (data.photoPrefix && pi >= 0) for (const r of data.rows) if (typeof r[pi] === "string" && r[pi][0] === "~") r[pi] = data.photoPrefix + r[pi].slice(1);
+  // Each field's place ("demo.X" goes in l.demo), worked out once rather than for every home.
+  const nf = data.fields.length;
+  const paths = data.fields.map((f, i) => (i === fi ? null : f.split(".")));
+  const flagPaths = data.flags.map((f) => f.split("."));
   return data.rows.map((row) => {
     // A row saved before a field was added is shorter: its flags are still the last value.
-    if (row.length < data.fields.length) row = [...row.slice(0, -1), ...Array(data.fields.length - row.length).fill(null), row[row.length - 1]];
+    if (row.length < nf) row = [...row.slice(0, -1), ...Array(nf - row.length).fill(null), row[row.length - 1]];
     const l = { demo: {} };
-    data.fields.forEach((f, i) => {
-      if (i === fi) return;
-      const [a, b] = f.split(".");
-      if (b) l.demo[b] = row[i]; else l[a] = row[i];
-    });
-    data.flags.forEach((f, bit) => {
-      const [a, b] = f.split(".");
-      const v = Boolean(row[fi] & (1 << bit));
-      if (b) l.demo[b] = v; else l[a] = v;
-    });
+    for (let i = 0; i < nf; i++) {
+      const p = paths[i];
+      if (!p) continue;
+      if (p[1]) l.demo[p[1]] = row[i]; else l[p[0]] = row[i];
+    }
+    const bits = row[fi];
+    for (let bit = 0; bit < flagPaths.length; bit++) {
+      const p = flagPaths[bit], v = Boolean(bits & (1 << bit));
+      if (p[1]) l.demo[p[1]] = v; else l[p[0]] = v;
+    }
     l.Source = "mls";
     l.ListingKey = l.ListingId;
     l.StateOrProvince = "FL";

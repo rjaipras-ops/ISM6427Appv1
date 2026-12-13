@@ -48,6 +48,7 @@ const FEATURES = [
   [/\bshort sales?\b/, "shortSale", "Short sale"],
   [/\b(pet|dog|cat)[- ]friendly\b|\b(allows?|accepts?|permits?|welcomes?|ok with|okay with) (pets|dogs|cats|a dog|a cat|my dogs?|my cats?)\b|\b(pets|dogs|cats) (allowed|ok|okay|welcome|permitted)\b/, "petsOk", "Pets allowed (description)"],
   [/\b(rentals?|leasing|renting) (allowed|permitted|ok)\b|\b(can|could) (i |we )?(rent|lease)( it)?( out)?\b|\brent (it )?out\b|\binvestor[- ]friendly\b|\bno (rental|leasing) restrictions?\b|\b(rent|lease) (right away|immediately)\b/, "rentalsOk", "Rentals allowed (description)"],
+  [/\b((fha|va|conventional) )?assumable( (fha|va|conventional|low[- ]rate|low interest|\d+(\.\d+)? ?%))*( (loans?|mortgages?|rates?|financing))?\b|\bassum(e|ing|ption of) (the |a |an |their |seller s |sellers |existing )*(low[- ]rate |fha |va )*(loans?|mortgages?)\b|\b(take|taking) over (the |a |their |seller s |sellers |existing )*(low[- ]rate |fha |va )*(loans?|mortgages?)\b|\b(hipoteca|pr stamo|prestamo|cr dito|credito) asumible\b|\basumir (la |el )(hipoteca|pr stamo|prestamo)\b/, "assumable", "Assumable loan (description)"],
   [/\b(virtual|3d) tour\b/, "virtualTour", "Virtual tour"],
   [/\b(water|ocean|lake|golf|city|skyline|bay) views?\b|\bwith (a )?views?\b/, "view", "Has a view"],
   [/\b(cbs|concrete block)( construction)?\b/, "cbs", "CBS construction"],
@@ -75,6 +76,8 @@ const SHORT_NAMES = [
 const STOP = new Set(("find show me give get see list listings listing homes home houses house properties property places place for sale with and a an the in that have has having i we want need looking look search "
   + "please at least or more of to near around is are which any some all my our us on it this these those something anything be can you would like there who where do does also but only just "
   + "really nearby close by within miles neighborhood neighbourhood community communities area areas payment payments story stories built bedroom bedrooms bathroom bathrooms nice good great not no without minimum maximum max min under over above below than less up price priced cost costs asking "
+  // Spanish filler words (the Spanish site sends the same box here)
+  + "casa casas hogar vivienda viviendas propiedad propiedades con en de del la el los las un una unos unas para que quiero queremos busco buscamos buscando necesito y o mi mis por venta "
   // never a description keyword: the buyer's own age or situation
   + "am im senior seniors retired retiree retirees elderly older old young age").split(" "));
 
