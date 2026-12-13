@@ -133,6 +133,7 @@ async function init() {
   route();
   initOptionalFeatures();
   initAssistant();
+  reapplyAfterUpdate(); // a search that needed the newest version of the page (see resolveAiPatch)
   startBackgroundRefresh();
 }
 
@@ -473,6 +474,13 @@ async function countMatches(f) {
 // Returns { f, dropped } or null when nothing usable was understood.
 async function resolveAiPatch(rawPatch) {
   const patch = { ...(rawPatch || {}) };
+  // A filter this copy of the page doesn't know: the site was updated while the page was open (the AI on the
+  // server knows the new filter). Reload once and apply the request then, instead of quietly showing every home.
+  const unknown = Object.keys(patch).filter((k) => !(k in defaults()));
+  if (unknown.length) {
+    if (reloadForUpdate(rawPatch)) return new Promise(() => {}); // the page is reloading
+    for (const k of unknown) delete patch[k]; // reloaded a moment ago already: apply what this page can
+  }
   const places = searchPlaces();
   const same = (a, b) => a.toLowerCase().replace(/[^a-z0-9]/g, "") === b.toLowerCase().replace(/[^a-z0-9]/g, "");
   if (patch.counties) { patch.counties = patch.counties.map((c) => places.counties.find((x) => same(x, c))).filter(Boolean); if (!patch.counties.length) delete patch.counties; }
@@ -500,6 +508,30 @@ async function resolveAiPatch(rawPatch) {
   }
   if (dropped.length && !(await countMatches(f))) { f = { ...defaults(), ...patch }; dropped.length = 0; } // relaxing didn't help: show what was asked
   return { f, dropped };
+}
+// After a reload for a site update (see resolveAiPatch): apply the AI's request that started it.
+const REAPPLY = "itoured-reapply";
+function reloadForUpdate(patch) {
+  try {
+    if (Date.now() - Number(sessionStorage.getItem(`${REAPPLY}-at`) || 0) < 10 * 60e3) return false; // never loop
+    sessionStorage.setItem(`${REAPPLY}-at`, String(Date.now()));
+    sessionStorage.setItem(REAPPLY, JSON.stringify(patch || {}));
+  } catch { return false; }
+  location.reload();
+  return true;
+}
+async function reapplyAfterUpdate() {
+  let patch = null;
+  try { patch = JSON.parse(sessionStorage.getItem(REAPPLY) || "null"); sessionStorage.removeItem(REAPPLY); } catch { /* none */ }
+  if (!patch) return;
+  if (!document.body.classList.contains("on-search")) location.hash = "#/";
+  const r = await resolveAiPatch(patch);
+  if (!r) return;
+  S.f = r.f;
+  setFilters({ bounds: null });
+  const softFor = S.f.softQ ? (S.f.softLabel || "") : "";
+  showSearchNote({ ai: true, soft: softFor, understood: chipsFor(S.f).filter((c) => !("softQ" in c.clear)).map((c) => c.label), skipped: [], dropped: r.dropped,
+    updated: true });
 }
 async function runAiSearch(text, phrase) {
   const seq = ++aiSearch.seq;
@@ -535,6 +567,7 @@ function showSearchNote(r) {
   const blocked = r.blocked ? `<p class="nl-warn">iToured can't search by who lives in an area or by how safe it is. Try home features, price and location instead.</p>` : "";
   n.innerHTML = `<button class="nl-x" type="button" data-nlclose aria-label="Dismiss">×</button>
     ${r.understood.length ? `<p><b>Searching for:</b> ${r.understood.map(esc).join(" · ")}</p>` : ""}
+    ${r.updated ? `<p>iToured was just updated, so the page reloaded to apply your search.</p>` : ""}
     ${r.dropped?.length ? `<p class="nl-warn"><b>No homes matched everything, so these were left out:</b> ${r.dropped.map(esc).join("; ")}</p>` : ""}
     ${r.soft ? `<p><b>Shown first:</b> homes whose description mentions ${esc(r.soft)}. Nothing else is hidden; check each listing.</p>` : ""}
     ${r.skipped.length ? `<p class="nl-warn"><b>Couldn't apply:</b> ${r.skipped.map(esc).join("; ")}</p>` : ""}

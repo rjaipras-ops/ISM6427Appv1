@@ -260,7 +260,7 @@ export const ES = {
   "That home is no longer available.": "Esa casa ya no está disponible.", "This home is no longer available.": "Esta casa ya no está disponible.",
   "It went off-market, so it's been removed from search.": "Salió del mercado, así que se quitó de la búsqueda.",
   "Enter an amount like 450k, $1.2M or 3,000": "Ingrese una cantidad como 450k, $1.2M o 3,000", "Couldn't load listings": "No se pudieron cargar los anuncios",
-  "Reading your request…": "Leyendo su búsqueda…", "Searching for:": "Buscando:", "Couldn't apply:": "No se pudo aplicar:",
+  "Reading your request…": "Leyendo su búsqueda…", "iToured was just updated, so the page reloaded to apply your search.": "iToured se acaba de actualizar, así que la página se recargó para aplicar su búsqueda.", "Searching for:": "Buscando:", "Couldn't apply:": "No se pudo aplicar:",
   "No homes matched everything, so these were left out:": "Ninguna casa cumplía todo, así que se omitió:",
   "iToured can't search by who lives in an area or by how safe it is. Try home features, price and location instead.":
     "iToured no busca según quién vive en una zona ni según su seguridad. Pruebe con características, precio y ubicación.",

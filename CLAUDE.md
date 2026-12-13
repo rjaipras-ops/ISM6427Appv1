@@ -22,7 +22,9 @@ batch contains.
 
 ## Pending for the next deploy
 
-Nothing yet.
+1. A page left open since before a deploy no longer ignores a filter it doesn't know (the owner's "assumable loan"
+   chat search showed all 57k homes on a tab opened before the Dec 13 deploy): it reloads once and applies the
+   AI's request, with the note "iToured was just updated, so the page reloaded to apply your search."
 
 Held back by the owner (Dec 10): the rental income filter (reported rent and gross yield, index schema 8),
 commit 7569754, pending the owner's IDX research. See knowledge/idx-compliance-expert/open-questions.md.

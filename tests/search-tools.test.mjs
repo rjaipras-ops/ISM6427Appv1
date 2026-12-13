@@ -185,3 +185,17 @@ test("code checks: a keyword for something the buyer wants to avoid is dropped",
   assert.deepEqual(g({ keyword: "renovated" }, "renovated home, no HOA"), { keyword: "renovated" });
   assert.deepEqual(g({ keyword: "alfombra" }, "casa sin alfombra"), {});
 });
+
+test("every filter the AI can send is one the page knows (otherwise the page reloads for an update)", async () => {
+  const F = await import("../js/filters.js");
+  const known = new Set(Object.keys(F.defaults()));
+  const all = { q: "Miami", counties: ["Broward"], types: ["Condo"], stories: "single", viewKind: "ocean", commuteQ: "Downtown Miami", commuteMin: 30,
+    commuteMode: "drive", schoolGrade: "A", schoolLevel: "high", sort: "priceAsc", keyword: "dock", phrases: ["boat lift"], phrasesFor: "boat lift" };
+  for (const k of ["priceMin", "priceMax", "payMax", "bedsMin", "bathsMin", "sqftMin", "sqftMax", "lotMin", "lotMax", "yearMin", "yearMax", "hoaMax", "garageMin", "domMax", "cutMin", "parkMax"]) all[k] = k === "parkMax" ? 800 : k.startsWith("year") ? 2000 : k === "cutMin" ? 5 : 3;
+  const src = (await import("node:fs")).readFileSync(new URL("../netlify/lib/ai-search.mjs", import.meta.url), "utf8");
+  const bools = JSON.parse(src.match(/const BOOLS = (\[[\s\S]*?\]);/)[1].replace(/\s+/g, " "));
+  for (const b of bools) all[b] = true;
+  const { patch } = AI.sanitize(all);
+  assert.ok(Object.keys(patch).length > 40);
+  assert.deepEqual(Object.keys(patch).filter((k) => !known.has(k)), []);
+});
