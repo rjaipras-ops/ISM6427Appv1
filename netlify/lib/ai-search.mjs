@@ -11,7 +11,8 @@
 import { createHash } from "node:crypto";
 import { getJSON, setJSON } from "./store.mjs";
 import { BLOCKED } from "../../js/nlsearch.js";
-import { reason, SECOND_LOOK } from "./reasoner.mjs";
+import { reasonWithTools, SECOND_LOOK, LOOKUPS } from "./reasoner.mjs";
+import { SEARCH_TOOLS, makeToolRunner, descriptionSafetyNet } from "./search-tools.mjs";
 
 const MODELS = () => [process.env.GEMINI_MODEL, "gemini-2.5-flash-lite", "gemini-3.1-flash-lite", "gemini-3.5-flash-lite"].filter(Boolean);
 const DAILY_LIMIT = () => Number(process.env.AI_SEARCH_DAILY_LIMIT) || 800;
@@ -58,12 +59,12 @@ Allowed keys (omit any that the request doesn't mention; never guess):
 - "schoolLevel": which zoned school the grade applies to: "elementary" (the default when the buyer doesn't say), "middle", "high", or "all" (every level: "all A schools", "A schools all the way through").
 - "sort": one of ${JSON.stringify(SORTS)} (priceAsc = cheapest first, sqft = largest first, cutPct = biggest price cut first).
 - "keyword": ONE or TWO words to look for in listing descriptions, for the single most important wish that no filter covers. Every word must appear in the description, so choose the plainest distinctive word a listing agent would write: "fenced" (not "fenced yard"), "renovated" or "updated" (not "updated kitchen"), "in-law", "corner lot". Use only one wish here; put any other such wishes in "unsupported".
-- "unsupported": array of the parts of the request you could not turn into a filter or keyword, each as {"wish": "short phrase in English", "needs": "what data or filter would make it searchable, in a few words"} (e.g. {"wish": "near the beach", "needs": "distance from each home to the nearest beach"}, {"wish": "no special assessment", "needs": "assessment status from the association"}, {"wish": "near a marina", "needs": "marina locations"}). Never list parts covered by "declined".
-- "phrases": for wishes in "unsupported" that are positive features a listing description could mention (not "no X", not about people or safety, not locations), up to 6 short phrases a listing agent would actually write, e.g. "home office" -> ["home office", "office", "den", "bonus room"]; "generator" -> ["generator", "whole house generator"]. The site shows homes whose description has any of them first, marked as possible matches. Never "beach".
+- "unsupported": array of the parts of the request you could not turn into a filter or keyword, each as {"wish": "short phrase in English", "needs": "what data or filter would make it searchable, in a few words"} (e.g. {"wish": "near the beach", "needs": "distance from each home to the nearest beach"}, {"wish": "no special assessment", "needs": "assessment status from the association"}, {"wish": "seller financing", "needs": "financing terms in the listing data"}). Never list parts covered by "declined".
+- "phrases": listing descriptions are written by the seller's agent and mention far more than the filters cover: features, upgrades and their year ("new roof", "impact windows 2023"), condition ("turnkey", "needs TLC", "fixer upper"), outdoor space ("summer kitchen", "boat lift"), and sale or financing terms ("seller financing", "owner will hold", "rent to own", "lease option", "1031 exchange", "tenant occupied"). For any wish in "unsupported" that such a description could mention (anything except "no X" wishes, people or safety, and places outside the home), give up to 6 short phrases a listing agent would actually write, e.g. "home office" -> ["home office", "office", "den", "bonus room"]; "generator" -> ["generator", "whole house generator"]; "seller financing" -> ["seller financing", "owner financing", "owner will finance", "owner will hold", "seller will finance"]. The site shows homes whose description has any of them first, marked as possible matches. Never "beach".
 - "phrasesFor": a 1 to 3 word label for those phrases ("home office"). Omit both when there are none.
 - "declined": true if any part of the request is about who lives in an area or about safety (race, ethnicity, religion, nationality, sex, family status, disability, age of neighbors, crime, "safe"). Never create a filter or keyword for those parts; still fill in the rest.
 
-Rules: the site can exclude only what has its own filter (noPool, hideSenior, hoaMax 0, noFloodZone, awayBusy); any other "no X" or "without X" goes in "unsupported" and must never become a keyword (a keyword finds listings that DO mention it). Never use "beach" as a keyword: many city names contain "Beach". Never use "pets" as a keyword: use petsOk. If you created a filter or keyword for a wish, do NOT also list that wish in "unsupported". Only set lotMin when the buyer gives a size or clearly asks for a large lot. Do not invent locations. Numbers must be plain numbers.`;
+Rules: set only what the buyer asked for. Never add a home type, county, price, size or any other filter they didn't ask for: a feature doesn't imply a home type ("boat lift", "in-law suite", "pool" or "garage" can be in a condo, townhouse or house). The site can exclude only what has its own filter (noPool, hideSenior, hoaMax 0, noFloodZone, awayBusy); any other "no X" or "without X" goes in "unsupported" and must never become a keyword (a keyword finds listings that DO mention it). Never use "beach" as a keyword: many city names contain "Beach". Never use "pets" as a keyword: use petsOk. If you created a filter or keyword for a wish, do NOT also list that wish in "unsupported". Only set lotMin when the buyer gives a size or clearly asks for a large lot. Do not invent locations. Numbers must be plain numbers.`;
 
 // The filter part of the instructions, shared with the chat assistant (lib/assistant.mjs).
 export const FILTER_GUIDE = INSTRUCTIONS.slice(INSTRUCTIONS.indexOf("Allowed keys"));
@@ -111,6 +112,32 @@ export function sanitize(raw) {
     && !/\bbeach\b|^(no|not|without) /.test(x) && !BLOCKED.test(` ${x} `)))].slice(0, 6) : [];
   if (phrases.length) { patch.softQ = phrases.join("|"); patch.softLabel = clean(raw.phrasesFor, 40) || phrases[0]; }
   return { patch, unsupported, ideas, declined: raw.declined === true };
+}
+
+/**
+ * Checks in code, because the instructions alone don't always hold (found by scripts/qa/ai-eval.mjs):
+ *  - "55+ communities only" only when the buyer asked for an age-restricted community, never because of their
+ *    own age ("I'm 70 and retired"): fair housing.
+ *  - A home type only when the request names one; a feature ("summer kitchen", "boat dock") doesn't imply it.
+ * `texts`: what the buyer wrote (all their chat messages); `current`: filters already on (the chat assistant
+ * keeps them when refining). Returns the patch without what wasn't asked for.
+ */
+const ASKED_55 = /\b55 ?(\+|plus)|\b(over|55 and over|55 and older|55 y m[aá]s|mayores de) ?55\b|\b(senior|seniors|retirement|age[- ]restricted|active adult|adult)\s+(communit|living|condo|home|housing|development|park)|\bcomunidad(es)? (de |para )?(jubilados|mayores|retirados|55)/i;
+const NAMED_TYPE = /\b(house|houses|single[- ]family|sfh|condos?|condominiums?|condominio|apartments?|apartamentos?|townhou?ses?|townhomes?|town homes?|villas?|duplex|triplex|fourplex|quadplex|multi[- ]?family|multifamily|income property|investment property|rental property|land|lots?|acres?|acreage|parcel|terreno|mobile|manufactured|trailer|casa|casas)\b/i;
+export function guardPatch(patch, texts, current = {}) {
+  const said = (Array.isArray(texts) ? texts : [texts]).join(" \n ");
+  const out = { ...patch };
+  if (out.seniorOnly && !ASKED_55.test(said) && !current?.seniorOnly) delete out.seniorOnly;
+  if (out.types && !NAMED_TYPE.test(said) && !(Array.isArray(current?.types) && current.types.length)) delete out.types;
+  // "No carpet": a keyword or description phrase for something the buyer wants to avoid would find homes WITH it.
+  const negated = (phrase) => String(phrase).toLowerCase().split(/\s+/).filter((w) => w.length >= 3).some((w) =>
+    new RegExp(`\\b(no|not|without|non|avoid|hate|exclude|sin|nada de)\\b[\\s-]+(?:\\w+[\\s-]+){0,2}${w.replace(/[^a-z0-9]/g, "")}`, "i").test(said));
+  if (out.keyword && negated(out.keyword)) delete out.keyword;
+  if (out.softQ) {
+    const keep = out.softQ.split("|").filter((p) => !negated(p));
+    if (keep.length) out.softQ = keep.join("|"); else { delete out.softQ; delete out.softLabel; }
+  }
+  return out;
 }
 
 export function parseJSON(text) {
@@ -166,17 +193,22 @@ export async function aiSearch(text, visitor) {
   try {
     const { parsed } = await callGemini(t);
     const first = sanitize(parsed);
-    // Part of the request didn't fit a filter: a reasoning model takes a second, slower look.
+    let out = first;
+    // Part of the request didn't fit a filter: a reasoning model takes a second, slower look, and can look up
+    // the real listings (how many descriptions mention a phrase, how many homes a set of filters returns).
     if (first.unsupported.length || !Object.keys(first.patch).length) {
-      const text2 = await reason(`${INSTRUCTIONS}${SECOND_LOOK}\nFirst reading: ${JSON.stringify(parsed).slice(0, 1500)}`,
-        [{ role: "user", content: `Search request: ${t}` }], { timeoutMs: 15000 });
+      const text2 = await reasonWithTools(`${INSTRUCTIONS}${SECOND_LOOK}${LOOKUPS}\nFirst reading: ${JSON.stringify(parsed).slice(0, 1500)}`,
+        [{ role: "user", content: `Search request: ${t}` }], { tools: SEARCH_TOOLS, run: makeToolRunner(sanitize), timeoutMs: 22000 });
       const second = text2 && parseJSON(text2);
       if (second) {
         const s = sanitize(second);
-        if (Object.keys(s.patch).length >= Object.keys(first.patch).length) return { ok: true, ...s, second: true };
+        if (Object.keys(s.patch).length >= Object.keys(first.patch).length) out = { ...s, second: true };
       }
     }
-    return { ok: true, ...first };
+    out = { ...out, patch: guardPatch(out.patch, t) };
+    // Still a wish no filter or phrase covers: if listing descriptions mention it, show those homes first.
+    out = await descriptionSafetyNet(out).catch(() => out);
+    return { ok: true, ...out };
   } catch (e) {
     console.error("ai-search:", e.message);
     return { ok: false, reason: "error", status: 502 };

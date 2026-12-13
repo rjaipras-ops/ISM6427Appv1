@@ -14,8 +14,9 @@
 
 import { createHash } from "node:crypto";
 import { getJSON, setJSON } from "./store.mjs";
-import { FILTER_GUIDE, sanitize, parseJSON } from "./ai-search.mjs";
-import { reason, SECOND_LOOK } from "./reasoner.mjs";
+import { FILTER_GUIDE, sanitize, parseJSON, guardPatch } from "./ai-search.mjs";
+import { reasonWithTools, SECOND_LOOK, LOOKUPS } from "./reasoner.mjs";
+import { SEARCH_TOOLS, makeToolRunner, descriptionSafetyNet } from "./search-tools.mjs";
 
 const MODELS = () => [process.env.GEMINI_MODEL, "gemini-2.5-flash-lite", "gemini-3.1-flash-lite", "gemini-3.5-flash-lite"].filter(Boolean);
 const API = () => process.env.GEMINI_API_BASE || "https://generativelanguage.googleapis.com";
@@ -147,14 +148,18 @@ export async function askAssistant({ messages, current } = {}, visitor) {
     // The search part had wishes no filter covered: a reasoning model takes a second look.
     const firstSearch = out?.search && typeof out.search === "object" ? sanitize(out.search) : null;
     if (firstSearch?.unsupported.length) {
-      const text2 = await reason(`${RULES}\n\nCurrent search filters: ${describeFilters(current)}${SECOND_LOOK}\nFirst answer: ${JSON.stringify(out).slice(0, 2000)}`, msgs, { timeoutMs: 20000 });
+      const text2 = await reasonWithTools(`${RULES}\n\nCurrent search filters: ${describeFilters(current)}${SECOND_LOOK}${LOOKUPS}\nFirst answer: ${JSON.stringify(out).slice(0, 2000)}`, msgs,
+        { tools: SEARCH_TOOLS, run: makeToolRunner(sanitize), timeoutMs: 25000 });
       const o2 = text2 && parseJSON(text2);
       if (o2 && typeof o2.reply === "string" && o2.reply.trim()) { out = o2; second = true; }
     }
     if (!out || typeof out.reply !== "string" || !out.reply.trim()) {
       return { ok: true, reply: "Sorry, I can't help with that one. I'm happy to help you search for a home or answer questions about buying in South Florida.", patch: null, unsupported: [], declined: false };
     }
-    const s = out.search && typeof out.search === "object" ? sanitize(out.search) : null;
+    let s = out.search && typeof out.search === "object" ? sanitize(out.search) : null;
+    if (s) s = { ...s, patch: guardPatch(s.patch, msgs.filter((m) => m.role === "user").map((m) => m.content), current) };
+    // A wish no filter or phrase covers: if listing descriptions mention it, those homes are shown first.
+    if (s?.unsupported.length) s = await descriptionSafetyNet(s).catch(() => s);
     return {
       ok: true,
       reply: out.reply.trim().slice(0, 1500),

@@ -33,6 +33,11 @@ batch contains.
 4. "Assumable loan" filter (Filters → Financing), from the listing description (about 143 homes); the search box,
    AI search and chat assistant understand "assumable loan" in English and Spanish. Spanish filler words no longer
    become a required keyword in the search box.
+5. Smarter AI search and chat: the reasoning model can look up the real listings before answering (how many
+   descriptions use a phrase, how many homes a set of filters returns); a free safety net shows homes whose
+   description mentions a wish the AI couldn't filter; instructions cover financing/sale terms; code checks drop
+   a home type nobody asked for, a 55+ filter from the buyer's own age, and keywords for "no X". Test set:
+   scripts/qa/ai-eval.mjs (before: search 71%, chat 82%; re-run after the deploy, a day later for the cap).
 
 Held back by the owner (Dec 10): the rental income filter (reported rent and gross yield, index schema 8),
 commit 7569754, pending the owner's IDX research. See knowledge/idx-compliance-expert/open-questions.md.
