@@ -429,6 +429,7 @@ export const adminListReviews = () => api("/api/admin/reviews");
 export const adminAct = (id, action) => api("/api/admin/reviews", { method: "POST", body: JSON.stringify({ id, action }) });
 export const adminGetSettings = () => api("/api/admin/settings");
 export const adminInsights = (days) => api(`/api/admin/insights?days=${encodeURIComponent(days)}`);
+export const adminHealth = (days) => api(`/api/admin/health?days=${encodeURIComponent(days)}`);
 export const adminRecords = (params) => api(`/api/admin/records?${new URLSearchParams(Object.entries(params).filter(([, v]) => v != null && v !== ""))}`);
 export const adminMarket = () => api("/api/admin/market");
 export const adminMarketSave = (body) => api("/api/admin/market", { method: "POST", body: JSON.stringify(body) });

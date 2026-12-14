@@ -25,6 +25,13 @@ batch contains.
 1. A page left open since before a deploy no longer ignores a filter it doesn't know (the owner's "assumable loan"
    chat search showed all 57k homes on a tab opened before the Dec 13 deploy): it reloads once and applies the
    AI's request, with the note "iToured was just updated, so the page reloaded to apply your search."
+2. Site health: visitors' browser errors are recorded anonymously (js/errlog.js -> /api/errors, lib/errors.mjs:
+   message with emails/numbers masked, file and line, kind of page, browser family; capped per visitor and per
+   day; automated browsers left out) and shown with the feed and AI status on a new Admin > Site health tab.
+
+Not a site change (already active, no deploy needed): the daily site check on GitHub
+(.github/workflows/site-check.yml) runs the smoke test against itoured.com at 11:23 UTC, opens or updates a
+"Site check failed" issue (mentioning the owner) when anything fails and closes it when the site passes again.
 
 Held back by the owner (Dec 10): the rental income filter (reported rent and gross yield, index schema 8),
 commit 7569754, pending the owner's IDX research. See knowledge/idx-compliance-expert/open-questions.md.

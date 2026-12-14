@@ -1,0 +1,66 @@
+# Daily site check: runs the pre-deploy smoke test (scripts/qa/smoke.cjs) against the live itoured.com on two
+# phones and a computer. If anything fails, it opens a GitHub issue titled "Site check failed" (GitHub emails
+# the owner), or adds to the one already open; when the site passes again, it closes that issue.
+#
+# This repository is public, so this job's log and the issue are public: the check runs in quiet mode and
+# prints only each check's name and ok/BAD (no prices, links or page text). It uses no secrets, never
+# deploys, and costs no Netlify deploy credits. The site's visitor stats and error log leave it out.
+name: Daily site check
+
+on:
+  schedule:
+    - cron: "23 11 * * *" # 11:23 UTC daily (about 6:23 or 7:23 a.m. in Florida), after the record check
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: site-check
+  cancel-in-progress: false
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install the test browser
+        run: |
+          npm install --no-save --no-audit --no-fund playwright@1.63.0
+          npx playwright install --with-deps chromium
+      - name: Check itoured.com
+        id: smoke
+        continue-on-error: true
+        env:
+          SMOKE_QUIET: "1"
+        run: |
+          set -o pipefail
+          node scripts/qa/smoke.cjs https://itoured.com/ | tee smoke.txt
+      - name: Report the result
+        env:
+          GH_TOKEN: ${{ github.token }}
+          OUTCOME: ${{ steps.smoke.outcome }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          gh label create site-check --color B60205 --description "Daily site check found a problem" 2>/dev/null || true
+          open=$(gh issue list --label site-check --state open --json number --jq '.[0].number')
+          if [ "$OUTCOME" = "success" ]; then
+            if [ -n "$open" ]; then
+              gh issue close "$open" --comment "The daily site check passed again on $(date -u +%Y-%m-%d). [Run]($RUN_URL)"
+            fi
+            exit 0
+          fi
+          bad=$(grep -E '^BAD|run finished' smoke.txt | head -40 || true)
+          [ -n "$bad" ] || bad="The check didn't finish (see the run log)."
+          printf 'The daily site check found a problem on itoured.com on %s.\n\n```\n%s\n```\n\n[Run log](%s)\n\nAsk Claude to "check the site" to see the details and fix it.\n\n@rjaipras-ops\n\n---\n_Posted by the daily site check (.github/workflows/site-check.yml)_\n' "$(date -u +%Y-%m-%d)" "$bad" "$RUN_URL" > body.md
+          if [ -n "$open" ]; then
+            gh issue comment "$open" --body-file body.md
+          else
+            gh issue create --title "Site check failed" --label site-check --body-file body.md
+          fi
+          exit 1

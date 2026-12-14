@@ -11,10 +11,15 @@ const indexFile = process.argv[3];
 const LIVE = "https://itoured.com";
 const IGNORE = /Failed to load resource|ERR_TUNNEL|ERR_PROXY|net::ERR|gis is not defined|google|gstatic/i;
 const results = [];
-const check = (name, ok, extra = "") => results.push(`${ok ? "ok  " : "BAD "} ${name}${extra ? " — " + extra : ""}`);
+// SMOKE_QUIET=1 (the daily GitHub run, whose log is public): check names and ok/BAD only, never the details
+// (prices, links or error text from the page).
+const QUIET = !!process.env.SMOKE_QUIET;
+const check = (name, ok, extra = "") => results.push(`${ok ? "ok  " : "BAD "} ${name}${extra && !QUIET ? " — " + extra : ""}`);
 
 async function newPage(b, dev) {
   const opts = dev === "desktop" ? { viewport: { width: 1360, height: 860 } } : { ...devices[dev] };
+  // Marked as automated, so the site's visitor stats and error log leave this check out.
+  if (opts.userAgent) opts.userAgent += " HeadlessChrome iToured-site-check";
   const ctx = await b.newContext(opts);
   if (indexFile) {
     await ctx.route("**/api/idx/listings*", (r) => r.fulfill({ body: fs.readFileSync(indexFile), contentType: "application/json" }));

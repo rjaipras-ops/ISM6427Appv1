@@ -2553,6 +2553,7 @@ async function renderAdmin() {
     return;
   }
   if (admin.tab === "insights") return renderInsights();
+  if (admin.tab === "health") return renderHealth();
   if (admin.tab === "records") return renderRecords();
   if (admin.tab === "leads") return renderLeads();
   if (admin.tab === "market") return renderMarket();
@@ -2563,7 +2564,7 @@ async function renderAdmin() {
   } catch (err) { el.innerHTML = `<h1>Review moderation</h1><p class="form-error">${esc(err.message)}</p>`; return; }
   drawAdmin();
 }
-const adminTabs = () => `<div class="seg admin-switch">${[["reviews", "Reviews"], ["leads", "Leads"], ["market", "Market report"], ["insights", "Search insights"], ["records", "Record checks"]].map(([k, t]) =>
+const adminTabs = () => `<div class="seg admin-switch">${[["reviews", "Reviews"], ["leads", "Leads"], ["market", "Market report"], ["insights", "Search insights"], ["records", "Record checks"], ["health", "Site health"]].map(([k, t]) =>
   `<button type="button" data-admview="${k}" aria-pressed="${(admin.tab || "reviews") === k}">${t}</button>`).join("")}</div>`;
 document.addEventListener("click", (e) => {
   const b = e.target.closest("[data-admview]");
@@ -2579,6 +2580,43 @@ const FEATURE_LABELS = { pool: "Pool", waterfront: "Waterfront", view: "View", f
   shortSale: "Short sale", seniorOnly: "55+ communities only", noPool: "No pool", petsOk: "Pets allowed (description)", rentalsOk: "Rentals allowed (description)", assumable: "Assumable loan (description)",
   schoolA: "Zoned for A-rated schools", schoolB: "Zoned for A/B-rated schools", view_ocean: "Ocean view", view_water: "Water view", view_golf: "Golf view", view_city: "City view", commute: "Commute time",
   reviewedOnly: "Has tour reviews", noHoa: "No HOA", belowArea: "Priced below area", motivated: "Motivated seller wording", hideOverpriced: "Hide likely overpriced" };
+/* Site health: visitors' browser errors (js/errlog.js -> netlify/lib/errors.mjs), the AI second look and the
+   MLS feed, in one place for the site owner. The daily site check's results are on GitHub (Actions tab). */
+const PAGE_NAMES = { search: "Search", listing: "Listing page", saved: "Saved homes", reviews: "My reviews", lookup: "Look up", admin: "Admin", map: "View on map", page: "Other page", other: "Other" };
+async function renderHealth() {
+  const el = $("#view-admin");
+  const days = admin.healthDays || 7;
+  el.innerHTML = `${adminTabs()}<h1>Site health</h1><p class="muted">Loading…</p>`;
+  let d;
+  try { d = await store.adminHealth(days); } catch (err) { el.innerHTML = `${adminTabs()}<h1>Site health</h1><p class="form-error">${esc(err.message)}</p>`; return; }
+  const e = d.errors, a = d.ai, l = a?.last, f = d.feed;
+  const syncAge = f?.lastSyncTimestamp ? Math.round((Date.now() - Date.parse(f.lastSyncTimestamp)) / 60000) : null;
+  const feedOk = syncAge != null && syncAge < 6 * 60;
+  const aiState = !a ? "Unknown" : !a.enabled ? `<b class="ai-bad">Off</b> (no AI key set)` : !l ? "<b>Not used yet</b>" : l.ok ? `<b class="ai-ok">Working</b>` : `<b class="ai-bad">Failing</b> (last error: ${esc(String(l.code))})`;
+  const list = (o) => Object.entries(o || {}).sort((x, y) => y[1] - x[1]).map(([k, n]) => `${esc(PAGE_NAMES[k] || k)} ${n}`).join(", ");
+  el.innerHTML = `${adminTabs()}<h1>Site health</h1>
+    <p class="muted">Problems on itoured.com in one place. Visitors' errors are anonymous: the error, where in the code and the kind of page, never who or what they typed.</p>
+    <ul class="health-list">
+      <li><span>Listings feed (BeachesMLS)</span>${f?.lastSyncTimestamp ? `${feedOk ? `<b class="ai-ok">Updating</b>` : `<b class="ai-bad">Not updated for ${Math.round(syncAge / 60)} hours</b>`} · last update ${esc(fmtDateTime(f.lastSyncTimestamp))} · ${fmtN(f.activeCount || 0)} active listings` : `<b class="ai-bad">No update yet</b>`}</li>
+      <li><span>AI reasoning (second look)</span>${aiState}${a ? ` · used ${a.today} of ${a.dailyLimit} times today` : ""}${l ? ` · last try ${esc(fmtDateTime(l.at))}` : ""}</li>
+      <li><span>Visitors' browser errors</span>${e.total ? `<b class="ai-bad">${fmtN(e.total)} in the last ${e.days} days</b> (${e.errors.length} different)` : `<b class="ai-ok">None in the last ${e.days} days</b>`}</li>
+      <li><span>Daily site check</span>Runs every morning on GitHub (repository → Actions → Daily site check). If something breaks, GitHub opens an issue titled “Site check failed” and emails you.</li>
+    </ul>
+    <div class="seg ins-range">${[1, 7, 14].map((n) => `<button type="button" data-healthdays="${n}" aria-pressed="${n === days}">${n === 1 ? "Today" : `Last ${n} days`}</button>`).join("")}</div>
+    ${e.errors.length ? `<div class="health-errors">${e.errors.map((x) => `<section class="ins-card health-err">
+      <h2>${esc(x.msg)}</h2>
+      <p class="muted">${fmtN(x.count)} time${x.count === 1 ? "" : "s"} · last ${esc(fmtDateTime(x.last))} · first ${esc(fmtDateTime(x.first))}</p>
+      <p>Where: <code>${esc(x.src || "?")}${x.line ? `:${x.line}` : ""}</code>${x.kind === "promise" ? " (in a background step)" : ""}</p>
+      <p>Pages: ${list(x.pages)} · Browsers: ${esc(Object.entries(x.browsers || {}).map(([k, n]) => `${k} ${n}`).join(", "))}${x.langs?.es ? ` · Spanish ${x.langs.es}` : ""}</p>
+    </section>`).join("")}</div>
+    <p class="muted">Tell Claude about an error here (copy its message) and it can find and fix the cause.</p>` : `<p class="muted">No errors from visitors' browsers${days === 1 ? " today" : ` in the last ${days} days`}.</p>`}`;
+}
+document.addEventListener("click", (ev) => {
+  const b = ev.target.closest("[data-healthdays]");
+  if (!b) return;
+  admin.healthDays = Number(b.dataset.healthdays);
+  renderHealth();
+});
 async function renderInsights() {
   const el = $("#view-admin");
   const days = admin.insightDays || 30;
