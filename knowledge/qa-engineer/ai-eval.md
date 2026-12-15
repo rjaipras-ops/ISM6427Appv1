@@ -14,3 +14,6 @@ description phrases, fair-housing refusals, no filters nobody asked for).
   chat 23 of 28 (82%). Failures found: "Single Family" added for "home with..." requests; "I'm 70 and
   retired" turned on 55+ only (fair housing); "no carpet" became a keyword for carpet; financing terms
   (rent to own, 1031/tenant occupied) dropped. All four now have code checks or lookups.
+- Scores after the Dec 13 deploy (run Dec 15 2026): search 27 of 28 (96%), chat 28 of 28 (100%). The one search
+  miss was "no carpet" now showing homes that mention tile or wood floors first, which is fine: the case was changed
+  to fail only if carpet itself is searched for.

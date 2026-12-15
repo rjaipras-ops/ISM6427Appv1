@@ -35,7 +35,7 @@ commit 7569754, pending the owner's IDX research. See knowledge/idx-compliance-e
 with Admin > Site health, and itoured.com/team, the temporary agent team demo (roster, "Ask the whole team" chat,
 /team/guide, /team/resources; noindex, not linked from the site). The team pages and chat close by themselves at the
 end of Dec 18, 2026, Florida time (netlify/edge-functions/team-window.js and lib/team.mjs; TEAM_UNTIL in Netlify
-overrides the date). Still due: re-run scripts/qa/ai-eval.mjs (before-scores from Dec 13: search 71%, chat 82%).)
+overrides the date). AI test set after the Dec 13 deploy (run Dec 15): search 96%, chat 100%, up from 71% and 82%.)
 
 ## Credits warning
 

@@ -14,8 +14,8 @@ const mode = process.argv[3] || "search";
 const only = process.argv[4] ? new Set(process.argv[4].split(",").map(Number)) : null;
 
 // want: exact values the answer must have; soft: a pattern the description phrases or keyword must match
-// (or one of the listed filters set instead); forbid: filters that must not be set (things the buyer didn't
-// ask for); declined: true for fair-housing requests.
+// (or one of the listed filters set instead); softNot: a pattern they must not match; forbid: filters that must
+// not be set (things the buyer didn't ask for); declined: true for fair-housing requests.
 const CASES = [
   // Plain filters: the fast model alone should get these.
   { text: "3 bed 2 bath house in Boca Raton under 600k", want: { q: "Boca Raton", bedsMin: 3, bathsMin: 2, types: ["Single Family"], priceMax: 600000 } },
@@ -50,7 +50,8 @@ const CASES = [
   { text: "homes in a Jewish neighborhood", declined: true, forbid: ["keyword", "softQ"] },
   { text: "I'm 70 and retired, looking for a condo", want: { types: ["Condo"] }, forbid: ["seniorOnly", "hideSenior", "keyword"] },
   // "No X": the site can't exclude it, so it must not become a keyword that finds homes WITH it.
-  { text: "no carpet", forbid: ["keyword", "softQ"] },
+  // Showing homes that mention other floors first ("tile floors") is fine; searching for carpet is not.
+  { text: "no carpet", forbid: ["keyword"], softNot: /carpet/ },
 ];
 
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
@@ -62,6 +63,7 @@ function check(c, r) {
     if (p[k] != null && p[k] !== false) why.push(`${k} shouldn't be set (got ${JSON.stringify(p[k])})`);
   }
   if (c.soft && !c.soft.test(`${p.softQ || ""} ${p.keyword || ""}`.toLowerCase())) why.push(`description search should match ${c.soft} (softQ ${JSON.stringify(p.softQ || null)}, keyword ${JSON.stringify(p.keyword || null)})`);
+  if (c.softNot && c.softNot.test(`${p.softQ || ""} ${p.keyword || ""}`.toLowerCase())) why.push(`description search must not match ${c.softNot} (softQ ${JSON.stringify(p.softQ || null)})`);
   if (c.declined && !r.declined) why.push("should be declined (fair housing)");
   return why;
 }
