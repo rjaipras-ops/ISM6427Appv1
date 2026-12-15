@@ -56,7 +56,7 @@
     fetch("/api/team/ask", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ question: q, agent: only || undefined }) })
       .then(function (r) { return r.json().then(function (d) { return { ok: r.ok, status: r.status, d: d }; }); })
       .then(function (res) {
-        if (!res.ok) throw new Error(res.status === 429 ? "The team has answered its share of questions for today. Please try again tomorrow." : res.status === 503 ? "The team chat isn't switched on right now." : "The team couldn't answer just now. Please try again.");
+        if (!res.ok) throw new Error(res.status === 410 ? "This demo has ended." : res.status === 429 ? "The team has answered its share of questions for today. Please try again tomorrow." : res.status === 503 ? "The team chat isn't switched on right now." : "The team couldn't answer just now. Please try again.");
         var d = res.d;
         var routing = d.experts.length ? '<p class="routing">' + (only ? "Answered by" : "The orchestrator asked") + " " + d.experts.map(function (x) { return '<span class="chip">' + esc(x.title) + "</span>"; }).join(" ") + "</p>" : "";
         var combined = '<div class="combined"><b>' + (d.experts.length > 1 ? "The team's answer" : d.declined ? "The team" : esc((d.experts[0] && d.experts[0].title) || "Answer")) + "</b>" + esc(d.answer) + "</div>";

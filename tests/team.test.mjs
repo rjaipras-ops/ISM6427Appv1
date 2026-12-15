@@ -92,3 +92,23 @@ test("fair-housing check: 'safe' about code is fine, about places or people it i
   for (const q of ["Is the new error log endpoint safe?", "How do we keep API keys safe?", "Is it safe to deploy on Friday?"]) assert.equal(T.fairHousingBlocked(q), false, q);
   for (const q of ["Which neighborhoods are safe for families?", "Is Miami Gardens a safe area?", "Show homes in low crime areas", "homes near good churches", "Which areas have Hispanic families?"]) assert.equal(T.fairHousingBlocked(q), true, q);
 });
+
+test("the team demo is temporary: pages and chat close after the end date", async () => {
+  const E = await import("../netlify/edge-functions/team-window.js");
+  assert.deepEqual(E.config.path, ["/team", "/team/*"]);
+  assert.equal(Date.parse(E.TEAM_CLOSES), Date.parse("2026-12-19T00:00:00-05:00")); // the end of Dec 18 in Florida
+  const ctx = { next: () => "served" };
+  globalThis.Netlify = { env: { get: () => "2099-01-01T00:00:00Z" } };
+  assert.equal(await E.default(new Request("https://itoured.com/team/"), ctx), "served");
+  globalThis.Netlify = { env: { get: () => "2020-01-01T00:00:00Z" } };
+  const r = await E.default(new Request("https://itoured.com/team/guide"), ctx);
+  assert.equal(r.status, 410);
+  assert.match(await r.text(), /This demo has ended/);
+  delete globalThis.Netlify;
+  assert.equal(T.teamOpen(Date.parse("2026-12-18T23:59:00-05:00")), true);
+  assert.equal(T.teamOpen(Date.parse("2026-12-19T00:01:00-05:00")), false);
+  process.env.TEAM_UNTIL = "2020-01-01T00:00:00Z";
+  const closed = await T.askTeam("How are tests run?", "5.5.5.5");
+  assert.deepEqual([closed.ok, closed.status], [false, 410]);
+  delete process.env.TEAM_UNTIL;
+});

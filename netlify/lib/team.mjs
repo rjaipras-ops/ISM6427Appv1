@@ -18,7 +18,10 @@ const apiKey = () => (process.env.GEMINI_API_KEY_2 || process.env.GEMINI_API_KEY
 const DAILY = () => Number(process.env.TEAM_DAILY_LIMIT) || 60;      // questions a day, all visitors
 const PER_VISITOR = () => Number(process.env.TEAM_PER_VISITOR) || 8; // questions a day, one visitor
 const MAX_EXPERTS = 3;
-export const teamEnabled = () => Boolean(apiKey());
+// The demo is temporary: it closes with the /team pages (netlify/edge-functions/team-window.js).
+const TEAM_CLOSES = "2026-12-19T05:00:00Z"; // the end of Thursday, Dec 18, 2026, Florida time
+export const teamOpen = (now = Date.now()) => now < Date.parse(process.env.TEAM_UNTIL || TEAM_CLOSES);
+export const teamEnabled = () => Boolean(apiKey()) && teamOpen();
 
 // What every agent knows about the project (public facts only).
 const PROJECT = `iToured (itoured.com) is a South Florida home search where people who toured a home in person post reviews
@@ -111,6 +114,7 @@ export function pickExperts(raw) {
 
 /** @returns {{ok:true, experts:[{name,title,model,why,answer}], answer} | {ok:false, reason, status}} */
 export async function askTeam(question, visitor, { only = null } = {}) {
+  if (!teamOpen()) return { ok: false, reason: "closed", status: 410 };
   if (!teamEnabled()) return { ok: false, reason: "off", status: 503 };
   const q = clean(question, 600);
   if (q.length < 5) return { ok: false, reason: "empty", status: 400 };

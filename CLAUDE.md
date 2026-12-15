@@ -22,16 +22,7 @@ batch contains.
 
 ## Pending for the next deploy
 
-1. A page left open since before a deploy no longer ignores a filter it doesn't know (the owner's "assumable loan"
-   chat search showed all 57k homes on a tab opened before the Dec 13 deploy): it reloads once and applies the
-   AI's request, with the note "iToured was just updated, so the page reloaded to apply your search."
-2. Site health: visitors' browser errors are recorded anonymously (js/errlog.js -> /api/errors, lib/errors.mjs:
-   message with emails/numbers masked, file and line, kind of page, browser family; capped per visitor and per
-   day; automated browsers left out) and shown with the feed and AI status on a new Admin > Site health tab.
-3. itoured.com/team (class demo of the agent team, linked from About): roster generated from .claude/agents
-   (model and personality per agent), "Ask the whole team" chat (/api/team/ask, lib/team.mjs: orchestrator
-   routes to up to 3 agents, they answer in parallel, it combines; free Gemini key, TEAM_DAILY_LIMIT 60,
-   TEAM_PER_VISITOR 8), /team/guide (the 11 build steps with repo links) and /team/resources.
+Nothing yet.
 
 Not a site change (already active, no deploy needed): the daily site check on GitHub
 (.github/workflows/site-check.yml) runs the smoke test against itoured.com at 11:23 UTC, opens or updates a
@@ -40,9 +31,11 @@ Not a site change (already active, no deploy needed): the daily site check on Gi
 Held back by the owner (Dec 10): the rental income filter (reported rent and gross yield, index schema 8),
 commit 7569754, pending the owner's IDX research. See knowledge/idx-compliance-expert/open-questions.md.
 
-(Last deploy, Dec 13 2026: "View on map", "n/a sqft", faster loading, "Assumable loan" filter, smarter AI search
-and chat (listing lookups, description safety net, code checks incl. the 55+ fair-housing fix). After it: re-run
-scripts/qa/ai-eval.mjs, a day later for the per-visitor cap; before-scores were search 71%, chat 82%.)
+(Last deploy, Dec 15 2026: the reload fix for pages left open across an update, the anonymous browser error log
+with Admin > Site health, and itoured.com/team, the temporary agent team demo (roster, "Ask the whole team" chat,
+/team/guide, /team/resources; noindex, not linked from the site). The team pages and chat close by themselves at the
+end of Dec 18, 2026, Florida time (netlify/edge-functions/team-window.js and lib/team.mjs; TEAM_UNTIL in Netlify
+overrides the date). Still due: re-run scripts/qa/ai-eval.mjs (before-scores from Dec 13: search 71%, chat 82%).)
 
 ## Credits warning
 
@@ -58,6 +51,7 @@ warn at 60 or below.
 
 Deploy log (billing period from Dec 12, 2026):
 - Dec 13 2026 (View on map, n/a sqft, faster loading, assumable loan, smarter AI search and chat)
+- Dec 15 2026 (reload fix, error log and Site health, temporary agent team demo)
 
 Previous period (to Dec 11): Nov 25, Nov 26, Nov 27, Dec 3 (x2), Dec 9 (x2), Dec 10 (x3), Dec 11 (x2).
 
