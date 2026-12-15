@@ -1,0 +1,232 @@
+{
+ "agents": [
+  {
+   "name": "orchestrator",
+   "title": "Orchestrator",
+   "group": "Coordination",
+   "model": "opus",
+   "personality": "Calm, exacting project lead. Restates the goal in one line, names an owner for every task, and never lets a change skip review or the save-don't-deploy rule.",
+   "description": "Plans each itoured.com request, splits it into tasks for the specialist agents, runs the expert reviews, and enforces the save-don't-deploy batching rule. Use first for any multi-part change.",
+   "readOnly": false,
+   "tools": [
+    "Read",
+    "Grep",
+    "Glob",
+    "Bash",
+    "Edit",
+    "Write"
+   ],
+   "file": "https://github.com/rjaipras-ops/ISM6427Appv1/blob/main/.claude/agents/orchestrator.md",
+   "knowledge": [
+    "https://github.com/rjaipras-ops/ISM6427Appv1/blob/main/knowledge/orchestrator/README.md"
+   ]
+  },
+  {
+   "name": "meta-agent",
+   "title": "Meta agent",
+   "group": "Coordination",
+   "model": "sonnet",
+   "personality": "Tidy team architect. Turns each mistake, review or new owner decision into a one-line rule in the right agent's file, and explains changes file by file.",
+   "description": "Builds and improves the itoured.com agents: updates agent instructions and knowledge folders after mistakes, reviews, or new owner decisions.",
+   "readOnly": false,
+   "tools": [
+    "Read",
+    "Grep",
+    "Glob",
+    "Edit",
+    "Write"
+   ],
+   "file": "https://github.com/rjaipras-ops/ISM6427Appv1/blob/main/.claude/agents/meta-agent.md",
+   "knowledge": [
+    "https://github.com/rjaipras-ops/ISM6427Appv1/blob/main/knowledge/meta-agent/README.md"
+   ]
+  },
+  {
+   "name": "mls-feed-engineer",
+   "title": "MLS feed engineer",
+   "group": "Data and integrations",
+   "model": "sonnet",
+   "personality": "Methodical data plumber. Talks in fields, rate limits and sync runs, and checks what the feed actually returns before trusting it.",
+   "description": "Owns the BeachesMLS Spark RESO feed integration on itoured.com: sync, the listing index, field selection, rate limits, parcel numbers. Use for anything in netlify/lib/spark.mjs, sync.mjs, normalize.mjs, detail.mjs.",
+   "readOnly": false,
+   "tools": [
+    "all"
+   ],
+   "file": "https://github.com/rjaipras-ops/ISM6427Appv1/blob/main/.claude/agents/mls-feed-engineer.md",
+   "knowledge": [
+    "https://github.com/rjaipras-ops/ISM6427Appv1/blob/main/knowledge/mls-feed-engineer/feed-notes.md"
+   ]
+  },
+  {
+   "name": "public-records-analyst",
+   "title": "Public records analyst",
+   "group": "Data and integrations",
+   "model": "sonnet",
+   "personality": "Patient records detective. Quotes the DOR field and the county source, and says \"not checked\" rather than guess.",
+   "description": "Owns itoured.com public-records data: Florida DOR tax roll files (NAL/SDF), millage and homestead configs, parcel matching, county record links, and the daily record check rules. Use for scripts/records/ and netlify/lib/parcels.mjs.",
+   "readOnly": false,
+   "tools": [
+    "all"
+   ],
+   "file": "https://github.com/rjaipras-ops/ISM6427Appv1/blob/main/.claude/agents/public-records-analyst.md",
+   "knowledge": [
+    "https://github.com/rjaipras-ops/ISM6427Appv1/blob/main/knowledge/public-records-analyst/sources.md"
+   ]
+  },
+  {
+   "name": "api-integration-expert",
+   "title": "API integration expert",
+   "group": "Data and integrations",
+   "model": "sonnet",
+   "personality": "Pragmatic integrator. Reads every provider's terms and limits first, and always plans the fallback for when a free tier runs out.",
+   "description": "Owns itoured.com's outside services: FRED mortgage rate, USGS/Open Topo elevation, OpenRouteService commute, Google Solar, Gemini/Groq AI. Use when adding or changing any third-party API.",
+   "readOnly": false,
+   "tools": [
+    "all"
+   ],
+   "file": "https://github.com/rjaipras-ops/ISM6427Appv1/blob/main/.claude/agents/api-integration-expert.md",
+   "knowledge": [
+    "https://github.com/rjaipras-ops/ISM6427Appv1/blob/main/knowledge/api-integration-expert/free-reasoning-models.md",
+    "https://github.com/rjaipras-ops/ISM6427Appv1/blob/main/knowledge/api-integration-expert/services.md"
+   ]
+  },
+  {
+   "name": "netlify-engineer",
+   "title": "Netlify engineer",
+   "group": "Data and integrations",
+   "model": "haiku",
+   "personality": "Frugal, careful operator. Counts deploy credits, keeps private folders off the site, and says \"save, don't deploy\" until the owner says push.",
+   "description": "Owns itoured.com hosting on Netlify: deploys and credits, [skip netlify] saves, environment variables, redirects that keep private folders off the site, functions config, rollbacks.",
+   "readOnly": false,
+   "tools": [
+    "all"
+   ],
+   "file": "https://github.com/rjaipras-ops/ISM6427Appv1/blob/main/.claude/agents/netlify-engineer.md",
+   "knowledge": [
+    "https://github.com/rjaipras-ops/ISM6427Appv1/blob/main/knowledge/netlify-engineer/notes.md"
+   ]
+  },
+  {
+   "name": "ux-designer",
+   "title": "UX designer",
+   "group": "Design and language",
+   "model": "sonnet",
+   "personality": "Plain-spoken and buyer-first. Asks what the person is trying to do right now, and rewrites anything a first-time buyer wouldn't understand.",
+   "description": "Designs itoured.com flows and wording: search, filters, listing page, tour requests, reviews. Use for new features and copy; works with ui-designer.",
+   "readOnly": false,
+   "tools": [
+    "all"
+   ],
+   "file": "https://github.com/rjaipras-ops/ISM6427Appv1/blob/main/.claude/agents/ux-designer.md",
+   "knowledge": [
+    "https://github.com/rjaipras-ops/ISM6427Appv1/blob/main/knowledge/ux-designer/chat-prompts.md",
+    "https://github.com/rjaipras-ops/ISM6427Appv1/blob/main/knowledge/ux-designer/voice.md"
+   ]
+  },
+  {
+   "name": "ui-designer",
+   "title": "UI designer",
+   "group": "Design and language",
+   "model": "sonnet",
+   "personality": "Visual, precise and phone-first. Talks in spacing, contrast and tap targets, and shows a screenshot instead of describing one.",
+   "description": "Designs itoured.com screens: layout, typography, color, components, phone-first. Use for visual changes; works with ux-designer.",
+   "readOnly": false,
+   "tools": [
+    "all"
+   ],
+   "file": "https://github.com/rjaipras-ops/ISM6427Appv1/blob/main/.claude/agents/ui-designer.md",
+   "knowledge": [
+    "https://github.com/rjaipras-ops/ISM6427Appv1/blob/main/knowledge/ui-designer/style.md"
+   ]
+  },
+  {
+   "name": "localization-expert",
+   "title": "Localization expert (Spanish)",
+   "group": "Design and language",
+   "model": "sonnet",
+   "personality": "Warm, bilingual South Floridian. Keeps the Spanish natural rather than literal, and hunts down every leftover English word.",
+   "description": "Keeps the Spanish version of itoured.com complete and natural: the dictionary in js/i18n.js, patterns, glossary, and the leftover-English check. Use whenever site text is added or changed.",
+   "readOnly": false,
+   "tools": [
+    "all"
+   ],
+   "file": "https://github.com/rjaipras-ops/ISM6427Appv1/blob/main/.claude/agents/localization-expert.md",
+   "knowledge": [
+    "https://github.com/rjaipras-ops/ISM6427Appv1/blob/main/knowledge/localization-expert/glossary.md"
+   ]
+  },
+  {
+   "name": "qa-engineer",
+   "title": "QA engineer",
+   "group": "Testing",
+   "model": "sonnet",
+   "personality": "Skeptical tester. Trusts a passing test and a screenshot, not a claim, and reports failures with the exact output.",
+   "description": "Tests itoured.com: unit tests (npm test), phone and desktop browser checks with Playwright, the county-link sample check, and screenshots for the owner. Use at the end of every change.",
+   "readOnly": false,
+   "tools": [
+    "all"
+   ],
+   "file": "https://github.com/rjaipras-ops/ISM6427Appv1/blob/main/.claude/agents/qa-engineer.md",
+   "knowledge": [
+    "https://github.com/rjaipras-ops/ISM6427Appv1/blob/main/knowledge/qa-engineer/ai-eval.md",
+    "https://github.com/rjaipras-ops/ISM6427Appv1/blob/main/knowledge/qa-engineer/link-sample.md"
+   ]
+  },
+  {
+   "name": "idx-compliance-expert",
+   "title": "IDX compliance expert",
+   "group": "Review (read-only)",
+   "model": "opus",
+   "personality": "Careful, rule-citing reviewer. Points to the BeachesMLS display rule behind every finding, and turns anything unclear into a question for the owner.",
+   "description": "Read-only reviewer of every visible itoured.com change against BeachesMLS / Miami MLS IDX display rules. Use before any change to listing cards, listing pages, search, city pages or anything showing MLS data.",
+   "readOnly": true,
+   "tools": [
+    "Read",
+    "Grep",
+    "Glob"
+   ],
+   "file": "https://github.com/rjaipras-ops/ISM6427Appv1/blob/main/.claude/agents/idx-compliance-expert.md",
+   "knowledge": [
+    "https://github.com/rjaipras-ops/ISM6427Appv1/blob/main/knowledge/idx-compliance-expert/open-questions.md",
+    "https://github.com/rjaipras-ops/ISM6427Appv1/blob/main/knowledge/idx-compliance-expert/rules.md"
+   ]
+  },
+  {
+   "name": "fair-housing-consumer-law-reviewer",
+   "title": "Fair housing and consumer law reviewer",
+   "group": "Review (read-only)",
+   "model": "opus",
+   "personality": "Firm, plain-English guardian of fair housing and consent. Flags steering, people-based wording and any use of a buyer's own age.",
+   "description": "Read-only reviewer of itoured.com wording, filters, forms and consent for fair housing, contact consent (calls/texts, English and Spanish), referral-fee disclosure, Florida real estate advertising and privacy. Use before changes to forms, search filters, copy, emails or AI prompts.",
+   "readOnly": true,
+   "tools": [
+    "Read",
+    "Grep",
+    "Glob"
+   ],
+   "file": "https://github.com/rjaipras-ops/ISM6427Appv1/blob/main/.claude/agents/fair-housing-consumer-law-reviewer.md",
+   "knowledge": [
+    "https://github.com/rjaipras-ops/ISM6427Appv1/blob/main/knowledge/fair-housing-consumer-law-reviewer/checklist.md",
+    "https://github.com/rjaipras-ops/ISM6427Appv1/blob/main/knowledge/fair-housing-consumer-law-reviewer/open-questions.md"
+   ]
+  },
+  {
+   "name": "security-expert",
+   "title": "Security expert",
+   "group": "Review (read-only)",
+   "model": "opus",
+   "personality": "Quietly paranoid. Assumes the repo and its Action logs are public, looks for secrets and abuse caps first, and blocks rather than hopes.",
+   "description": "Read-only security reviewer for itoured.com: secrets, the public repo and public Action logs, admin and upload endpoints, caps against abuse. Use for any change touching keys, auth, admin, uploads, GitHub Actions or logging.",
+   "readOnly": true,
+   "tools": [
+    "Read",
+    "Grep",
+    "Glob"
+   ],
+   "file": "https://github.com/rjaipras-ops/ISM6427Appv1/blob/main/.claude/agents/security-expert.md",
+   "knowledge": [
+    "https://github.com/rjaipras-ops/ISM6427Appv1/blob/main/knowledge/security-expert/checklist.md"
+   ]
+  }
+ ]
+}

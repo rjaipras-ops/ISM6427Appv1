@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>How iToured was built with an AI agent team</title>
+  <meta name="description" content="Step by step: how itoured.com was built with 13 AI agents in Claude Code, from the GitHub repository and research to agents, skills, the Agent SDK, tests and a deployed web app." />
+  <link rel="canonical" href="https://itoured.com/team/guide" />
+  <link rel="icon" href="/assets/favicon.svg" type="image/svg+xml" />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&family=Fraunces:opsz,wght@9..144,700&family=Source+Serif+4:opsz,wght@8..60,700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/css/legal.css" />
+  <link rel="stylesheet" href="/team/team.css" />
+  <script src="/js/errlog.js"></script>
+</head>
+<body>
+  <header class="legal-head"><a href="/"><img src="/assets/brand/toured-icon.svg" width="28" height="28" alt="" />iToured</a><span class="legal-firm">LoKation Real Estate</span><nav class="legal-nav" aria-label="Site"><a href="/">Search homes</a><a href="/team/">Agent team</a><a href="/team/guide" aria-current="page">How it was built</a><a href="/team/resources">Resources</a><a href="https://github.com/rjaipras-ops/ISM6427Appv1">Source code</a></nav></header>
+  <main>
+    <h1>How iToured was built</h1>
+    <p class="lede">itoured.com was built with a team of AI agents in Claude Code, following the same steps as a "synthetic employees" project, applied to a real product: a South Florida home search with tour reviews, live BeachesMLS listings and public records. Every step below links to the actual files in the public repository.</p>
+
+    <ol class="steps">
+      <li><h3>A GitHub repository</h3>
+        <p>All of the code, the agents and their notes live in one public repository: <a href="https://github.com/rjaipras-ops/ISM6427Appv1">rjaipras-ops/ISM6427Appv1</a>. Secrets never go in it: API keys are Netlify and GitHub environment variables.</p></li>
+      <li><h3>Claude Code connected to GitHub</h3>
+        <p>Claude Code works in the repository, saves every change to GitHub right away and deploys only when the owner says so. The working rules it follows are in <a href="https://github.com/rjaipras-ops/ISM6427Appv1/blob/main/CLAUDE.md"><code>CLAUDE.md</code></a>: save with <code>[skip netlify]</code>, deploy in batches (each Netlify deploy costs credits), screenshots before anything visible goes live.</p></li>
+      <li><h3>Research saved with the project</h3>
+        <p>What each agent learned is kept as notes in <a href="https://github.com/rjaipras-ops/ISM6427Appv1/tree/main/knowledge"><code>knowledge/</code></a>: BeachesMLS display rules and open questions, Florida tax roll fields, the AI providers' free limits, fair housing checklists, the Spanish glossary. The notes are public-safe summaries only.</p></li>
+      <li><h3>An expert roster</h3>
+        <p>The work needed an MLS feed engineer, a public records analyst, an API integration expert, a Netlify engineer, UX and UI designers, a Spanish localization expert and a QA engineer, plus three reviewers no real estate site should ship without: IDX (MLS rules), fair housing and consumer law, and security. An orchestrator plans and a meta agent maintains the team. <a href="/team/">Meet the team</a>.</p></li>
+      <li><h3>Agents and skills</h3>
+        <p>Each agent is a file in <a href="https://github.com/rjaipras-ops/ISM6427Appv1/tree/main/.claude/agents"><code>.claude/agents/</code></a>: when to use it, its instructions and its tools. The three reviewers get only Read, Grep and Glob, so they can review but never edit. Repeated procedures are skills in <a href="https://github.com/rjaipras-ops/ISM6427Appv1/tree/main/.claude/skills"><code>.claude/skills/</code></a>: <code>push-batch</code> (deploying), <code>pre-deploy-checks</code> and <code>compliance-review</code>.</p></li>
+      <li><h3>How to work with the team</h3>
+        <p>The orchestrator's file sets the routine for every request: restate the goal, give each task an owner, send every visible change to the IDX and fair housing reviewers (and anything with keys or logs to security), finish with QA, then save without deploying. When agents disagree they follow a written debate protocol: independent reviews, required fixes with evidence, one rebuttal round, and a tie-break of MLS and legal rules, then security, usability and looks. Past debates are in <a href="https://github.com/rjaipras-ops/ISM6427Appv1/tree/main/knowledge/debates"><code>knowledge/debates/</code></a>.</p></li>
+      <li><h3>Knowledge, models and personalities</h3>
+        <p>Each agent has its own notes folder, a model and a short personality, all in its file. Judgment-heavy work (planning and the three reviews) runs on Opus, building on Sonnet and the Netlify engineer's checklist work on Haiku. The agents keep their role names.</p></li>
+      <li><h3>Testing</h3>
+        <p>Every change is checked before it ships:</p>
+        <ul>
+          <li>Unit tests in <a href="https://github.com/rjaipras-ops/ISM6427Appv1/tree/main/tests"><code>tests/</code></a> (<code>npm test</code>, 132 tests in December 2026).</li>
+          <li>A phone and desktop browser check of the main pages and flows, <a href="https://github.com/rjaipras-ops/ISM6427Appv1/blob/main/scripts/qa/smoke.cjs"><code>scripts/qa/smoke.cjs</code></a>, which also runs against the live site every morning (<a href="https://github.com/rjaipras-ops/ISM6427Appv1/blob/main/.github/workflows/site-check.yml">daily site check</a>) and opens an issue if anything breaks.</li>
+          <li>A test set of 28 real kinds of buyer requests for the AI search and chat, <a href="https://github.com/rjaipras-ops/ISM6427Appv1/blob/main/scripts/qa/ai-eval.mjs"><code>scripts/qa/ai-eval.mjs</code></a>. It found real problems (a 55+ filter from a buyer's own age, a home type nobody asked for, "no carpet" becoming a search for carpet), which now have hard checks in code.</li>
+          <li>A daily public record check that compares listings with the Florida tax roll (<a href="https://github.com/rjaipras-ops/ISM6427Appv1/blob/main/.github/workflows/record-check.yml">record check</a>), with a private report for the owner.</li>
+        </ul></li>
+      <li><h3>Packaging procedures as skills</h3>
+        <p>The deploy, check and review routines are packaged as Claude Code skills (step 5), so any session follows them the same way, for example "push a batch" runs the <code>push-batch</code> skill.</p></li>
+      <li><h3>The Claude Agent SDK</h3>
+        <p><a href="https://github.com/rjaipras-ops/ISM6427Appv1/blob/main/scripts/team/ask-team.mjs"><code>scripts/team/ask-team.mjs</code></a> asks the team from the command line with the Claude Agent SDK. It reads the 13 agent files and passes them to the SDK as subagents, read-only:</p>
+        <pre>npm install --no-save @anthropic-ai/claude-agent-sdk
+node scripts/team/ask-team.mjs "How does the daily record check work?"
+node scripts/team/ask-team.mjs --agent security-expert "Is the error log endpoint safe?"</pre></li>
+      <li><h3>A web app to talk to the team</h3>
+        <p><a href="/team/">itoured.com/team</a> shows the roster and has an "Ask the whole team" chat: the orchestrator picks up to three agents, they answer at the same time with their own instructions and notes, and the orchestrator combines their answers (<a href="https://github.com/rjaipras-ops/ISM6427Appv1/blob/main/netlify/lib/team.mjs"><code>netlify/lib/team.mjs</code></a>). It runs as a Netlify Function on the site's free Gemini key with its own daily limits. The roster is generated from the agent files (<a href="https://github.com/rjaipras-ops/ISM6427Appv1/blob/main/scripts/team/build-team.mjs"><code>scripts/team/build-team.mjs</code></a>), and a test fails if the page ever drifts from them.</p></li>
+    </ol>
+
+    <h2>The product the team built</h2>
+    <p>The same team built and runs itoured.com itself:</p>
+    <ul>
+      <li>live BeachesMLS listings;</li>
+      <li>tour reviews that stay with the home;</li>
+      <li>county records, tax estimates, flood zones, elevation, school zones, parks and traffic;</li>
+      <li>an AI search and chat assistant in English and Spanish;</li>
+      <li>a private daily record check.</li>
+    </ul>
+    <p class="cta"><a class="cta-btn" href="/team/">Meet the team</a></p>
+
+    <footer>iToured (itoured.com) is operated by Rajesh Jaiprashad, Florida real estate sales associate, license SL3403530, LoKation Real Estate. Built for ISM6427. · <a href="/">Search homes</a> · <a href="/team/">Agent team</a> · <a href="/team/resources">Resources</a> · <a href="https://github.com/rjaipras-ops/ISM6427Appv1">Source code</a></footer>
+  </main>
+</body>
+</html>

@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>The iToured agent team: 13 AI agents that build itoured.com</title>
+  <meta name="description" content="How iToured was built with a team of 13 AI agents in Claude Code: an orchestrator, specialists, read-only compliance and security reviewers and a QA agent. Ask the whole team a question." />
+  <link rel="canonical" href="https://itoured.com/team/" />
+  <link rel="icon" href="/assets/favicon.svg" type="image/svg+xml" />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&family=Fraunces:opsz,wght@9..144,700&family=Source+Serif+4:opsz,wght@8..60,700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/css/legal.css" />
+  <link rel="stylesheet" href="/team/team.css" />
+  <script src="/js/errlog.js"></script>
+</head>
+<body>
+  <header class="legal-head"><a href="/"><img src="/assets/brand/toured-icon.svg" width="28" height="28" alt="" />iToured</a><span class="legal-firm">LoKation Real Estate</span><nav class="legal-nav" aria-label="Site"><a href="/">Search homes</a><a href="/team/" aria-current="page">Agent team</a><a href="/team/guide">How it was built</a><a href="/team/resources">Resources</a><a href="https://github.com/rjaipras-ops/ISM6427Appv1">Source code</a></nav></header>
+  <main class="team">
+    <div class="team-intro">
+      <h1>The iToured agent team</h1>
+      <p class="lede">itoured.com is built and run by Rajesh Jaiprashad with a team of 13 AI agents in Claude Code. The orchestrator plans each change, specialists build it, three read-only reviewers check MLS rules, fair housing and security, and the QA agent tests it. Rajesh reviews the results and approves every change before it goes live.</p>
+      <p class="team-links"><a href="/team/guide">How it was built, step by step</a><a href="/team/resources">Resources</a><a href="https://github.com/rjaipras-ops/ISM6427Appv1/tree/main/.claude/agents">The agent files on GitHub</a></p>
+    </div>
+
+    <section class="ask" aria-labelledby="askTitle">
+      <h2 id="askTitle">Ask the whole team</h2>
+      <p class="muted">The orchestrator picks the agents whose expertise fits, they answer at the same time, and the orchestrator combines their answers into one. Ask about how iToured is designed, built, tested, deployed or kept compliant.</p>
+      <form id="askForm">
+        <textarea id="question" aria-label="Your question for the team" maxlength="600" placeholder="e.g. We want to add a rental income filter. What has to happen before it can go live?"></textarea>
+        <div class="ask-row">
+          <button class="btn" id="askBtn" type="submit">Ask</button>
+          <label class="ask-to">Ask <select id="askTo"><option value="">the whole team</option></select></label>
+        </div>
+      </form>
+      <div class="examples" id="examples" aria-label="Example questions">
+        <button type="button">We want to add a rental income filter. What has to happen before it can go live?</button>
+        <button type="button">How does iToured make sure a listing's lot size is right?</button>
+        <button type="button">Someone reported the map showing homes outside their filters. Who handles that and how?</button>
+        <button type="button">How do we add a new API key without exposing it?</button>
+      </div>
+      <div class="answer" id="answer" hidden aria-live="polite"></div>
+      <p class="team-note">In Claude Code these agents run on Claude: the model is on each card below. This page's chat gives the same instructions and notes to Google's free Gemini model, so its answers can differ from the real team's. It can't change anything on the site. General information only, not legal, tax or financial advice.</p>
+    </section>
+
+    <div id="roster"><p class="muted">Loading the team…</p></div>
+
+    <footer>iToured (itoured.com) is operated by Rajesh Jaiprashad, Florida real estate sales associate, license SL3403530, LoKation Real Estate. Built for ISM6427. · <a href="/">Search homes</a> · <a href="/about">About</a> · <a href="/team/guide">How it was built</a> · <a href="/team/resources">Resources</a> · <a href="https://github.com/rjaipras-ops/ISM6427Appv1">Source code</a> · <a href="/privacy.html">Privacy</a> · <a href="/terms.html">Terms</a></footer>
+  </main>
+  <script src="/team/team.js"></script>
+</body>
+</html>

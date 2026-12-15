@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Resources: how the iToured agent team works</title>
+  <meta name="description" content="The tools, services and public data sources behind itoured.com and its AI agent team." />
+  <link rel="canonical" href="https://itoured.com/team/resources" />
+  <link rel="icon" href="/assets/favicon.svg" type="image/svg+xml" />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&family=Fraunces:opsz,wght@9..144,700&family=Source+Serif+4:opsz,wght@8..60,700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/css/legal.css" />
+  <link rel="stylesheet" href="/team/team.css" />
+  <script src="/js/errlog.js"></script>
+</head>
+<body>
+  <header class="legal-head"><a href="/"><img src="/assets/brand/toured-icon.svg" width="28" height="28" alt="" />iToured</a><span class="legal-firm">LoKation Real Estate</span><nav class="legal-nav" aria-label="Site"><a href="/">Search homes</a><a href="/team/">Agent team</a><a href="/team/guide">How it was built</a><a href="/team/resources" aria-current="page">Resources</a><a href="https://github.com/rjaipras-ops/ISM6427Appv1">Source code</a></nav></header>
+  <main>
+    <h1>Resources</h1>
+    <p class="lede">The tools, services and public data behind itoured.com and its agent team.</p>
+
+    <h2>The project</h2>
+    <ul class="res-list">
+      <li><a href="https://github.com/rjaipras-ops/ISM6427Appv1">Source code on GitHub</a>, with the <a href="https://github.com/rjaipras-ops/ISM6427Appv1/tree/main/.claude/agents">agent files</a>, <a href="https://github.com/rjaipras-ops/ISM6427Appv1/tree/main/.claude/skills">skills</a> and <a href="https://github.com/rjaipras-ops/ISM6427Appv1/tree/main/knowledge">knowledge notes</a></li>
+      <li><a href="/team/guide">How it was built, step by step</a></li>
+      <li>Course example this follows: <a href="https://experts21.netlify.app/">Experts21</a></li>
+    </ul>
+
+    <h2>AI agents and models</h2>
+    <ul class="res-list">
+      <li><a href="https://code.claude.com/docs/en/sub-agents">Claude Code subagents</a>: the agent files and their tools</li>
+      <li><a href="https://code.claude.com/docs/en/skills">Claude Code skills</a></li>
+      <li><a href="https://code.claude.com/docs/en/agent-sdk/subagents">Claude Agent SDK: subagents</a>, used by <code>scripts/team/ask-team.mjs</code></li>
+      <li><a href="https://ai.google.dev/gemini-api/docs">Google Gemini API</a>: AI search, the chat assistant and this page's team chat (free tier)</li>
+      <li><a href="https://console.groq.com/docs">Groq</a>: the reasoning model for the AI search's second look</li>
+    </ul>
+
+    <h2>Hosting and testing</h2>
+    <ul class="res-list">
+      <li><a href="https://docs.netlify.com/build/functions/overview/">Netlify Functions</a> and <a href="https://docs.netlify.com/build/functions/configuration/">their configuration</a></li>
+      <li><a href="https://docs.github.com/en/actions">GitHub Actions</a>: the daily record check and the daily site check</li>
+      <li><a href="https://playwright.dev/">Playwright</a>: phone and desktop browser tests</li>
+      <li><a href="https://leafletjs.com/">Leaflet</a>: the map</li>
+    </ul>
+
+    <h2>Listings and rules</h2>
+    <ul class="res-list">
+      <li><a href="https://www.beachesmls.com/">BeachesMLS</a>: the listings, shown under its IDX display rules</li>
+      <li><a href="https://www.reso.org/data-dictionary/">RESO Data Dictionary</a>: the standard MLS field names</li>
+      <li><a href="https://www.hud.gov/program_offices/fair_housing_equal_opp">HUD Fair Housing</a>: why the site never filters or describes areas by who lives there</li>
+    </ul>
+
+    <h2>Public data on listing pages</h2>
+    <ul class="res-list">
+      <li><a href="https://floridarevenue.com/property/dataportal/">Florida Department of Revenue data portal</a>: tax roll and sales files</li>
+      <li><a href="https://www.fema.gov/flood-maps/national-flood-hazard-layer">FEMA National Flood Hazard Layer</a>: flood zones</li>
+      <li><a href="https://epqs.nationalmap.gov/">USGS Elevation Point Query Service</a>: ground elevation</li>
+      <li><a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> (© OpenStreetMap contributors) via <a href="https://download.openstreetmap.fr/extracts/">OpenStreetMap France's extracts</a>: parks</li>
+      <li><a href="https://gis-fdot.opendata.arcgis.com/">Florida DOT open data</a>: annual average daily traffic counts</li>
+      <li><a href="https://fred.stlouisfed.org/series/MORTGAGE30US">FRED 30-year mortgage rate</a>: monthly cost estimates</li>
+    </ul>
+
+    <footer>iToured (itoured.com) is operated by Rajesh Jaiprashad, Florida real estate sales associate, license SL3403530, LoKation Real Estate. Built for ISM6427. · <a href="/">Search homes</a> · <a href="/team/">Agent team</a> · <a href="/team/guide">How it was built</a> · <a href="https://github.com/rjaipras-ops/ISM6427Appv1">Source code</a></footer>
+  </main>
+</body>
+</html>

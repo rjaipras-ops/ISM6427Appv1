@@ -30,6 +30,7 @@ import insightsFn from "../netlify/functions/insights.mjs";
 import adminInsightsFn from "../netlify/functions/admin-insights.mjs";
 import errorsFn from "../netlify/functions/errors.mjs";
 import adminHealthFn from "../netlify/functions/admin-health.mjs";
+import teamFn from "../netlify/functions/team.mjs";
 import sitemap from "../netlify/functions/sitemap.mjs";
 import robots from "../netlify/functions/robots.mjs";
 import sitemapPart from "../netlify/functions/sitemap-part.mjs";
@@ -76,6 +77,7 @@ const routes = [
   [/^\/api\/admin\/insights$/, adminInsightsFn],
   [/^\/api\/errors$/, errorsFn],
   [/^\/api\/admin\/health$/, adminHealthFn],
+  [/^\/api\/team\/ask$/, teamFn],
   [/^\/api\/auth\/config$/, authConfig],
   [/^\/api\/auth\/me$/, authMe],
   [/^\/api\/auth\/google$/, authGoogle],

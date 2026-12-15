@@ -28,6 +28,10 @@ batch contains.
 2. Site health: visitors' browser errors are recorded anonymously (js/errlog.js -> /api/errors, lib/errors.mjs:
    message with emails/numbers masked, file and line, kind of page, browser family; capped per visitor and per
    day; automated browsers left out) and shown with the feed and AI status on a new Admin > Site health tab.
+3. itoured.com/team (class demo of the agent team, linked from About): roster generated from .claude/agents
+   (model and personality per agent), "Ask the whole team" chat (/api/team/ask, lib/team.mjs: orchestrator
+   routes to up to 3 agents, they answer in parallel, it combines; free Gemini key, TEAM_DAILY_LIMIT 60,
+   TEAM_PER_VISITOR 8), /team/guide (the 11 build steps with repo links) and /team/resources.
 
 Not a site change (already active, no deploy needed): the daily site check on GitHub
 (.github/workflows/site-check.yml) runs the smoke test against itoured.com at 11:23 UTC, opens or updates a
@@ -69,4 +73,7 @@ so changes there never need an itoured.com deploy.
 
 Agent definitions are in `.claude/agents/` (orchestrator first for multi-part work; the two
 compliance reviewers and security-expert review, they don't edit). Each agent's notes are in
-`knowledge/<agent>/`: public-safe summaries only.
+`knowledge/<agent>/`: public-safe summaries only. Each agent has a model and a personality in its file;
+after changing one, run `node scripts/team/build-team.mjs` (itoured.com/team is generated from them).
+Skills: `.claude/skills/` (push-batch, pre-deploy-checks, compliance-review). Agent SDK:
+`scripts/team/ask-team.mjs`.
