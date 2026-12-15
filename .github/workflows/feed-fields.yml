@@ -1,4 +1,4 @@
-# Manual check: which MLS feed fields have values for multi-family listings (field names and counts
+# Manual check: which MLS feed fields have values for multi-family or condo listings (field names and counts
 # only; logs are public). Run from the Actions tab when needed.
 name: Feed field check
 
@@ -9,6 +9,10 @@ on:
         description: "Field-name pattern (regex)"
         required: false
         default: "bed|bath|unit|room|rent|income|lease"
+      kind:
+        description: "Listings to sample: income (multi-family) or condo"
+        required: false
+        default: "income"
 
 permissions:
   contents: read
@@ -27,3 +31,4 @@ jobs:
         env:
           SPARK_API_BEARER_TOKEN: ${{ secrets.SPARK_API_BEARER_TOKEN }}
           MATCH: ${{ github.event.inputs.match }}
+          KIND: ${{ github.event.inputs.kind }}
