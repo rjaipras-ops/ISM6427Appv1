@@ -967,15 +967,33 @@ function initMap() {
     L.Popup.prototype._fitsMap = true;
   }
   // Cluster nearby pins so tens of thousands of listings stay fast. Zoomed in, only pins that would cover each
-  // other are grouped (a smaller radius), so no pin hides under another; at the closest zoom a group fans out.
+  // other are grouped (a smaller radius), so no pin hides under another.
   markerLayer = (L.markerClusterGroup
     ? L.markerClusterGroup({
         chunkedLoading: true, maxClusterRadius: (z) => (z >= 15 ? 34 : 50), showCoverageOnHover: false,
         chunkProgress: (processed, total) => { if (processed >= total && total === markersExpect && markersDone) { const f = markersDone; markersDone = null; f(); } },
-        spiderfyOnMaxZoom: true,
+        spiderfyOnMaxZoom: true, zoomToBoundsOnClick: false, spiderfyDistanceMultiplier: 2.2,
+        spiderLegPolylineOptions: { weight: 1.5, color: "#0f5f4c", opacity: 0.6 },
         iconCreateFunction: (c) => L.divIcon({ className: "pin-icon", html: `<div class="pin-cluster">${c.getAllChildMarkers().reduce((n, m) => n + (m.options.homes || 1), 0).toLocaleString("en-US")}</div>`, iconSize: [0, 0] }),
       })
     : L.layerGroup()).addTo(map);
+  // Tapping a group fans its pins out in place at the current zoom. Only a big group (too many pins to fan out
+  // readably) zooms in, and only as far as it takes to split it.
+  const FAN_MAX = 20;
+  markerLayer.on?.("clusterclick", (e) => {
+    const c = e.layer;
+    if (c.getChildCount() <= FAN_MAX || map.getZoom() >= map.getMaxZoom()) c.spiderfy();
+    else c.zoomToBounds({ padding: [40, 40] });
+  });
+  // While a group is fanned out, the other pins fade so the fanned ones stand out.
+  markerLayer.on?.("spiderfied", (e) => {
+    e.markers.forEach((m) => m._icon?.classList.add("is-fanned"));
+    $("#map").classList.add("fan-on");
+  });
+  markerLayer.on?.("unspiderfied", (e) => {
+    e.markers.forEach((m) => m._icon?.classList.remove("is-fanned"));
+    $("#map").classList.remove("fan-on");
+  });
   const zoomClass = () => $("#map").classList.toggle("zoomed-out", map.getZoom() < 12);
   map.on("zoomend", zoomClass); zoomClass();
   // "Search as I move the map": only real moves of a visible map. On phones the map is hidden when

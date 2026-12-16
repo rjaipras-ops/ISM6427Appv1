@@ -253,6 +253,8 @@ code { background: var(--line-2); padding: 1px 5px; border-radius: 4px; font-siz
 .pin-stack.has-reviews b { color: #8a5a00; }
 .zoomed-out .pin-stack b { display: none; }
 .zoomed-out .pin.is-hot.pin-stack b { display: inline; }
+#map.fan-on .leaflet-marker-icon:not(.is-fanned) { opacity: .3 !important; }
+#map.fan-on .leaflet-marker-icon.is-fanned { z-index: 900000 !important; }
 .stack-pop { padding: 10px 10px 8px; }
 .stack-title { margin: 0; font-size: 14px; }
 .stack-sub { margin: 2px 0 8px; font-size: 12px; }
