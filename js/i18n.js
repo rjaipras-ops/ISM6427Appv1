@@ -63,7 +63,7 @@ export const ES = {
   "to see the largest drops first.": "para ver primero las bajadas más grandes.",
   "Commute": "Trayecto", "Commute time": "Tiempo de trayecto", "Work, school or any address": "Trabajo, escuela o cualquier dirección",
   "e.g. Brickell City Centre, Miami": "p. ej. Brickell City Centre, Miami", "Within": "A no más de", "By": "En",
-  "Car": "Auto", "Bike": "Bicicleta", "Walking": "A pie", "Show homes": "Ver casas", "Clear": "Borrar",
+  "Car": "Auto", "Bike": "Bicicleta", "Walking": "A pie", "Show homes": "Ver casas", "Clear": "Borrar", "Recent searches": "Búsquedas recientes",
   "Typical travel times without traffic; rush hour can take much longer. Routing by OpenRouteService.": "Tiempos típicos sin tráfico; en hora pico puede tardar mucho más. Rutas de OpenRouteService.",
   "Filters": "Filtros", "Has tour reviews": "Con reseñas de visitas", "Only show homes with tour reviews": "Mostrar solo casas con reseñas de visitas",
   "Reset": "Restablecer", "Reset all": "Restablecer todo", "See homes": "Ver casas", "Close filters": "Cerrar filtros",

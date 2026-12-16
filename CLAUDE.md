@@ -25,6 +25,9 @@ batch contains.
 1. Map: homes within 3 m of each other share one building pin (js/spots.js), instead of rounding coordinates,
    which split about 1,000 homes from their building when they fell on either side of a rounding line (owner found
    one at Whitehall Village, West Palm Beach: 3521 Village Blvd was on its own pin next to its building's list).
+2. Recent searches: tapping the empty search box lists the last 6 searches (kept only in the visitor's browser,
+   never sent anywhere; "Clear" empties it); tapping one runs it again. Spanish heading. Privacy page line updated.
+   Also: the search bar's dropdowns now draw above the map's zoom buttons on desktop (they were drawn under them).
 
 Not a site change (already active, no deploy needed): the daily site check on GitHub
 (.github/workflows/site-check.yml) runs the smoke test against itoured.com at 11:23 UTC, opens or updates a

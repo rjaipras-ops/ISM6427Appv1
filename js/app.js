@@ -403,6 +403,30 @@ const insight = { timer: 0, last: "", text: "", unmet: null };
 function sendInsight(ev) {
   try { fetch("/api/insights", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(ev), keepalive: true }).catch(() => {}); } catch { /* ignore */ }
 }
+/* Recent searches: the last few things typed in the search box, kept only in this browser (never sent anywhere). */
+const RECENT_KEY = "toured.recentSearches", RECENT_MAX = 6;
+function recentSearches() {
+  try {
+    const list = JSON.parse(localStorage.getItem(RECENT_KEY) || "[]");
+    return Array.isArray(list) ? list.filter((t) => typeof t === "string" && t.trim()).slice(0, RECENT_MAX) : [];
+  } catch { return []; }
+}
+function addRecentSearch(text) {
+  text = String(text).replace(/\s+/g, " ").trim().slice(0, 120);
+  if (text.length < 2) return;
+  const list = [text, ...recentSearches().filter((t) => t.toLowerCase() !== text.toLowerCase())].slice(0, RECENT_MAX);
+  try { localStorage.setItem(RECENT_KEY, JSON.stringify(list)); } catch { /* private mode */ }
+}
+function clearRecentSearches() { try { localStorage.removeItem(RECENT_KEY); } catch { /* private mode */ } }
+function showRecent() {
+  const pop = $("#recentPop"), list = recentSearches();
+  if (!pop || !list.length || $("#q").value.trim()) { hideRecent(); return; }
+  $("#recentList").innerHTML = list.map((t) => `<li><button type="button" class="recent-item" data-recent="${esc(t)}">
+    <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 7.5V12l3 2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+    <span translate="no">${esc(t)}</span></button></li>`).join("");
+  pop.hidden = false;
+}
+function hideRecent() { const pop = $("#recentPop"); if (pop) pop.hidden = true; }
 function noteSearch(text) {
   if (text) insight.text = String(text).slice(0, 120);
   clearTimeout(insight.timer);
@@ -715,7 +739,8 @@ function wireEvents() {
     e.preventDefault();
     clearTimeout(qTimer);
     const text = $("#q").value.trim();
-    if (text) noteSearch(text);
+    if (text) { noteSearch(text); addRecentSearch(text); }
+    hideRecent();
     const r = parseSearch(text, searchPlaces());
     if (location.hash.startsWith("#/home")) location.hash = "#/";
     // Requests the phrase search can't fully handle go to the AI (when it's switched on); a plain
@@ -724,6 +749,28 @@ function wireEvents() {
     if (aiSearch.enabled && ((r.isPrompt && !r.complete) || sentence)) { runAiSearch(text, r); return; }
     if (r.isPrompt) applyPhraseSearch(r);
     else { hideSearchNote(); setFilters({ q: text, bounds: null }); }
+  });
+  // Recent searches: kept only in this browser. Tapping the empty search box lists them; tapping one runs it again.
+  const q = $("#q");
+  let recentHide;
+  q.addEventListener("focus", () => { clearTimeout(recentHide); showRecent(); });
+  q.addEventListener("input", () => (q.value.trim() ? hideRecent() : showRecent()));
+  q.addEventListener("keydown", (e) => { if (e.key === "Escape") hideRecent(); });
+  q.addEventListener("blur", () => {
+    recentHide = setTimeout(hideRecent, 150);
+    // A place typed without pressing Enter (the list filters as you type) counts once it's applied.
+    const text = q.value.trim();
+    if (text.length >= 3 && text === S.f.q) addRecentSearch(text);
+  });
+  // pointerdown (before the box loses focus) so a tap on a past search isn't lost.
+  $("#recentPop").addEventListener("pointerdown", (e) => e.preventDefault());
+  $("#recentPop").addEventListener("click", (e) => {
+    if (e.target.closest("[data-recent-clear]")) { clearRecentSearches(); hideRecent(); return; }
+    const b = e.target.closest("[data-recent]");
+    if (!b) return;
+    q.value = b.dataset.recent;
+    hideRecent();
+    $("#searchForm").requestSubmit();
   });
   $("#nlNote").addEventListener("click", (e) => { if (e.target.closest("[data-nlclose]")) hideSearchNote(); });
   $("#sort").addEventListener("change", (e) => setFilters({ sort: e.target.value }));

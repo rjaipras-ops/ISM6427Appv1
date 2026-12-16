@@ -91,6 +91,19 @@ code { background: var(--line-2); padding: 1px 5px; border-radius: 4px; font-siz
 }
 .searchbox:focus-within { border-color: var(--brand); box-shadow: 0 0 0 3px var(--brand-tint); }
 .searchbox input { border: 0; outline: 0; flex: 1; min-width: 0; color: var(--ink); background: transparent; }
+.searchbox { position: relative; }
+.recent-pop {
+  position: absolute; top: calc(100% + 6px); left: 0; right: 0; z-index: 1200; background: #fff; color: var(--ink);
+  border: 1px solid var(--line); border-radius: 14px; box-shadow: var(--shadow); padding: 6px 0;
+}
+.recent-pop[hidden] { display: none; }
+.recent-head { display: flex; justify-content: space-between; align-items: center; padding: 4px 14px 6px; font-size: 12px; font-weight: 600; color: var(--ink-3); text-transform: uppercase; letter-spacing: .03em; }
+.recent-head .linkbtn { font-size: 13px; text-transform: none; letter-spacing: 0; }
+.recent-list { list-style: none; margin: 0; padding: 0; }
+.recent-item { display: flex; align-items: center; gap: 10px; width: 100%; padding: 10px 14px; border: 0; background: none; font: inherit; color: var(--ink); text-align: left; cursor: pointer; }
+.recent-item:hover, .recent-item:focus-visible { background: var(--brand-tint); }
+.recent-item svg { color: var(--ink-3); flex: none; }
+.recent-item span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 .filterbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .pill {
@@ -169,7 +182,7 @@ code { background: var(--line-2); padding: 1px 5px; border-radius: 4px; font-siz
   display: grid; grid-template-columns: minmax(0, 1fr) minmax(420px, 46%);
   height: calc(100vh - var(--topbar-h) - var(--searchbar-h, 72px));
 }
-.map-wrap { position: relative; }
+.map-wrap { position: relative; z-index: 0; } /* keeps the map's own layers (zoom buttons at 1000) under the search bar's dropdowns */
 #map { position: absolute; inset: 0; background: #e8eef0; }
 .map-toggle {
   position: absolute; top: 12px; left: 50%; transform: translateX(-50%); z-index: 500;
