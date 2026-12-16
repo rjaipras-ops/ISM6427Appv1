@@ -26,3 +26,13 @@ research (commit 7569754; restore with `git revert` of the commit that removed i
 1. May an IDX site show a gross yield computed from listing-reported rent and price?
 2. An estimated rent for every home (e.g. HUD Small Area Fair Market Rents): an automated estimate next to
    listings, which the SEFMLS rule and NAR's broker opt-out may restrict. Not built.
+
+## Where the listing brokerage may sit on a listing page (owner question, Dec 16, 2026)
+
+The owner asked whether "Listing courtesy of <office>" can move from under the price to the bottom of the page.
+The NAR model IDX rule, which MLS rules follow, says the listing firm and its email or phone must be shown "in a
+reasonably prominent location and in a readily visible color and typeface not smaller than the median used in the
+display of listing data". The bottom of a long page, below the disclaimers, is unlikely to count as reasonably
+prominent, so it was not moved. Option offered instead (not built): keep one plain line near the price
+("Listing courtesy of <office> · phone", normal text size) and move the boxed BeachesMLS logo, MLS number and
+update times down to the source section at the bottom, which already shows them. Confirm with BeachesMLS.

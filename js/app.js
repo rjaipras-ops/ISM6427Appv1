@@ -1165,7 +1165,7 @@ function initMap() {
   // "Search as I move the map": only real moves of a visible map. On phones the map is hidden when
   // the list is shown, and a hidden map reports a zero-size area that would empty the list.
   map.on("moveend", () => { if (S.f.bounds && mapVisible()) setFilters({ bounds: boundsArr() }, { fromMap: true }); });
-  // "View on map": pins near the edge are redrawn as the map moves, so keep the home's highlight.
+  // "View on iToured map": pins near the edge are redrawn as the map moves, so keep the home's highlight.
   map.on("moveend zoomend", () => setTimeout(() => {
     if (mapFocusId && location.hash.startsWith("#/map/")) $(pinSel(mapFocusId))?.classList.add("is-hot");
   }, 0));
@@ -1226,7 +1226,7 @@ function renderMarkers(rows, fit) {
     markers.set(l.ListingId, m);
     markerCache.set(l.ListingId, { l, key, m });
   }
-  // The cluster layer adds pins in chunks; the "View on map" home is marked once they're all in.
+  // The cluster layer adds pins in chunks; the "View on iToured map" home is marked once they're all in.
   const done = () => {
     markersLoading = false;
     if (mapFocusId) { if (location.hash.startsWith("#/map/")) setTimeout(markHomeOnMap, 0); else mapFocusId = null; }
@@ -1299,7 +1299,7 @@ document.addEventListener("click", (e) => {
 });
 function hot(id, scroll = false) {
   $$(".pin.is-hot, .card.is-hot").forEach((e) => e.classList.remove("is-hot"));
-  // The home opened with "View on map" stays highlighted while you hover other pins.
+  // The home opened with "View on iToured map" stays highlighted while you hover other pins.
   if (mapFocusId && location.hash.startsWith("#/map/")) $(pinSel(mapFocusId))?.classList.add("is-hot");
   if (!id) return;
   $(pinSel(id))?.classList.add("is-hot");
@@ -1734,7 +1734,7 @@ function route() {
   setTimeout(() => { map?.invalidateSize(); if (focus) showHomeOnMap(focus); }, 0);
 }
 
-// "View on map" from a listing page: the search map, centered on the home at street level, its pin
+// "View on iToured map" from a listing page: the search map, centered on the home at street level, its pin
 // highlighted and its card open. On phones the map view opens. A home outside the current filters
 // gets a temporary pin (removed the next time the pins are drawn).
 let focusPin = null, mapFocusId = null;
@@ -1879,7 +1879,7 @@ function renderDetail(l) {
         <p class="d-addr" translate="no">${esc(l.UnparsedAddress)}</p>
         <div class="addr-actions">
           ${l.AddressHidden ? "" : `<button class="linkbtn" type="button" data-copy-addr="${esc(l.UnparsedAddress)}">Copy address</button><span aria-hidden="true">·</span>`}
-          <a class="linkbtn" href="#/map/${esc(l.ListingId)}">View on map</a><span aria-hidden="true">·</span>
+          <a class="linkbtn" href="#/map/${esc(l.ListingId)}">View on iToured map</a><span aria-hidden="true">·</span>
           <a class="linkbtn" href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(l.AddressHidden ? `${l.City}, FL ${l.PostalCode || ""}` : l.UnparsedAddress)}" target="_blank" rel="noopener noreferrer">Open in Google Maps ↗</a>
         </div>
         <div class="status-line">
@@ -2848,7 +2848,7 @@ const FEATURE_LABELS = { pool: "Pool", waterfront: "Waterfront", view: "View", f
   reviewedOnly: "Has tour reviews", noHoa: "No HOA", belowArea: "Priced below area", motivated: "Motivated seller wording", hideOverpriced: "Hide likely overpriced" };
 /* Site health: visitors' browser errors (js/errlog.js -> netlify/lib/errors.mjs), the AI second look and the
    MLS feed, in one place for the site owner. The daily site check's results are on GitHub (Actions tab). */
-const PAGE_NAMES = { search: "Search", listing: "Listing page", saved: "Saved homes", reviews: "My reviews", lookup: "Look up", admin: "Admin", map: "View on map", page: "Other page", other: "Other" };
+const PAGE_NAMES = { search: "Search", listing: "Listing page", saved: "Saved homes", reviews: "My reviews", lookup: "Look up", admin: "Admin", map: "View on iToured map", page: "Other page", other: "Other" };
 async function renderHealth() {
   const el = $("#view-admin");
   const days = admin.healthDays || 7;

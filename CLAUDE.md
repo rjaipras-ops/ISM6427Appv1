@@ -50,6 +50,8 @@ own phone before a batch goes live.
    is now about 970 px down the page instead of about 4,350.
 5. Listing page: Features no longer repeats "CBS (concrete block) construction" or "Impact windows & doors" when the
    Construction section already shows them, and Construction no longer prints "CBS" again under "Concrete block (CBS)".
+6. Listing page: "View on map" now says "View on iToured map" (Spanish "Ver en el mapa de iToured"), so it isn't
+   confused with "Open in Google Maps" next to it.
 
 Not a site change (already active, no deploy needed): the daily site check on GitHub
 (.github/workflows/site-check.yml) runs the smoke test against itoured.com at 11:23 UTC, opens or updates a
