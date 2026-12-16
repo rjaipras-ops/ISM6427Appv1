@@ -982,18 +982,28 @@ function initMap() {
   const FAN_MAX = 20;
   markerLayer.on?.("clusterclick", (e) => {
     const c = e.layer;
-    if (c.getChildCount() <= FAN_MAX || map.getZoom() >= map.getMaxZoom()) c.spiderfy();
+    if (markersLoading) return; // pins are still being added (a moment): fanning out now breaks the map library
+    if (markerLayer._spiderfied === c) markerLayer.unspiderfy(); // tapping the fan's center (a ✕) closes it
+    else if (c.getChildCount() <= FAN_MAX || map.getZoom() >= map.getMaxZoom()) c.spiderfy();
     else c.zoomToBounds({ padding: [40, 40] });
   });
-  // While a group is fanned out, the other pins fade so the fanned ones stand out.
+  // While a group is fanned out, the other pins fade so the fanned ones stand out, and there are obvious ways
+  // back: a "✕ Close group" button at the top of the map, a ✕ at the fan's center, a tap on the map, or Esc.
+  const fanClose = $("#fanClose");
   markerLayer.on?.("spiderfied", (e) => {
     e.markers.forEach((m) => m._icon?.classList.add("is-fanned"));
+    e.cluster._icon?.classList.add("is-fan-center");
     $("#map").classList.add("fan-on");
+    if (fanClose) fanClose.hidden = false;
   });
   markerLayer.on?.("unspiderfied", (e) => {
     e.markers.forEach((m) => m._icon?.classList.remove("is-fanned"));
+    e.cluster._icon?.classList.remove("is-fan-center");
     $("#map").classList.remove("fan-on");
+    if (fanClose) fanClose.hidden = true;
   });
+  fanClose?.addEventListener("click", () => { map.closePopup(); markerLayer.unspiderfy?.(); });
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape" && markerLayer._spiderfied) markerLayer.unspiderfy(); });
   const zoomClass = () => $("#map").classList.toggle("zoomed-out", map.getZoom() < 12);
   map.on("zoomend", zoomClass); zoomClass();
   // "Search as I move the map": only real moves of a visible map. On phones the map is hidden when
@@ -1034,6 +1044,7 @@ function flushMarkers() {
 const markerCache = new Map(); // ListingId -> { l, key, m }: pins reused while the home is unchanged
 function renderMarkers(rows, fit) {
   if (!map) return;
+  markerLayer.unspiderfy?.(); // a fanned-out group can't stay open while its pins are replaced
   markerLayer.clearLayers(); markers.clear();
   if (focusPin) { focusPin.remove(); focusPin = null; }
   const batch = [];

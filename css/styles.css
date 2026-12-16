@@ -255,6 +255,16 @@ code { background: var(--line-2); padding: 1px 5px; border-radius: 4px; font-siz
 .zoomed-out .pin.is-hot.pin-stack b { display: inline; }
 #map.fan-on .leaflet-marker-icon:not(.is-fanned) { opacity: .3 !important; }
 #map.fan-on .leaflet-marker-icon.is-fanned { z-index: 900000 !important; }
+#map.fan-on .leaflet-marker-icon.is-fan-center { opacity: 1 !important; z-index: 900001 !important; }
+.is-fan-center .pin-cluster { font-size: 0; background: var(--ink); }
+.is-fan-center .pin-cluster::after { content: "✕"; font-size: 17px; }
+.map-fan-close {
+  position: absolute; top: 12px; left: 50%; transform: translateX(-50%); z-index: 501;
+  background: var(--ink); color: #fff; border: 0; padding: 9px 16px; border-radius: 999px; box-shadow: var(--shadow);
+  font: inherit; font-weight: 600; font-size: 14px; cursor: pointer; white-space: nowrap;
+}
+.map-fan-close[hidden] { display: none; }
+.map-wrap:has(.map-fan-close:not([hidden])) .map-toggle { display: none; }
 .stack-pop { padding: 10px 10px 8px; }
 .stack-title { margin: 0; font-size: 14px; }
 .stack-sub { margin: 2px 0 8px; font-size: 12px; }

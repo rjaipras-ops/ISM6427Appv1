@@ -27,7 +27,9 @@ batch contains.
    than the map, so the card and its pin stay on screen together. Tested with real taps on iPhone 13, iPhone SE,
    Galaxy S9+ and desktop.
 2. Map groups fan out in place: tapping a numbered group of up to 20 pins spreads its pins around the spot at the
-   same zoom (other pins fade until you tap the map); only bigger groups zoom in, and only a step or two.
+   same zoom (other pins fade); only bigger groups zoom in, and only a step or two. Obvious ways out: a
+   "✕ Close group" button at the top of the map (Spanish "✕ Cerrar grupo"), a ✕ at the fan's center, a tap on the
+   map, or Esc.
 
 Not a site change (already active, no deploy needed): the daily site check on GitHub
 (.github/workflows/site-check.yml) runs the smoke test against itoured.com at 11:23 UTC, opens or updates a
