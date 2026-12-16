@@ -22,16 +22,7 @@ batch contains.
 
 ## Pending for the next deploy
 
-1. Fix for the Dec 16 building pins on phones: tapping "← All N homes here" closed the card instead of showing
-   the list (and on short phones "View on map" for a condo unit closed at once). Map cards now never grow taller
-   than the map, so the card and its pin stay on screen together. Tested with real taps on iPhone 13, iPhone SE,
-   Galaxy S9+ and desktop.
-2. Map groups fan out in place: tapping a numbered group of up to 20 pins spreads its pins around the spot at the
-   same zoom (other pins fade); only bigger groups zoom in, and only a step or two. Each fanned price has a line to
-   a dot on the home's real spot. Ways out: a "✕ Close group" button at the top of the map (Spanish "✕ Cerrar
-   grupo"), a tap on the map, or Esc.
-3. Building cards say "N homes at this spot" (not "address") when the homes have different street addresses, with a
-   note that the MLS gives them one map point (about 1,500 of the 4,184 shared spots, often a whole complex).
+Nothing yet.
 
 Not a site change (already active, no deploy needed): the daily site check on GitHub
 (.github/workflows/site-check.yml) runs the smoke test against itoured.com at 11:23 UTC, opens or updates a
@@ -40,7 +31,9 @@ Not a site change (already active, no deploy needed): the daily site check on Gi
 Held back by the owner (Dec 10): the rental income filter (reported rent and gross yield, index schema 8),
 commit 7569754, pending the owner's IDX research. See knowledge/idx-compliance-expert/open-questions.md.
 
-(Last deploy, Dec 16 2026: map shows one pin per building with a list of its homes, so no pin hides under another.
+(Last deploy, Dec 16 2026, second: map groups fan out at the same zoom with dots on each home's real spot, a
+"✕ Close group" button, "homes at this spot" wording when addresses differ, and the phone fix for building cards.
+Earlier Dec 16: map shows one pin per building with a list of its homes, so no pin hides under another.
 Before that, Dec 15: the reload fix, the browser error log with Admin > Site health, and itoured.com/team, the temporary
 agent team demo (noindex, not linked). The team pages and chat close by themselves at the end of Dec 18, 2026, Florida
 time (netlify/edge-functions/team-window.js and lib/team.mjs; TEAM_UNTIL in Netlify overrides the date). AI test set
@@ -62,6 +55,7 @@ Deploy log (billing period from Dec 12, 2026):
 - Dec 13 2026 (View on map, n/a sqft, faster loading, assumable loan, smarter AI search and chat)
 - Dec 15 2026 (reload fix, error log and Site health, temporary agent team demo)
 - Dec 16 2026 (one map pin per building, no hidden pins)
+- Dec 16 2026, second (map fan-out at same zoom, real-spot dots, Close group, phone fix for building cards)
 
 Previous period (to Dec 11): Nov 25, Nov 26, Nov 27, Dec 3 (x2), Dec 9 (x2), Dec 10 (x3), Dec 11 (x2).
 
