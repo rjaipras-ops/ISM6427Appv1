@@ -952,6 +952,20 @@ function initMap() {
   }
   map = L.map("map", { zoomControl: true, preferCanvas: false }).setView(SITE.mapCenter, SITE.mapZoom);
   addBasemap(map);
+  // On phones the cluster layer drops pins the moment they leave the screen, which also closes their card. A
+  // building's list is sized to the map's height so the card and its pin always fit on screen together.
+  const setMapH = () => map.getContainer().style.setProperty("--map-h", `${map.getSize().y}px`);
+  setMapH();
+  map.on("resize", setMapH);
+  // Any card taller than the map (a home card on a short phone) scrolls inside itself instead, for the same reason.
+  if (!L.Popup.prototype._fitsMap) {
+    const layout = L.Popup.prototype._updateLayout;
+    L.Popup.prototype._updateLayout = function () {
+      if (this._map) this.options.maxHeight = Math.max(140, this._map.getSize().y - 130);
+      layout.call(this);
+    };
+    L.Popup.prototype._fitsMap = true;
+  }
   // Cluster nearby pins so tens of thousands of listings stay fast. Zoomed in, only pins that would cover each
   // other are grouped (a smaller radius), so no pin hides under another; at the closest zoom a group fans out.
   markerLayer = (L.markerClusterGroup

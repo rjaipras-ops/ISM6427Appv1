@@ -256,7 +256,7 @@ code { background: var(--line-2); padding: 1px 5px; border-radius: 4px; font-siz
 .stack-pop { padding: 10px 10px 8px; }
 .stack-title { margin: 0; font-size: 14px; }
 .stack-sub { margin: 2px 0 8px; font-size: 12px; }
-.stack-list { max-height: 260px; overflow-y: auto; display: grid; gap: 6px; overscroll-behavior: contain; }
+.stack-list { max-height: min(260px, max(90px, calc(var(--map-h, 700px) - 220px))); overflow-y: auto; display: grid; gap: 6px; overscroll-behavior: contain; }
 .stack-row { display: grid; gap: 1px; text-align: left; width: 100%; background: #f6f7f8; border: 1px solid var(--line); border-radius: 8px; padding: 7px 9px; cursor: pointer; font: inherit; color: var(--ink); }
 .stack-row:hover, .stack-row:focus-visible { border-color: var(--brand); background: var(--brand-tint); }
 .stack-pend { font-weight: 600; color: #5b6772; font-size: 12px; }

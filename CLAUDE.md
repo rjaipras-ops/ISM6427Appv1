@@ -22,7 +22,10 @@ batch contains.
 
 ## Pending for the next deploy
 
-Nothing yet.
+1. Fix for the Dec 16 building pins on phones: tapping "← All N homes here" closed the card instead of showing
+   the list (and on short phones "View on map" for a condo unit closed at once). Map cards now never grow taller
+   than the map, so the card and its pin stay on screen together. Tested with real taps on iPhone 13, iPhone SE,
+   Galaxy S9+ and desktop.
 
 Not a site change (already active, no deploy needed): the daily site check on GitHub
 (.github/workflows/site-check.yml) runs the smoke test against itoured.com at 11:23 UTC, opens or updates a

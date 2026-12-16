@@ -169,7 +169,8 @@
    "file": "https://github.com/rjaipras-ops/ISM6427Appv1/blob/main/.claude/agents/qa-engineer.md",
    "knowledge": [
     "https://github.com/rjaipras-ops/ISM6427Appv1/blob/main/knowledge/qa-engineer/ai-eval.md",
-    "https://github.com/rjaipras-ops/ISM6427Appv1/blob/main/knowledge/qa-engineer/link-sample.md"
+    "https://github.com/rjaipras-ops/ISM6427Appv1/blob/main/knowledge/qa-engineer/link-sample.md",
+    "https://github.com/rjaipras-ops/ISM6427Appv1/blob/main/knowledge/qa-engineer/phone-taps.md"
    ]
   },
   {
