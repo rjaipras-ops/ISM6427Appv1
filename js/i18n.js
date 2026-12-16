@@ -146,7 +146,7 @@ export const ES = {
   "Short sale": "Venta corta (short sale)", "55+ communities": "Comunidades 55+", "Description: pets allowed": "Descripción: se aceptan mascotas",
   "Description: rentals allowed": "Descripción: se permite alquilar", "Ocean view": "Vista al océano", "Water view": "Vista al agua",
   "Golf course view": "Vista al campo de golf", "City / skyline view": "Vista a la ciudad", "Pets allowed (description)": "Se aceptan mascotas (descripción)",
-  "Rentals allowed (description)": "Se permite alquilar (descripción)", "Cheapest first. Tap one to see it.": "Primero las más baratas. Toque una para verla.", "Financing": "Financiamiento", "Assumable loan": "Préstamo asumible",
+  "Rentals allowed (description)": "Se permite alquilar (descripción)", "Cheapest first. Tap one to see it.": "Primero las más baratas. Toque una para verla.", "The MLS gives these homes one map point, often one point for a whole complex. Each shows its own address.": "El MLS ubica estas casas en un mismo punto del mapa, a menudo un solo punto para todo un complejo. Cada una muestra su propia dirección.", "Financing": "Financiamiento", "Assumable loan": "Préstamo asumible",
   "Description: assumable loan": "Descripción: préstamo asumible", "Assumable loan (description)": "Préstamo asumible (descripción)",
   "The description says the seller’s mortgage can be taken over, often at a lower rate. The lender must approve the buyer: confirm the rate and terms with the listing agent.":
     "La descripción dice que la hipoteca del vendedor se puede asumir, a menudo a una tasa más baja. El prestamista debe aprobar al comprador: confirme la tasa y las condiciones con el agente del vendedor.", "Checking flood zones…": "Revisando zonas de inundación…", "Checking descriptions…": "Revisando descripciones…",
@@ -320,6 +320,7 @@ export const PATTERNS = [
   [/^(\d+)\+ baths$/, "$1+ baños"],
   [/^(\d+)\+ bd$/, "$1+ hab."],
   [/^(\d+) homes at this address$/, "$1 casas en esta dirección"],
+  [/^(\d+) homes at this spot$/, "$1 casas en este punto"],
   [/^← All (\d+) homes here$/, "← Las $1 casas de aquí"],
   [/^(\d+)\+ ba$/, "$1+ baños"],
   [/^≤ (\d+) min drive$/, "≤ $1 min en auto"],

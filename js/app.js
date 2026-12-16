@@ -973,7 +973,7 @@ function initMap() {
         chunkedLoading: true, maxClusterRadius: (z) => (z >= 15 ? 34 : 50), showCoverageOnHover: false,
         chunkProgress: (processed, total) => { if (processed >= total && total === markersExpect && markersDone) { const f = markersDone; markersDone = null; f(); } },
         spiderfyOnMaxZoom: true, zoomToBoundsOnClick: false, spiderfyDistanceMultiplier: 2.2,
-        spiderLegPolylineOptions: { weight: 1.5, color: "#0f5f4c", opacity: 0.6 },
+        spiderLegPolylineOptions: { weight: 0, opacity: 0 }, // replaced by lines from each home's real spot
         iconCreateFunction: (c) => L.divIcon({ className: "pin-icon", html: `<div class="pin-cluster">${c.getAllChildMarkers().reduce((n, m) => n + (m.options.homes || 1), 0).toLocaleString("en-US")}</div>`, iconSize: [0, 0] }),
       })
     : L.layerGroup()).addTo(map);
@@ -983,22 +983,31 @@ function initMap() {
   markerLayer.on?.("clusterclick", (e) => {
     const c = e.layer;
     if (markersLoading) return; // pins are still being added (a moment): fanning out now breaks the map library
-    if (markerLayer._spiderfied === c) markerLayer.unspiderfy(); // tapping the fan's center (a ✕) closes it
+    if (markerLayer._spiderfied === c) markerLayer.unspiderfy(); // tapping the fan's (faded) center closes it
     else if (c.getChildCount() <= FAN_MAX || map.getZoom() >= map.getMaxZoom()) c.spiderfy();
     else c.zoomToBounds({ padding: [40, 40] });
   });
-  // While a group is fanned out, the other pins fade so the fanned ones stand out, and there are obvious ways
-  // back: a "✕ Close group" button at the top of the map, a ✕ at the fan's center, a tap on the map, or Esc.
+  // While a group is fanned out, the other pins fade so the fanned ones stand out. Each fanned pin gets a dot on
+  // its home's real spot and a line to it, so the true locations stay visible. Ways back: the "✕ Close group"
+  // button at the top of the map, a tap on the map, or Esc.
   const fanClose = $("#fanClose");
+  let fanSpots = null;
   markerLayer.on?.("spiderfied", (e) => {
     e.markers.forEach((m) => m._icon?.classList.add("is-fanned"));
-    e.cluster._icon?.classList.add("is-fan-center");
+    fanSpots?.remove();
+    fanSpots = L.layerGroup(e.markers.flatMap((m) => {
+      const real = m._preSpiderfyLatlng || m.getLatLng();
+      return [
+        L.polyline([real, m.getLatLng()], { color: "#0f5f4c", weight: 1.5, opacity: 0.7, interactive: false }),
+        L.circleMarker(real, { radius: 4.5, weight: 2, color: "#fff", fillColor: "#0f5f4c", fillOpacity: 1, interactive: false }),
+      ];
+    })).addTo(map);
     $("#map").classList.add("fan-on");
     if (fanClose) fanClose.hidden = false;
   });
   markerLayer.on?.("unspiderfied", (e) => {
     e.markers.forEach((m) => m._icon?.classList.remove("is-fanned"));
-    e.cluster._icon?.classList.remove("is-fan-center");
+    fanSpots?.remove(); fanSpots = null;
     $("#map").classList.remove("fan-on");
     if (fanClose) fanClose.hidden = true;
   });
@@ -1107,7 +1116,7 @@ function stackMarker(group) {
     iconSize: [0, 0],
   });
   const m = L.marker([homes[0].Latitude, homes[0].Longitude], { icon, riseOnHover: true, keyboard: true, homes: homes.length,
-    title: `${homes.length} homes at this address` });
+    title: stackTitle(homes) });
   m.stackIds = ids;
   m.bindPopup(() => stackPopupHTML(m), POP_OPTS)
     .on("popupclose", () => { m.stackFocus = null; })
@@ -1116,6 +1125,14 @@ function stackMarker(group) {
   markerCache.set(cacheKey, { key, m });
   return m;
 }
+/** Homes share a pin when the MLS gives them the exact same map point. Usually that is one building, but for
+ *  some complexes the MLS uses one point for several buildings; then the street numbers differ. */
+function oneAddress(homes) {
+  const keys = new Set(homes.filter((l) => !l.AddressHidden && l.StreetAddress)
+    .map((l) => l.StreetAddress.toLowerCase().split(/\s+/).slice(0, 2).join(" ")));
+  return keys.size <= 1;
+}
+function stackTitle(homes) { return `${homes.length} homes at this ${oneAddress(homes) ? "address" : "spot"}`; }
 /** A building pin's card: the list of its homes, or one home's card with a way back to the list. */
 function stackPopupHTML(m) {
   const homes = m.stackIds.map((id) => S.byId.get(id)).filter(Boolean);
@@ -1123,7 +1140,7 @@ function stackPopupHTML(m) {
   if (focus) {
     return `<div class="map-pop"><button class="linkbtn stack-back" type="button" data-stack-back>← All ${homes.length} homes here</button>${cardHTML(focus, { compact: true })}</div>`;
   }
-  return `<div class="map-pop stack-pop"><p class="stack-title"><b>${homes.length} homes at this address</b></p><p class="muted stack-sub">Cheapest first. Tap one to see it.</p>
+  return `<div class="map-pop stack-pop"><p class="stack-title"><b>${stackTitle(homes)}</b></p>${oneAddress(homes) ? "" : '<p class="muted stack-sub">The MLS gives these homes one map point, often one point for a whole complex. Each shows its own address.</p>'}<p class="muted stack-sub">Cheapest first. Tap one to see it.</p>
     <div class="stack-list">${homes.map((l) => `<button class="stack-row${l.demo.StandardStatus !== "Active" ? " is-pending" : ""}" type="button" data-stack-pick="${l.ListingId}">
       <span class="stack-price">${fmt$(l.ListPrice)}${S.summaries[l.ListingId] ? ' <span class="star">★</span>' : ""}${l.demo.StandardStatus !== "Active" ? ' <span class="stack-pend">Pending</span>' : ""}</span>
       <span class="stack-facts facts">${factsHTML(l, "card")}</span>
