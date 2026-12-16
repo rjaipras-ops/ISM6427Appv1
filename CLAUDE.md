@@ -48,6 +48,8 @@ own phone before a batch goes live.
 4. Listing page: Key facts (HOA, taxes, year built and the rest) moved up to the first section, above Construction,
    and shows two facts per row on phones (owner report: too much scrolling to see the HOA). On an iPhone the HOA
    is now about 970 px down the page instead of about 4,350.
+5. Listing page: Features no longer repeats "CBS (concrete block) construction" or "Impact windows & doors" when the
+   Construction section already shows them, and Construction no longer prints "CBS" again under "Concrete block (CBS)".
 
 Not a site change (already active, no deploy needed): the daily site check on GitHub
 (.github/workflows/site-check.yml) runs the smoke test against itoured.com at 11:23 UTC, opens or updates a

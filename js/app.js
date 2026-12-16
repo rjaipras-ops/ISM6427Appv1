@@ -1329,7 +1329,7 @@ function structureHTML(l) {
     ? `<small class="muted">County: built ${p.YearBuilt}${p.EffectiveYearBuilt && p.EffectiveYearBuilt !== p.YearBuilt ? `, effective ${p.EffectiveYearBuilt}` : ""}</small>` : "";
   const loading = isMls(l) && !S.details.get(l.ListingId)?.fields;
   const items = [
-    ["Construction", type ? `${esc(type)}${d.Construction && d.Construction.toLowerCase() !== type.toLowerCase() ? `<small class="muted">${esc(d.Construction)}</small>` : ""}` : (loading ? `<span class="muted">Loading…</span>` : `<span class="muted">Not listed</span>`)],
+    ["Construction", type ? `${esc(type)}${d.Construction && !type.toLowerCase().includes(d.Construction.trim().toLowerCase()) ? `<small class="muted">${esc(d.Construction)}</small>` : ""}` : (loading ? `<span class="muted">Loading…</span>` : `<span class="muted">Not listed</span>`)],
     ["Year built", year ? `${year}${age >= 0 ? ` <span class="muted">· ${age} yr${age === 1 ? "" : "s"} old</span>` : ""}${county}` : `<span class="muted">Not listed</span>`],
     d.Roof && ["Roof", esc(d.Roof)],
     (d.StormProtection || d.ImpactWindows) && ["Storm protection", esc(d.StormProtection || "Impact windows")],
@@ -1818,11 +1818,13 @@ function renderDetail(l) {
     ["Est. tax after purchase", fmt$(d.TaxAnnualAmount) + "/yr " + est],
     ["Style", d.ArchitecturalStyle + " " + est],
   ];
+  const hasStructure = l.PropertyType !== "Land"; // structureHTML shows a Construction section
   const features = [
     d.PoolPrivateYN && "Private pool", d.WaterfrontYN && "Waterfront", d.View && `${esc(d.View)} view`,
     d.FireplaceYN && "Fireplace", d.CentralAir && "Central air", d.GatedCommunity && "Gated community",
-    d.SolarPanels && "Solar panels", d.ImpactWindows && "Impact windows & doors",
-    d.CBS && "CBS (concrete block) construction", d.ShortTermRental && "Short-term rentals allowed",
+    // Concrete block and impact glass already show in the Construction section, so they aren't repeated here.
+    d.SolarPanels && "Solar panels", d.ImpactWindows && !hasStructure && "Impact windows & doors",
+    d.CBS && !(hasStructure && constructionType(d.Construction)) && "CBS (concrete block) construction", d.ShortTermRental && "Short-term rentals allowed",
     d.BoatDock && "Private boat dock", d.OceanAccess && "Ocean access", d.GolfCommunity && "Golf community", d.EVCharging && "EV charging", d.VirtualTour && "Virtual tour available",
     d.NewConstructionYN && "New construction", d.SeniorCommunityYN && "55+ community",
   ].filter(Boolean);
