@@ -1,4 +1,5 @@
 import * as store from "./store.js";
+import { groupBySpot } from "./spots.js";
 import {
   PRICE_STEPS, SQFT_STEPS, LOT_STEPS, LOT_LABELS, HOME_TYPES, SEGMENTS, DRAWER_KEYS,
   defaults, matches, sortListings, toQuery, fromQuery, chipsFor, shortMoney, cutPct, annotateArea, MOTIVATED_PHRASES,
@@ -1057,14 +1058,8 @@ function renderMarkers(rows, fit) {
   markerLayer.clearLayers(); markers.clear();
   if (focusPin) { focusPin.remove(); focusPin = null; }
   const batch = [];
-  // Homes at the same point (a condo building's units): one pin with a list of them, not a pile of pins.
-  const spots = new Map();
-  for (const l of rows) {
-    const k = spotKey(l);
-    const list = spots.get(k);
-    if (list) list.push(l); else spots.set(k, [l]);
-  }
-  for (const group of spots.values()) {
+  // Homes at the same point (a condo building's units, within a few meters): one pin with a list of them.
+  for (const group of groupBySpot(rows)) {
     if (group.length > 1) { const m = stackMarker(group); batch.push(m); for (const l of group) markers.set(l.ListingId, m); continue; }
     const l = group[0];
     const reviewed = !!S.summaries[l.ListingId];
@@ -1099,7 +1094,6 @@ let markersDone = null, markersExpect = -1; // called by the cluster layer when 
 // The pin that holds a home (its own, or its building's).
 const pinSel = (id) => `.pin[data-ids~="${String(id).replace(/[^\w-]/g, "")}"]`;
 // Same point on the map (about a meter): the units of one building.
-const spotKey = (l) => `${Number(l.Latitude).toFixed(5)},${Number(l.Longitude).toFixed(5)}`;
 const POP_OPTS = { closeButton: false, offset: [0, -6], maxWidth: 320, autoPanPaddingTopLeft: [12, 64], autoPanPaddingBottomRight: [12, 24] };
 /** One pin for several homes at the same point: the lowest price and "+N"; its card lists them all. */
 function stackMarker(group) {
