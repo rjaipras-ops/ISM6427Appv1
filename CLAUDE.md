@@ -22,14 +22,7 @@ batch contains.
 
 ## Pending for the next deploy
 
-1. Map: homes within 3 m of each other share one building pin (js/spots.js), instead of rounding coordinates,
-   which split about 1,000 homes from their building when they fell on either side of a rounding line (owner found
-   one at Whitehall Village, West Palm Beach: 3521 Village Blvd was on its own pin next to its building's list).
-2. Recent searches: tapping the empty search box lists the last 6 searches (kept only in the visitor's browser,
-   never sent anywhere; "Clear" empties it); tapping one runs it again. Spanish heading. Privacy page line updated.
-   Also: the search bar's dropdowns now draw above the map's zoom buttons on desktop (they were drawn under them).
-3. Map fans: the lines from each home's real spot to its price no longer cross (each home gets the slot that keeps
-   the lines shortest; js/spots.js fanOrder). Test on the same view: 204 crossings on the live site, 0 after.
+Nothing yet.
 
 Not a site change (already active, no deploy needed): the daily site check on GitHub
 (.github/workflows/site-check.yml) runs the smoke test against itoured.com at 11:23 UTC, opens or updates a
@@ -38,7 +31,9 @@ Not a site change (already active, no deploy needed): the daily site check on Gi
 Held back by the owner (Dec 10): the rental income filter (reported rent and gross yield, index schema 8),
 commit 7569754, pending the owner's IDX research. See knowledge/idx-compliance-expert/open-questions.md.
 
-(Last deploy, Dec 16 2026, second: map groups fan out at the same zoom with dots on each home's real spot, a
+(Last deploy, Dec 16 2026, third: building pins grouped by real distance (3 m), recent searches in the search box,
+dropdowns above the map's zoom buttons, fan lines that never cross.
+Before that, Dec 16 2026, second: map groups fan out at the same zoom with dots on each home's real spot, a
 "✕ Close group" button, "homes at this spot" wording when addresses differ, and the phone fix for building cards.
 Earlier Dec 16: map shows one pin per building with a list of its homes, so no pin hides under another.
 Before that, Dec 15: the reload fix, the browser error log with Admin > Site health, and itoured.com/team, the temporary
@@ -63,6 +58,7 @@ Deploy log (billing period from Dec 12, 2026):
 - Dec 15 2026 (reload fix, error log and Site health, temporary agent team demo)
 - Dec 16 2026 (one map pin per building, no hidden pins)
 - Dec 16 2026, second (map fan-out at same zoom, real-spot dots, Close group, phone fix for building cards)
+- Dec 16 2026, third (building pins by distance, recent searches, no crossing fan lines)
 
 Previous period (to Dec 11): Nov 25, Nov 26, Nov 27, Dec 3 (x2), Dec 9 (x2), Dec 10 (x3), Dec 11 (x2).
 
