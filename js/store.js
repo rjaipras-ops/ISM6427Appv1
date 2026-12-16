@@ -14,6 +14,7 @@ const KEYS = {
   user: "toured.user",
   reviews: "toured.reviews.sfl", // bumped when sample data changed
   saved: "toured.saved",
+  savedSearches: "toured.savedSearches",
   helpful: "toured.helpful",
 };
 
@@ -458,10 +459,27 @@ export function toggleSaved(listingId) {
 export async function syncSaved() {
   if (!remote || !remoteUser) return getSaved();
   try {
-    const { ids } = await api("/api/saved", { method: "POST", body: JSON.stringify({ add: [...getSaved()] }) });
+    const { ids, searches } = await api("/api/saved", { method: "POST", body: JSON.stringify({ add: [...getSaved()], addSearches: getSavedSearches() }) });
     write(KEYS.saved, ids);
+    if (Array.isArray(searches)) write(KEYS.savedSearches, searches);
   } catch { /* keep this browser's list */ }
   return getSaved();
+}
+
+/* ---------------- Saved searches ---------------- */
+// Each is a set of filters written as a URL query (see toQuery in filters.js), newest first.
+export const MAX_SAVED_SEARCHES = 20;
+export function getSavedSearches() {
+  const a = read(KEYS.savedSearches, []);
+  return Array.isArray(a) ? a.filter((q) => typeof q === "string" && q).slice(0, MAX_SAVED_SEARCHES) : [];
+}
+/** Saves or un-saves a search; returns true when it is now saved. */
+export function setSearchSaved(qs, on) {
+  const list = getSavedSearches().filter((q) => q !== qs);
+  if (on) list.unshift(qs);
+  write(KEYS.savedSearches, list.slice(0, MAX_SAVED_SEARCHES));
+  if (remote && remoteUser) api("/api/saved", { method: "POST", body: JSON.stringify(on ? { addSearches: [qs] } : { removeSearches: [qs] }) }).catch(() => {});
+  return on;
 }
 export const savesFollowAccount = () => remote;
 

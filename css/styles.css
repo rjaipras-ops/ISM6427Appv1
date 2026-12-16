@@ -102,8 +102,32 @@ code { background: var(--line-2); padding: 1px 5px; border-radius: 4px; font-siz
 .recent-list { list-style: none; margin: 0; padding: 0; }
 .recent-item { display: flex; align-items: center; gap: 10px; width: 100%; padding: 10px 14px; border: 0; background: none; font: inherit; color: var(--ink); text-align: left; cursor: pointer; }
 .recent-item:hover, .recent-item:focus-visible { background: var(--brand-tint); }
-.recent-item svg { color: var(--ink-3); flex: none; }
-.recent-item span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.recent-row { display: flex; align-items: center; }
+.recent-row .recent-item { flex: 1; min-width: 0; }
+.recent-item > svg { color: var(--ink-3); flex: none; }
+.recent-row.is-saved .recent-item > svg { color: #d4a017; }
+.recent-label { min-width: 0; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; line-height: 1.35; }
+.recent-dot { color: var(--ink-3); }
+.recent-star { flex: none; display: grid; place-items: center; width: 44px; height: 44px; margin-right: 4px; border: 0; border-radius: 50%; background: none; color: var(--ink-3); cursor: pointer; }
+.recent-star:hover, .recent-star:focus-visible { background: var(--brand-tint); }
+.recent-star[aria-pressed="true"] { color: #d4a017; }
+.recent-sec + .recent-sec:not([hidden]) { border-top: 1px solid var(--line, #e5e7eb); padding-top: 6px; margin-top: 4px; }
+.save-search .share-ico svg { display: block; }
+.save-search.is-on { color: #8a6100; border-color: #e9c46a; background: #fff8e6; }
+.save-search.is-on .share-ico { color: #d4a017; }
+.saved-searches { margin: 6px 0 22px; }
+/* Phones: with "Save search" showing, Share becomes just its icon and the word "Sort" is hidden (the menu keeps
+   it as its name), so the sort menu keeps room for its choice. */
+@media (max-width: 480px) {
+  .list-tools:has(.save-search:not([hidden])) .share-search { width: 40px; padding: 0; justify-content: center; }
+  .list-tools:has(.save-search:not([hidden])) .share-search .share-txt,
+  .list-tools:has(.save-search:not([hidden])) .sort-word { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .list-tools .save-search { padding: 0 12px; }
+}
+@media (max-width: 350px) { .list-tools:has(.save-search:not([hidden])) { flex-direction: row; flex-wrap: wrap; justify-content: flex-start; } .list-tools:has(.save-search:not([hidden])) .sort { flex-basis: 100%; } }
+.saved-searches h2, .saved-homes-h { font-size: 18px; margin: 0 0 8px; }
+.saved-searches .recent-list { border: 1px solid var(--line, #e5e7eb); border-radius: 12px; background: var(--card, #fff); }
+.saved-searches .recent-row + .recent-row { border-top: 1px solid var(--line, #e5e7eb); }
 
 .filterbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .pill {

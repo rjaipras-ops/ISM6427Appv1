@@ -25,6 +25,10 @@ batch contains.
 1. Recent searches fix: the list showed only when the search box was empty, but a search stays in the box, so on
    phones it never appeared (owner report). Now tapping the box always lists them, typing narrows them to matches,
    and pressing search closes the keyboard.
+2. Saved searches and filter sets: recent searches now keep the whole set of filters (place, beds, home type,
+   price, No 55+ and the rest), and one tap puts them all back. A "Save search" button by the results (★) keeps a
+   search for good: saved searches show at the top of the search box list and on the Saved tab, and follow the
+   account when signed in (/api/saved, saved-searches/<userId>). Privacy page updated to say so.
 
 Not a site change (already active, no deploy needed): the daily site check on GitHub
 (.github/workflows/site-check.yml) runs the smoke test against itoured.com at 11:23 UTC, opens or updates a

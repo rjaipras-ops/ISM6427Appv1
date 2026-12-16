@@ -393,6 +393,7 @@ function syncControls() {
   $("#moreCount").hidden = !moreN; $("#moreCount").textContent = moreN;
   $("#moreBtn").classList.toggle("is-set", moreN > 0);
   $("#boundsToggle").checked = !!f.bounds;
+  syncSaveSearchBtn();
   syncRanges(f);
   drawHistogram();
 }
@@ -403,31 +404,113 @@ const insight = { timer: 0, last: "", text: "", unmet: null };
 function sendInsight(ev) {
   try { fetch("/api/insights", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(ev), keepalive: true }).catch(() => {}); } catch { /* ignore */ }
 }
-/* Recent searches: the last few things typed in the search box, kept only in this browser (never sent anywhere). */
+/* Recent and saved searches: whole filter sets, kept in this browser (saved ones also on the account when signed in).
+   A search is stored as its filters written as a URL query, the same text the address bar shows (map area and sort
+   order left out). Recent searches made before filters were kept are plain typed text. */
 const RECENT_KEY = "toured.recentSearches", RECENT_MAX = 6;
+const CLOCK_SVG = `<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 7.5V12l3 2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>`;
+const starSvg = (on) => `<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="m12 3.6 2.6 5.3 5.8.8-4.2 4.1 1 5.8L12 16.9l-5.2 2.7 1-5.8-4.2-4.1 5.8-.8z" fill="${on ? "currentColor" : "none"}" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>`;
+// Entries are { qs } (filters) or { text } (typed before filter sets were kept).
 function recentSearches() {
   try {
     const list = JSON.parse(localStorage.getItem(RECENT_KEY) || "[]");
-    return Array.isArray(list) ? list.filter((t) => typeof t === "string" && t.trim()).slice(0, RECENT_MAX) : [];
+    if (!Array.isArray(list)) return [];
+    return list.map((e) => (typeof e === "string" ? (e.trim() ? { text: e } : null) : e && typeof e.qs === "string" && e.qs ? { qs: e.qs } : null))
+      .filter(Boolean).slice(0, RECENT_MAX);
   } catch { return []; }
 }
-function addRecentSearch(text) {
-  text = String(text).replace(/\s+/g, " ").trim().slice(0, 120);
-  if (text.length < 2) return;
-  const list = [text, ...recentSearches().filter((t) => t.toLowerCase() !== text.toLowerCase())].slice(0, RECENT_MAX);
-  try { localStorage.setItem(RECENT_KEY, JSON.stringify(list)); } catch { /* private mode */ }
-}
+function writeRecent(list) { try { localStorage.setItem(RECENT_KEY, JSON.stringify(list.slice(0, RECENT_MAX).map((e) => (e.qs ? { qs: e.qs } : e.text)))); } catch { /* private mode */ } }
 function clearRecentSearches() { try { localStorage.removeItem(RECENT_KEY); } catch { /* private mode */ } }
+/** The current filters as a saved-search query, or "" when nothing is chosen. */
+function searchQuery(f = S.f) {
+  const g = { ...f, bounds: null, sort: defaults().sort };
+  if (g.q && g.q.trim().length < 3) g.q = ""; // half-typed
+  return chipsFor(g).length ? toQuery(g) : "";
+}
+/** The words shown for a search: its filters, as on the filter chips. */
+function searchParts(qs) {
+  const f = fromQuery(qs);
+  return chipsFor(f).map((c) => ("q" in c.clear ? { text: f.q, own: true } : { text: c.label }));
+}
+const partsHTML = (parts) => parts.map((p) => (p.own ? `<span translate="no">${esc(p.text)}</span>` : `<span>${esc(p.text)}</span>`)).join(`<span class="recent-dot" aria-hidden="true"> · </span>`);
+// The recent entry this visit is building: changing filters updates it; a typed search, a reset, or picking
+// another search starts or switches entries.
+const recentVisit = { qs: null, timer: 0 };
+function noteRecent() {
+  clearTimeout(recentVisit.timer);
+  recentVisit.timer = setTimeout(saveRecent, 2500);
+}
+function startRecent() { saveRecent(); recentVisit.qs = null; }
+function saveRecent() {
+  if (!recentVisit.timer) return;
+  clearTimeout(recentVisit.timer); recentVisit.timer = 0;
+  const qs = searchQuery();
+  if (!qs) return;
+  // A different place typed in the box is a new search, not a change to the last one.
+  const prevQ = recentVisit.qs ? fromQuery(recentVisit.qs).q.toLowerCase() : "", q = S.f.q.toLowerCase();
+  if (prevQ && q && !q.startsWith(prevQ) && !prevQ.startsWith(q)) recentVisit.qs = null;
+  writeRecent([{ qs }, ...recentSearches().filter((e) => e.qs !== qs && (!recentVisit.qs || e.qs !== recentVisit.qs))]);
+  recentVisit.qs = qs;
+}
+addEventListener("pagehide", saveRecent);
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") saveRecent(); });
+
 function showRecent(typed = "") {
-  const pop = $("#recentPop"), t = String(typed).trim().toLowerCase();
-  const list = recentSearches().filter((s) => !t || (s.toLowerCase().includes(t) && s.toLowerCase() !== t));
-  if (!pop || !list.length) { hideRecent(); return; }
-  $("#recentList").innerHTML = list.map((t) => `<li><button type="button" class="recent-item" data-recent="${esc(t)}">
-    <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 7.5V12l3 2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
-    <span translate="no">${esc(t)}</span></button></li>`).join("");
-  pop.hidden = false;
+  const pop = $("#recentPop"); if (!pop) return;
+  const t = String(typed).trim().toLowerCase();
+  const label = (e) => (e.qs ? searchParts(e.qs).map((p) => p.text).join(" ") : e.text).toLowerCase();
+  const fits = (e) => !t || (label(e).includes(t) && label(e) !== t);
+  const saved = store.getSavedSearches();
+  const savedSet = new Set(saved);
+  const savedRows = saved.map((qs) => ({ qs })).filter(fits);
+  const recentRows = recentSearches().filter((e) => !savedSet.has(e.qs)).filter(fits);
+  const row = (e, on) => {
+    const parts = e.qs ? searchParts(e.qs) : [{ text: e.text, own: true }];
+    if (!parts.length) return "";
+    const run = e.qs ? `data-run-qs="${esc(e.qs)}"` : `data-run-text="${esc(e.text)}"`;
+    const star = e.qs ? `<button type="button" class="recent-star" data-star-qs="${esc(e.qs)}" aria-pressed="${on}" aria-label="${on ? "Remove from saved searches" : "Save this search"}">${starSvg(on)}</button>` : "";
+    return `<li class="recent-row${on ? " is-saved" : ""}"><button type="button" class="recent-item" ${run}>${on ? starSvg(true) : CLOCK_SVG}<span class="recent-label">${partsHTML(parts)}</span></button>${star}</li>`;
+  };
+  $("#savedSearchList").innerHTML = savedRows.map((e) => row(e, true)).join("");
+  $("#recentList").innerHTML = recentRows.map((e) => row(e, false)).join("");
+  $("#savedSearchSec").hidden = !savedRows.length;
+  $("#recentSec").hidden = !recentRows.length;
+  pop.hidden = !savedRows.length && !recentRows.length;
 }
 function hideRecent() { const pop = $("#recentPop"); if (pop) pop.hidden = true; }
+/** Puts a saved or recent search's filters back, exactly as they were. */
+function runSavedSearch(qs) {
+  saveRecent();
+  const f = { ...fromQuery(qs), bounds: null };
+  const commute = f.commuteQ && S.features?.commute ? [f.commuteQ, f.commuteMin || 30, f.commuteMode || "drive"] : null;
+  if (f.commuteQ && !commute) { f.commuteQ = ""; f.commuteMin = null; f.commuteMode = ""; }
+  if (location.hash !== "#/" && location.hash !== "") location.hash = "#/";
+  hideSearchNote();
+  S.f = { ...f, sort: S.f.sort };
+  recentVisit.qs = qs;
+  setFilters({});
+  if (commute) applyCommute(...commute, { quiet: true });
+}
+/** The "Save search" button by the results: shown once any filter is chosen. */
+function syncSaveSearchBtn() {
+  const b = $("#saveSearchBtn"); if (!b) return;
+  const qs = searchQuery();
+  b.hidden = !qs;
+  if (!qs) return;
+  const on = store.getSavedSearches().includes(qs);
+  b.setAttribute("aria-pressed", String(on));
+  b.classList.toggle("is-on", on);
+  b.querySelector(".share-ico").innerHTML = starSvg(on);
+  b.querySelector(".share-txt").textContent = on ? "Search saved" : "Save search";
+  b.setAttribute("aria-label", on ? "Remove from saved searches" : "Save this search");
+}
+function toggleSavedSearch(qs) {
+  const on = store.setSearchSaved(qs, !store.getSavedSearches().includes(qs));
+  syncSaveSearchBtn();
+  if (location.hash === "#/saved") renderSaved();
+  toast(on ? "Search saved. Tap the search box to see it." : "Removed from saved searches");
+  return on;
+}
 function noteSearch(text) {
   if (text) insight.text = String(text).slice(0, 120);
   clearTimeout(insight.timer);
@@ -448,7 +531,7 @@ function noteSearch(text) {
 
 function setFilters(patch, { fromMap = false } = {}) {
   Object.assign(S.f, patch);
-  if (!fromMap) noteSearch();
+  if (!fromMap) { noteSearch(); noteRecent(); }
   const qs = toQuery(S.f);
   history.replaceState(null, "", `${location.pathname}${qs ? "?" + qs : ""}${location.hash}`);
   syncControls();
@@ -740,7 +823,7 @@ function wireEvents() {
     e.preventDefault();
     clearTimeout(qTimer);
     const text = $("#q").value.trim();
-    if (text) { noteSearch(text); addRecentSearch(text); }
+    if (text) { noteSearch(text); startRecent(); }
     hideRecent();
     $("#q").blur(); // closes the phone keyboard so the results show (a later tap on the box lists recent searches)
     const r = parseSearch(text, searchPlaces());
@@ -752,34 +835,33 @@ function wireEvents() {
     if (r.isPrompt) applyPhraseSearch(r);
     else { hideSearchNote(); setFilters({ q: text, bounds: null }); }
   });
-  // Recent searches: kept only in this browser. Tapping the empty search box lists them; tapping one runs it again.
+  // Saved and recent searches: tapping the search box lists them (even with a search already in it); typing
+  // narrows them to the ones that match; tapping one puts its filters back; the star saves or un-saves it.
   const q = $("#q");
   let recentHide;
-  // Tapping the box lists them all, even with a search already in it; typing narrows them to the ones that match.
   q.addEventListener("focus", () => { clearTimeout(recentHide); showRecent(); });
   q.addEventListener("click", () => { if ($("#recentPop").hidden) showRecent(); });
   q.addEventListener("input", () => showRecent(q.value));
   q.addEventListener("keydown", (e) => { if (e.key === "Escape") hideRecent(); });
-  q.addEventListener("blur", () => {
-    recentHide = setTimeout(hideRecent, 150);
-    // A place typed without pressing Enter (the list filters as you type) counts once it's applied.
-    const text = q.value.trim();
-    if (text.length >= 3 && text === S.f.q) addRecentSearch(text);
-  });
-  // pointerdown (before the box loses focus) so a tap on a past search isn't lost.
+  q.addEventListener("blur", () => { recentHide = setTimeout(hideRecent, 150); });
+  // pointerdown (before the box loses focus) so a tap on a search isn't lost.
   $("#recentPop").addEventListener("pointerdown", (e) => e.preventDefault());
   $("#recentPop").addEventListener("click", (e) => {
-    if (e.target.closest("[data-recent-clear]")) { clearRecentSearches(); hideRecent(); return; }
-    const b = e.target.closest("[data-recent]");
+    if (e.target.closest("[data-recent-clear]")) { clearRecentSearches(); recentVisit.qs = null; showRecent(q.value === S.f.q ? "" : q.value); return; }
+    const star = e.target.closest("[data-star-qs]");
+    if (star) { toggleSavedSearch(star.dataset.starQs); showRecent(q.value === S.f.q ? "" : q.value); return; }
+    const b = e.target.closest("[data-run-qs], [data-run-text]");
     if (!b) return;
-    q.value = b.dataset.recent;
     hideRecent();
-    $("#searchForm").requestSubmit();
+    if (b.dataset.runText != null) { q.value = b.dataset.runText; $("#searchForm").requestSubmit(); return; }
+    q.blur();
+    runSavedSearch(b.dataset.runQs);
   });
+  $("#saveSearchBtn").addEventListener("click", () => { const qs = searchQuery(); if (qs) toggleSavedSearch(qs); });
   $("#nlNote").addEventListener("click", (e) => { if (e.target.closest("[data-nlclose]")) hideSearchNote(); });
   $("#sort").addEventListener("change", (e) => setFilters({ sort: e.target.value }));
 
-  const reset = () => { S.f = defaults(); hideSearchNote(); setFilters({}); };
+  const reset = () => { startRecent(); S.f = defaults(); hideSearchNote(); setFilters({}); };
   $("#resetBtn").addEventListener("click", reset);
   $("#drawerReset").addEventListener("click", reset);
   document.addEventListener("click", (e) => { if (e.target.closest("[data-action=reset]")) reset(); });
@@ -3209,13 +3291,23 @@ async function syncSaves() {
   $$(".save-btn").forEach((x) => { const on = S.saved.has(x.dataset.id); x.setAttribute("aria-pressed", String(on)); x.setAttribute("aria-label", on ? "Remove from saved" : "Save home"); });
   if (location.hash === "#/saved") renderSaved();
 }
+document.addEventListener("click", (e) => {
+  if (!e.target.closest("#view-saved")) return;
+  const star = e.target.closest("[data-star-qs]");
+  if (star) { toggleSavedSearch(star.dataset.starQs); return; }
+  const run = e.target.closest("[data-run-qs]");
+  if (run) runSavedSearch(run.dataset.runQs);
+});
 function renderSaved() {
   const rows = S.listings.filter((l) => S.saved.has(l.ListingId));
   const gone = S.saved.size - rows.length; // saved homes that are no longer for sale
   const synced = store.savesFollowAccount() && S.user;
   const keep = store.savesFollowAccount() && !S.user
-    ? `<div class="keep-saves"><p>${rows.length ? "<b>Keep these homes.</b> Saves live only in this browser until you sign in. Sign in to keep them and see them on your other devices." : "Saved homes on your account? Sign in to see them here."}</p><button class="btn" type="button" data-signin>Sign in</button></div>` : "";
-  $("#view-saved").innerHTML = `<h1>Saved homes</h1><p class="muted" style="margin-bottom:18px">${rows.length} saved · ${synced ? "kept on your account" : "stored in this browser"}${gone > 0 ? ` · ${gone} no longer for sale` : ""}</p>
+    ? `<div class="keep-saves"><p>${rows.length ? "<b>Keep these homes.</b> Saves live only in this browser until you sign in. Sign in to keep them and see them on your other devices." : (store.getSavedSearches().length ? "Saved homes and searches on your account? Sign in to see them here." : "Saved homes on your account? Sign in to see them here.")}</p><button class="btn" type="button" data-signin>Sign in</button></div>` : "";
+  const searches = store.getSavedSearches().map((qs) => ({ qs, parts: searchParts(qs) })).filter((x) => x.parts.length);
+  const searchesHTML = searches.length ? `<section class="saved-searches" aria-labelledby="savedSearchesTitle"><h2 id="savedSearchesTitle">Saved searches</h2>
+    <ul class="recent-list">${searches.map((x) => `<li class="recent-row is-saved"><button type="button" class="recent-item" data-run-qs="${esc(x.qs)}">${starSvg(true)}<span class="recent-label">${partsHTML(x.parts)}</span></button><button type="button" class="recent-star" data-star-qs="${esc(x.qs)}" aria-pressed="true" aria-label="Remove from saved searches">${starSvg(true)}</button></li>`).join("")}</ul></section>` : "";
+  $("#view-saved").innerHTML = `${searchesHTML ? `<h1>Saved</h1>${searchesHTML}<h2 class="saved-homes-h">Saved homes</h2>` : "<h1>Saved homes</h1>"}<p class="muted" style="margin-bottom:18px">${rows.length} saved · ${synced ? "kept on your account" : "stored in this browser"}${gone > 0 ? ` · ${gone} no longer for sale` : ""}</p>
     ${keep}
     ${rows.length ? `<div class="cards">${rows.map((l) => cardHTML(l)).join("")}</div>` : `<div class="empty"><h2>Nothing saved yet</h2><p>Tap the heart on any home to keep it here.</p><a class="btn" href="#/" style="text-decoration:none;display:inline-block">Browse homes</a></div>`}`;
 }

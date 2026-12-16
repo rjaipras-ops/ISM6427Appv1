@@ -19,6 +19,7 @@ import authMe from "../netlify/functions/auth-me.mjs";
 import authGoogle from "../netlify/functions/auth-google.mjs";
 import authLogout from "../netlify/functions/auth-logout.mjs";
 import authDev from "../netlify/functions/auth-dev.mjs";
+import savedFn from "../netlify/functions/saved.mjs";
 import reviews from "../netlify/functions/reviews.mjs";
 import idxSearch from "../netlify/functions/idx-search.mjs";
 import propertyHistory from "../netlify/functions/property-history.mjs";
@@ -83,6 +84,7 @@ const routes = [
   [/^\/api\/auth\/google$/, authGoogle],
   [/^\/api\/auth\/logout$/, authLogout],
   [/^\/api\/auth\/dev$/, authDev],
+  [/^\/api\/saved$/, savedFn],
   [/^\/api\/reviews$/, reviews],
   [/^\/api\/admin\/reviews$/, adminReviews],
   [/^\/api\/admin\/settings$/, adminSettings],

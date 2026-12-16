@@ -22,3 +22,24 @@ export async function updateSaved(userId, { add, remove } = {}) {
   await setJSON(`saved/${userId}`, { ids: capped, updatedAt: new Date().toISOString() });
   return capped;
 }
+
+// Saved searches: each is a set of filters written as a URL query (what the address bar shows for a
+// search, map area left out). Stored privately under saved-searches/<userId>.
+export const MAX_SEARCHES = 20;
+const validQs = (q) => typeof q === "string" && q.length > 0 && q.length <= 800 && /^[A-Za-z0-9*\-._%+=&~]+$/.test(q);
+const cleanQs = (a) => (Array.isArray(a) ? a.filter(validQs).slice(0, MAX_SEARCHES * 2) : []);
+
+export async function getSavedSearches(userId) {
+  const rec = await getJSON(`saved-searches/${userId}`);
+  return Array.isArray(rec?.searches) ? rec.searches.filter(validQs) : [];
+}
+
+/** Adds and removes searches; returns the full list (newest first, capped). */
+export async function updateSavedSearches(userId, { add, remove } = {}) {
+  const have = await getSavedSearches(userId);
+  const drop = new Set(cleanQs(remove));
+  const added = cleanQs(add).filter((q) => !drop.has(q));
+  const out = [...new Set([...added, ...have.filter((q) => !drop.has(q))])].slice(0, MAX_SEARCHES);
+  await setJSON(`saved-searches/${userId}`, { searches: out, updatedAt: new Date().toISOString() });
+  return out;
+}
