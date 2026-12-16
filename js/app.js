@@ -1894,14 +1894,14 @@ function renderDetail(l) {
           <div class="keyfacts">${keyFacts.map(([k, v]) => `<div class="kf"><div><small>${k}</small><strong>${v}</strong></div></div>`).join("")}</div>
         </section>
         ${structureHTML(l)}
+        ${reviewsSection}
+        ${publicRecordsHTML(l)}
+        ${mls ? `<section class="section idx-attrib-sec" aria-label="Listing brokerage">${idxAttributionHTML(l)}</section>` /* listing brokerage, MLS # and update times, its own block right above the description */ : ""}
         <section class="section" id="about">
           <h2>About this home</h2>
           <p id="remarks" class="remarks-clamp" translate="no">${esc(remarks)}</p>
           <button type="button" class="linkbtn remarks-more" id="remarksMore" hidden aria-expanded="false" aria-controls="remarks">Show more</button>
-          ${mls ? idxAttributionHTML(l) /* as on Zillow: listing brokerage, MLS # and update times right under the description */ : ""}
         </section>
-        ${reviewsSection}
-        ${publicRecordsHTML(l)}
         ${floodHTML(l)}
         <div id="placesSlot"></div>
         <div id="schoolsSlot"></div>

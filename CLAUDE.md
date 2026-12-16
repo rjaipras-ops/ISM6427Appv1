@@ -52,11 +52,11 @@ own phone before a batch goes live.
    Construction section already shows them, and Construction no longer prints "CBS" again under "Concrete block (CBS)".
 6. Listing page: "View on map" now says "View on iToured map" (Spanish "Ver en el mapa de iToured"), so it isn't
    confused with "Open in Google Maps" next to it.
-7. Listing page, arranged like Zillow's: "About this home" moved up (order now Key facts, Construction, About this
-   home, Tour reviews; Construction also shows two items per row on phones), and the listing brokerage box
-   (BeachesMLS logo, "Listing courtesy of", phone and email, MLS #, update times) moved from under the price to right
-   under the description, where Zillow shows "Listed by". Phones show the first 7 lines of the description with
-   "Show more" / "Show less" (Spanish "Ver más" / "Ver menos").
+7. Listing page, new section order (owner's): Key facts, Construction, Tour reviews, Public records & taxes, the listing
+   brokerage box (BeachesMLS logo, "Listing courtesy of", phone and email, MLS #, update times; moved from under the
+   price to its own block here), About this home, Flood, Places, Schools, Features. Construction shows two items per
+   row on phones, and phones show the first 7 lines of the description with "Show more" / "Show less" (Spanish
+   "Ver más" / "Ver menos").
 
 Not a site change (already active, no deploy needed): the daily site check on GitHub
 (.github/workflows/site-check.yml) runs the smoke test against itoured.com at 11:23 UTC, opens or updates a

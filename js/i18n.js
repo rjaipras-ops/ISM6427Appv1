@@ -64,7 +64,7 @@ export const ES = {
   "Commute": "Trayecto", "Commute time": "Tiempo de trayecto", "Work, school or any address": "Trabajo, escuela o cualquier dirección",
   "e.g. Brickell City Centre, Miami": "p. ej. Brickell City Centre, Miami", "Within": "A no más de", "By": "En",
   "Car": "Auto", "Bike": "Bicicleta", "Walking": "A pie", "Show homes": "Ver casas", "Clear": "Borrar", "Recent searches": "Búsquedas recientes",
-  "Saved searches": "Búsquedas guardadas", "Show more": "Ver más", "Show less": "Ver menos", "Save search": "Guardar búsqueda", "Search saved": "Búsqueda guardada",
+  "Saved searches": "Búsquedas guardadas", "Show more": "Ver más", "Show less": "Ver menos", "Listing brokerage": "Corretaje del listado", "Save search": "Guardar búsqueda", "Search saved": "Búsqueda guardada",
   "Save this search": "Guardar esta búsqueda", "Remove from saved searches": "Quitar de búsquedas guardadas",
   "Search saved. Tap the search box to see it.": "Búsqueda guardada. Toque el buscador para verla.",
   "Removed from saved searches": "Quitada de búsquedas guardadas",

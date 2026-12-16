@@ -706,6 +706,8 @@ code { background: var(--line-2); padding: 1px 5px; border-radius: 4px; font-siz
 .idx-firm { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .idx-meta { font-size: 14px; color: var(--ink-2); }
 .idx-attrib-compact { font-size: 14px; }
+.idx-attrib-sec { padding: 20px 0; }
+.idx-attrib-sec .idx-attrib { margin: 0; }
 .idx-source { font-size: 14px; color: var(--ink-2); display: flex; gap: 8px; align-items: flex-start; }
 .idx-disclaimer { display: block; font-size: 12px; color: var(--ink-3); margin-top: 6px; }
 .sitefoot .idx-disclaimer { display: flex; gap: 6px; align-items: flex-start; }

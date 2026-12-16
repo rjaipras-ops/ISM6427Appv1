@@ -41,3 +41,8 @@ phone, brokerage · Source: BeachesMLS, MLS # · logo · Listing updated" right 
 Facts & features. iToured now does the same: the full box (logo, firm, phone and email, MLS #, update times) sits
 right under "About this home", which moved up to follow Key facts, in the same text size as the description. On
 phones the description is cut to 7 lines with "Show more", as on Zillow. Still worth confirming with BeachesMLS.
+Update, later the same day (owner's order): Key facts, Construction, Tour reviews, Public records, then the full
+listing brokerage box as its own block, then "About this home", Flood, Places, Schools, Features. The box stays the
+same size and style (15px, same as the description) and sits just above the description; on an iPhone it is about
+2,300-3,000 px down the page (live site: about 690), depending on how long the public records section is. Still
+worth confirming the placement with BeachesMLS.
