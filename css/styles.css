@@ -248,6 +248,23 @@ code { background: var(--line-2); padding: 1px 5px; border-radius: 4px; font-siz
 .pin.is-hot { background: var(--accent); transform: translate(-50%, -50%) scale(1.15); z-index: 1000; }
 .pin.is-pending { background: #5b6772; }
 .leaflet-div-icon.pin-icon { background: none; border: 0; }
+/* Several homes at one point (a condo building): one pin, "+N" for the others */
+.pin-stack b { margin-left: 4px; background: #fff; color: var(--brand-ink); border-radius: 999px; padding: 0 5px; font-size: 11px; }
+.pin-stack.has-reviews b { color: #8a5a00; }
+.zoomed-out .pin-stack b { display: none; }
+.zoomed-out .pin.is-hot.pin-stack b { display: inline; }
+.stack-pop { padding: 10px 10px 8px; }
+.stack-title { margin: 0; font-size: 14px; }
+.stack-sub { margin: 2px 0 8px; font-size: 12px; }
+.stack-list { max-height: 260px; overflow-y: auto; display: grid; gap: 6px; overscroll-behavior: contain; }
+.stack-row { display: grid; gap: 1px; text-align: left; width: 100%; background: #f6f7f8; border: 1px solid var(--line); border-radius: 8px; padding: 7px 9px; cursor: pointer; font: inherit; color: var(--ink); }
+.stack-row:hover, .stack-row:focus-visible { border-color: var(--brand); background: var(--brand-tint); }
+.stack-pend { font-weight: 600; color: #5b6772; font-size: 12px; }
+.stack-price { font-weight: 700; font-size: 15px; }
+.stack-price .star { color: #c98a00; }
+.stack-facts { display: flex; flex-wrap: wrap; gap: 0 10px; font-size: 12px; color: #33434d; }
+.stack-addr { font-size: 12px; color: #5b6772; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.stack-back { display: block; padding: 8px 10px; font-size: 13px; }
 /* Zoomed out: price pills collapse to dots so the map stays readable */
 .zoomed-out .pin { font-size: 0; padding: 0; width: 12px; height: 12px; }
 .zoomed-out .pin.has-reviews::after { content: none; }

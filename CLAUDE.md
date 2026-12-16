@@ -22,7 +22,11 @@ batch contains.
 
 ## Pending for the next deploy
 
-Nothing yet.
+1. Map: one pin per building. Homes at the same spot (36% of listings, up to 87 in one tower) show as a single
+   pin with the lowest price and "+N"; tapping it lists every home there, cheapest first, and each opens its own
+   card ("← All N homes here" goes back). Clustering now runs at every zoom with a tighter radius up close, so no
+   pin hides under another (Sunny Isles test at street zoom: 351 of 364 pins hidden before, 0 after). Spanish added.
+   Also refreshes the team chat's copy of the QA notes (Dec 15 AI test results).
 
 Not a site change (already active, no deploy needed): the daily site check on GitHub
 (.github/workflows/site-check.yml) runs the smoke test against itoured.com at 11:23 UTC, opens or updates a

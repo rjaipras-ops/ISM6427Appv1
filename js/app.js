@@ -952,13 +952,14 @@ function initMap() {
   }
   map = L.map("map", { zoomControl: true, preferCanvas: false }).setView(SITE.mapCenter, SITE.mapZoom);
   addBasemap(map);
-  // Cluster nearby pins so tens of thousands of listings stay fast; individual price pins from zoom 15.
+  // Cluster nearby pins so tens of thousands of listings stay fast. Zoomed in, only pins that would cover each
+  // other are grouped (a smaller radius), so no pin hides under another; at the closest zoom a group fans out.
   markerLayer = (L.markerClusterGroup
     ? L.markerClusterGroup({
-        chunkedLoading: true, maxClusterRadius: 50, disableClusteringAtZoom: 15, showCoverageOnHover: false,
+        chunkedLoading: true, maxClusterRadius: (z) => (z >= 15 ? 34 : 50), showCoverageOnHover: false,
         chunkProgress: (processed, total) => { if (processed >= total && total === markersExpect && markersDone) { const f = markersDone; markersDone = null; f(); } },
         spiderfyOnMaxZoom: true,
-        iconCreateFunction: (c) => L.divIcon({ className: "pin-icon", html: `<div class="pin-cluster">${c.getChildCount().toLocaleString("en-US")}</div>`, iconSize: [0, 0] }),
+        iconCreateFunction: (c) => L.divIcon({ className: "pin-icon", html: `<div class="pin-cluster">${c.getAllChildMarkers().reduce((n, m) => n + (m.options.homes || 1), 0).toLocaleString("en-US")}</div>`, iconSize: [0, 0] }),
       })
     : L.layerGroup()).addTo(map);
   const zoomClass = () => $("#map").classList.toggle("zoomed-out", map.getZoom() < 12);
@@ -968,7 +969,7 @@ function initMap() {
   map.on("moveend", () => { if (S.f.bounds && mapVisible()) setFilters({ bounds: boundsArr() }, { fromMap: true }); });
   // "View on map": pins near the edge are redrawn as the map moves, so keep the home's highlight.
   map.on("moveend zoomend", () => setTimeout(() => {
-    if (mapFocusId && location.hash.startsWith("#/map/")) $(`.pin[data-id="${mapFocusId}"]`)?.classList.add("is-hot");
+    if (mapFocusId && location.hash.startsWith("#/map/")) $(pinSel(mapFocusId))?.classList.add("is-hot");
   }, 0));
 }
 function mapVisible() { const el = $("#map"); return !!(el && el.offsetWidth > 0 && el.offsetHeight > 0); }
@@ -1004,7 +1005,16 @@ function renderMarkers(rows, fit) {
   markerLayer.clearLayers(); markers.clear();
   if (focusPin) { focusPin.remove(); focusPin = null; }
   const batch = [];
+  // Homes at the same point (a condo building's units): one pin with a list of them, not a pile of pins.
+  const spots = new Map();
   for (const l of rows) {
+    const k = spotKey(l);
+    const list = spots.get(k);
+    if (list) list.push(l); else spots.set(k, [l]);
+  }
+  for (const group of spots.values()) {
+    if (group.length > 1) { const m = stackMarker(group); batch.push(m); for (const l of group) markers.set(l.ListingId, m); continue; }
+    const l = group[0];
     const reviewed = !!S.summaries[l.ListingId];
     const pending = l.demo.StandardStatus !== "Active";
     const key = `${l.ListPrice}|${reviewed}|${pending}`;
@@ -1012,7 +1022,7 @@ function renderMarkers(rows, fit) {
     if (cached && cached.l === l && cached.key === key) { batch.push(cached.m); markers.set(l.ListingId, cached.m); continue; }
     const icon = L.divIcon({
       className: "pin-icon",
-      html: `<div class="pin ${reviewed ? "has-reviews" : ""} ${pending ? "is-pending" : ""}" data-id="${l.ListingId}">${pinPrice(l.ListPrice)}</div>`,
+      html: `<div class="pin ${reviewed ? "has-reviews" : ""} ${pending ? "is-pending" : ""}" data-id="${l.ListingId}" data-ids="${l.ListingId}">${pinPrice(l.ListPrice)}</div>`,
       iconSize: [0, 0],
     });
     const m = L.marker([l.Latitude, l.Longitude], { icon, riseOnHover: true, keyboard: true, title: l.UnparsedAddress })
@@ -1034,12 +1044,65 @@ function renderMarkers(rows, fit) {
   if (fit && rows.length) fitToResults();
 }
 let markersDone = null, markersExpect = -1; // called by the cluster layer when the last chunk of this batch is in
+// The pin that holds a home (its own, or its building's).
+const pinSel = (id) => `.pin[data-ids~="${String(id).replace(/[^\w-]/g, "")}"]`;
+// Same point on the map (about a meter): the units of one building.
+const spotKey = (l) => `${Number(l.Latitude).toFixed(5)},${Number(l.Longitude).toFixed(5)}`;
+const POP_OPTS = { closeButton: false, offset: [0, -6], maxWidth: 320, autoPanPaddingTopLeft: [12, 64], autoPanPaddingBottomRight: [12, 24] };
+/** One pin for several homes at the same point: the lowest price and "+N"; its card lists them all. */
+function stackMarker(group) {
+  const homes = [...group].sort((a, b) => a.ListPrice - b.ListPrice);
+  const ids = homes.map((l) => l.ListingId);
+  const key = homes.map((l) => `${l.ListingId}:${l.ListPrice}:${!!S.summaries[l.ListingId]}:${l.demo.StandardStatus}`).join("|");
+  const cacheKey = `stack:${ids.join(" ")}`;
+  const cached = markerCache.get(cacheKey);
+  if (cached && cached.key === key) return cached.m;
+  const reviewed = homes.some((l) => S.summaries[l.ListingId]);
+  const icon = L.divIcon({
+    className: "pin-icon",
+    html: `<div class="pin pin-stack ${reviewed ? "has-reviews" : ""}" data-id="${ids[0]}" data-ids="${ids.join(" ")}">${pinPrice(homes[0].ListPrice)}<b>+${homes.length - 1}</b></div>`,
+    iconSize: [0, 0],
+  });
+  const m = L.marker([homes[0].Latitude, homes[0].Longitude], { icon, riseOnHover: true, keyboard: true, homes: homes.length,
+    title: `${homes.length} homes at this address` });
+  m.stackIds = ids;
+  m.bindPopup(() => stackPopupHTML(m), POP_OPTS)
+    .on("popupclose", () => { m.stackFocus = null; })
+    .on("mouseover", () => hot(ids[0], false))
+    .on("mouseout", () => hot(null, false));
+  markerCache.set(cacheKey, { key, m });
+  return m;
+}
+/** A building pin's card: the list of its homes, or one home's card with a way back to the list. */
+function stackPopupHTML(m) {
+  const homes = m.stackIds.map((id) => S.byId.get(id)).filter(Boolean);
+  const focus = m.stackFocus && S.byId.get(m.stackFocus);
+  if (focus) {
+    return `<div class="map-pop"><button class="linkbtn stack-back" type="button" data-stack-back>← All ${homes.length} homes here</button>${cardHTML(focus, { compact: true })}</div>`;
+  }
+  return `<div class="map-pop stack-pop"><p class="stack-title"><b>${homes.length} homes at this address</b></p><p class="muted stack-sub">Cheapest first. Tap one to see it.</p>
+    <div class="stack-list">${homes.map((l) => `<button class="stack-row${l.demo.StandardStatus !== "Active" ? " is-pending" : ""}" type="button" data-stack-pick="${l.ListingId}">
+      <span class="stack-price">${fmt$(l.ListPrice)}${S.summaries[l.ListingId] ? ' <span class="star">★</span>' : ""}${l.demo.StandardStatus !== "Active" ? ' <span class="stack-pend">Pending</span>' : ""}</span>
+      <span class="stack-facts facts">${factsHTML(l, "card")}</span>
+      <span class="stack-addr">${esc(l.AddressHidden ? l.City : l.StreetAddress)}</span></button>`).join("")}</div></div>`;
+}
+document.addEventListener("click", (e) => {
+  const pick = e.target.closest("[data-stack-pick]"), back = e.target.closest("[data-stack-back]");
+  if (!pick && !back) return;
+  const popup = map?._popup, m = popup?._source;
+  if (!m?.stackIds) return;
+  e.preventDefault();
+  m.stackFocus = pick ? pick.dataset.stackPick : null;
+  popup.setContent(stackPopupHTML(m));
+  popup.update();
+  hot(m.stackFocus || m.stackIds[0]);
+});
 function hot(id, scroll = false) {
   $$(".pin.is-hot, .card.is-hot").forEach((e) => e.classList.remove("is-hot"));
   // The home opened with "View on map" stays highlighted while you hover other pins.
-  if (mapFocusId && location.hash.startsWith("#/map/")) $(`.pin[data-id="${mapFocusId}"]`)?.classList.add("is-hot");
+  if (mapFocusId && location.hash.startsWith("#/map/")) $(pinSel(mapFocusId))?.classList.add("is-hot");
   if (!id) return;
-  $(`.pin[data-id="${id}"]`)?.classList.add("is-hot");
+  $(pinSel(id))?.classList.add("is-hot");
   const c = $(`#cards .card[data-id="${id}"]`);
   c?.classList.add("is-hot");
   if (scroll) c?.scrollIntoView({ block: "nearest", behavior: "smooth" });
@@ -1498,6 +1561,7 @@ function markHomeOnMap() {
   if (focusPin) { focusPin.remove(); focusPin = null; }
   const m = markers.get(l.ListingId);
   if (m && markerLayer.hasLayer(m)) {
+    if (m.stackIds) m.stackFocus = l.ListingId;
     const open = () => { m.openPopup(); hot(l.ListingId); };
     if (markerLayer.zoomToShowLayer) markerLayer.zoomToShowLayer(m, open); else open();
   } else {
