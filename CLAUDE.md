@@ -45,6 +45,9 @@ own phone before a batch goes live.
    search for good: saved searches show at the top of the search box list and on the Saved tab, and follow the
    account when signed in (/api/saved, saved-searches/<userId>). Privacy page updated to say so.
 3. robots.txt tells crawlers to stay out of the free preview site (branch deploys); itoured.com is unchanged.
+4. Listing page: Key facts (HOA, taxes, year built and the rest) moved up to the first section, above Construction,
+   and shows two facts per row on phones (owner report: too much scrolling to see the HOA). On an iPhone the HOA
+   is now about 970 px down the page instead of about 4,350.
 
 Not a site change (already active, no deploy needed): the daily site check on GitHub
 (.github/workflows/site-check.yml) runs the smoke test against itoured.com at 11:23 UTC, opens or updates a

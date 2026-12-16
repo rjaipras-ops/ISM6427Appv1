@@ -353,6 +353,12 @@ code { background: var(--line-2); padding: 1px 5px; border-radius: 4px; font-siz
 .kf { display: flex; gap: 10px; align-items: flex-start; background: #fff; border: 1px solid var(--line); border-radius: var(--radius-sm); padding: 10px 12px; }
 .kf small { display: block; color: var(--ink-3); font-size: 12px; }
 .kf strong { font-weight: 600; }
+/* Phones: two facts per row, so the HOA and the rest show without much scrolling (a long note gets the full row) */
+@media (max-width: 560px) {
+  .keyfacts { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .kf { padding: 8px 10px; }
+  .kf:has(.lot-unclear) { grid-column: 1 / -1; }
+}
 .feature-list { columns: 2; padding: 0; margin: 0; list-style: none; }
 .feature-list li { padding: 4px 0; break-inside: avoid; }
 .feature-list li::before { content: "✓"; color: var(--verified); font-weight: 700; margin-right: 8px; }

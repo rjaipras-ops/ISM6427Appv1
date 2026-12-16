@@ -1888,6 +1888,10 @@ function renderDetail(l) {
         ${sellerSignalsHTML(l)}
         ${mls ? idxAttributionHTML(l) : ""}
         ${d.OpenHouse ? `<div class="cta-review" style="background:#fff;border:1.5px solid var(--line)"><p><b>Open house</b> · ${weekday(d.OpenHouse.date)}, ${fmtTime(d.OpenHouse.start)}–${fmtTime(addHours(d.OpenHouse.start, d.OpenHouse.durationHrs))} ${est}</p><span class="muted">Tour it, then come back to review it</span></div>` : ""}
+        <section class="section" id="keyfacts">
+          <h2>Key facts</h2>
+          <div class="keyfacts">${keyFacts.map(([k, v]) => `<div class="kf"><div><small>${k}</small><strong>${v}</strong></div></div>`).join("")}</div>
+        </section>
         ${structureHTML(l)}
         ${reviewsSection}
         <section class="section">
@@ -1899,10 +1903,6 @@ function renderDetail(l) {
         <div id="placesSlot"></div>
         <div id="schoolsSlot"></div>
         <div id="solarSlot"></div>
-        <section class="section">
-          <h2>Key facts</h2>
-          <div class="keyfacts">${keyFacts.map(([k, v]) => `<div class="kf"><div><small>${k}</small><strong>${v}</strong></div></div>`).join("")}</div>
-        </section>
         ${features.length ? `<section class="section"><h2>Features ${est}</h2><ul class="feature-list">${features.map((x) => `<li>${x}</li>`).join("")}</ul></section>` : ""}
         <section class="section" style="border:0">
           ${mls ? `
