@@ -22,11 +22,7 @@ batch contains.
 
 ## Pending for the next deploy
 
-1. Map: one pin per building. Homes at the same spot (36% of listings, up to 87 in one tower) show as a single
-   pin with the lowest price and "+N"; tapping it lists every home there, cheapest first, and each opens its own
-   card ("← All N homes here" goes back). Clustering now runs at every zoom with a tighter radius up close, so no
-   pin hides under another (Sunny Isles test at street zoom: 351 of 364 pins hidden before, 0 after). Spanish added.
-   Also refreshes the team chat's copy of the QA notes (Dec 15 AI test results).
+Nothing yet.
 
 Not a site change (already active, no deploy needed): the daily site check on GitHub
 (.github/workflows/site-check.yml) runs the smoke test against itoured.com at 11:23 UTC, opens or updates a
@@ -35,11 +31,11 @@ Not a site change (already active, no deploy needed): the daily site check on Gi
 Held back by the owner (Dec 10): the rental income filter (reported rent and gross yield, index schema 8),
 commit 7569754, pending the owner's IDX research. See knowledge/idx-compliance-expert/open-questions.md.
 
-(Last deploy, Dec 15 2026: the reload fix for pages left open across an update, the anonymous browser error log
-with Admin > Site health, and itoured.com/team, the temporary agent team demo (roster, "Ask the whole team" chat,
-/team/guide, /team/resources; noindex, not linked from the site). The team pages and chat close by themselves at the
-end of Dec 18, 2026, Florida time (netlify/edge-functions/team-window.js and lib/team.mjs; TEAM_UNTIL in Netlify
-overrides the date). AI test set after the Dec 13 deploy (run Dec 15): search 96%, chat 100%, up from 71% and 82%.)
+(Last deploy, Dec 16 2026: map shows one pin per building with a list of its homes, so no pin hides under another.
+Before that, Dec 15: the reload fix, the browser error log with Admin > Site health, and itoured.com/team, the temporary
+agent team demo (noindex, not linked). The team pages and chat close by themselves at the end of Dec 18, 2026, Florida
+time (netlify/edge-functions/team-window.js and lib/team.mjs; TEAM_UNTIL in Netlify overrides the date). AI test set
+after the Dec 13 deploy (run Dec 15): search 96%, chat 100%, up from 71% and 82%.)
 
 ## Credits warning
 
@@ -56,6 +52,7 @@ warn at 60 or below.
 Deploy log (billing period from Dec 12, 2026):
 - Dec 13 2026 (View on map, n/a sqft, faster loading, assumable loan, smarter AI search and chat)
 - Dec 15 2026 (reload fix, error log and Site health, temporary agent team demo)
+- Dec 16 2026 (one map pin per building, no hidden pins)
 
 Previous period (to Dec 11): Nov 25, Nov 26, Nov 27, Dec 3 (x2), Dec 9 (x2), Dec 10 (x3), Dec 11 (x2).
 
