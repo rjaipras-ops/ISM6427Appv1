@@ -52,7 +52,8 @@ own phone before a batch goes live.
    Construction section already shows them, and Construction no longer prints "CBS" again under "Concrete block (CBS)".
 6. Listing page: "View on map" now says "View on iToured map" (Spanish "Ver en el mapa de iToured"), so it isn't
    confused with "Open in Google Maps" next to it.
-7. Listing page, arranged like Zillow's: "About this home" moved up to follow Key facts, and the listing brokerage box
+7. Listing page, arranged like Zillow's: "About this home" moved up (order now Key facts, Construction, About this
+   home, Tour reviews; Construction also shows two items per row on phones), and the listing brokerage box
    (BeachesMLS logo, "Listing courtesy of", phone and email, MLS #, update times) moved from under the price to right
    under the description, where Zillow shows "Listed by". Phones show the first 7 lines of the description with
    "Show more" / "Show less" (Spanish "Ver más" / "Ver menos").

@@ -1180,6 +1180,11 @@ body.on-search .globalfoot { display: none; }
 .structure-grid small { display: block; color: var(--ink-3); font-size: 12px; }
 .structure-grid div > div { font-weight: 600; font-size: 15px; }
 .structure-grid div > div small { font-weight: 400; display: block; margin-top: 2px; }
+/* Phones: two per row, like Key facts above it */
+@media (max-width: 560px) {
+  .structure-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .structure-grid > div { padding: 8px 10px; min-width: 0; overflow-wrap: anywhere; }
+}
 .structure-src { font-size: 12px; margin-top: 8px; }
 
 /* Admin: Leads (private tour requests) */
