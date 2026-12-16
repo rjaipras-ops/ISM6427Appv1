@@ -20,6 +20,21 @@ Every push to the production branch normally starts a Netlify deploy, and each d
 Keep a running list of saved-but-undeployed site changes, so the owner knows what the next
 batch contains.
 
+## Free preview site (try changes before paying for a deploy)
+
+Netlify branch deploys cost 0 credits (only production deploys cost 15). The `preview` branch is built as a
+branch deploy at `https://preview--<netlify site name>.netlify.app`, for the owner to try saved changes on their
+own phone before a batch goes live.
+- After saving a site change, run `bash scripts/preview.sh`. It pushes the saved files to `preview` as one commit
+  without `[skip netlify]` (force-push; `preview` holds nothing else). Production and `main` are untouched.
+- Send the owner the preview link with the phone video or screenshots.
+- The preview uses the live site's data (listings, reviews, accounts and tour request emails are the real
+  ones), so anything done there is real. Crawlers are told to stay out (robots.txt says Disallow on branch
+  deploys). Google sign-in only works where the owner has added the preview address to the Google client's
+  allowed origins.
+- Setting needed once, in Netlify: Site configuration → Build & deploy → Continuous deployment → Branches and
+  deploy contexts → Branch deploys: "Let me add individual branches" → `preview`.
+
 ## Pending for the next deploy
 
 1. Recent searches fix: the list showed only when the search box was empty, but a search stays in the box, so on
@@ -29,6 +44,7 @@ batch contains.
    price, No 55+ and the rest), and one tap puts them all back. A "Save search" button by the results (★) keeps a
    search for good: saved searches show at the top of the search box list and on the Saved tab, and follow the
    account when signed in (/api/saved, saved-searches/<userId>). Privacy page updated to say so.
+3. robots.txt tells crawlers to stay out of the free preview site (branch deploys); itoured.com is unchanged.
 
 Not a site change (already active, no deploy needed): the daily site check on GitHub
 (.github/workflows/site-check.yml) runs the smoke test against itoured.com at 11:23 UTC, opens or updates a
