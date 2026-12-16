@@ -31,3 +31,32 @@ test("every home ends up in exactly one group", () => {
   const ids = groupBySpot(rows).flat().map((l) => l.ListingId).sort();
   assert.deepEqual(ids, rows.map((l) => l.ListingId).sort());
 });
+
+import { fanOrder } from "../js/spots.js";
+
+// Proper crossing of segments a-b and c-d (shared endpoints don't count).
+function crosses(a, b, c, d) {
+  const o = (p, q, r) => Math.sign((q.x - p.x) * (r.y - p.y) - (q.y - p.y) * (r.x - p.x));
+  return o(a, b, c) * o(a, b, d) < 0 && o(c, d, a) * o(c, d, b) < 0;
+}
+function circle(n, r = 50) { return Array.from({ length: n }, (_, k) => ({ x: r * Math.cos((2 * Math.PI * k) / n), y: r * Math.sin((2 * Math.PI * k) / n) })); }
+function rng(seed) { return () => ((seed = (seed * 1103515245 + 12345) % 2 ** 31) / 2 ** 31); }
+
+test("fan lines from each home's real spot to its slot never cross", () => {
+  const rand = rng(7);
+  for (let trial = 0; trial < 300; trial++) {
+    const n = 2 + Math.floor(rand() * 19);
+    const points = Array.from({ length: n }, () => ({ x: (rand() - 0.5) * 30, y: (rand() - 0.5) * 30 }));
+    const slots = circle(n, 40 + rand() * 40);
+    const order = fanOrder(points, slots);
+    assert.deepEqual([...order].sort((a, b) => a - b), [...Array(n).keys()], "each slot used once");
+    for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) {
+      assert.ok(!crosses(points[i], slots[order[i]], points[j], slots[order[j]]), `trial ${trial}: lines ${i} and ${j} cross`);
+    }
+  }
+});
+
+test("a home to the right of the group gets the slot on the right", () => {
+  const order = fanOrder([{ x: 5, y: 0 }, { x: -5, y: 0 }], [{ x: -40, y: 0 }, { x: 40, y: 0 }]);
+  assert.deepEqual(order, [1, 0]);
+});

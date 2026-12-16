@@ -1,5 +1,5 @@
 import * as store from "./store.js";
-import { groupBySpot } from "./spots.js";
+import { groupBySpot, fanOrder } from "./spots.js";
 import {
   PRICE_STEPS, SQFT_STEPS, LOT_STEPS, LOT_LABELS, HOME_TYPES, SEGMENTS, DRAWER_KEYS,
   defaults, matches, sortListings, toQuery, fromQuery, chipsFor, shortMoney, cutPct, annotateArea, MOTIVATED_PHRASES,
@@ -1013,6 +1013,19 @@ function initMap() {
       layout.call(this);
     };
     L.Popup.prototype._fitsMap = true;
+  }
+  // When a group fans out, each home gets the slot that keeps the lines from its real spot short, so no two
+  // lines cross (the map library hands out slots in an arbitrary order).
+  if (L.MarkerCluster && !L.MarkerCluster.prototype._fanOrdered) {
+    const spiderfy = L.MarkerCluster.prototype._animationSpiderfy;
+    L.MarkerCluster.prototype._animationSpiderfy = function (children, positions) {
+      try {
+        const m = this._group._map, order = fanOrder(children.map((c) => m.latLngToLayerPoint(c.getLatLng())), positions);
+        positions = order.map((j) => positions[j]);
+      } catch { /* keep the library's order */ }
+      return spiderfy.call(this, children, positions);
+    };
+    L.MarkerCluster.prototype._fanOrdered = true;
   }
   // Cluster nearby pins so tens of thousands of listings stay fast. Zoomed in, only pins that would cover each
   // other are grouped (a smaller radius), so no pin hides under another.

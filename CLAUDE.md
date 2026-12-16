@@ -28,6 +28,8 @@ batch contains.
 2. Recent searches: tapping the empty search box lists the last 6 searches (kept only in the visitor's browser,
    never sent anywhere; "Clear" empties it); tapping one runs it again. Spanish heading. Privacy page line updated.
    Also: the search bar's dropdowns now draw above the map's zoom buttons on desktop (they were drawn under them).
+3. Map fans: the lines from each home's real spot to its price no longer cross (each home gets the slot that keeps
+   the lines shortest; js/spots.js fanOrder). Test on the same view: 204 crossings on the live site, 0 after.
 
 Not a site change (already active, no deploy needed): the daily site check on GitHub
 (.github/workflows/site-check.yml) runs the smoke test against itoured.com at 11:23 UTC, opens or updates a
