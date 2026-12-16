@@ -418,9 +418,10 @@ function addRecentSearch(text) {
   try { localStorage.setItem(RECENT_KEY, JSON.stringify(list)); } catch { /* private mode */ }
 }
 function clearRecentSearches() { try { localStorage.removeItem(RECENT_KEY); } catch { /* private mode */ } }
-function showRecent() {
-  const pop = $("#recentPop"), list = recentSearches();
-  if (!pop || !list.length || $("#q").value.trim()) { hideRecent(); return; }
+function showRecent(typed = "") {
+  const pop = $("#recentPop"), t = String(typed).trim().toLowerCase();
+  const list = recentSearches().filter((s) => !t || (s.toLowerCase().includes(t) && s.toLowerCase() !== t));
+  if (!pop || !list.length) { hideRecent(); return; }
   $("#recentList").innerHTML = list.map((t) => `<li><button type="button" class="recent-item" data-recent="${esc(t)}">
     <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 7.5V12l3 2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
     <span translate="no">${esc(t)}</span></button></li>`).join("");
@@ -741,6 +742,7 @@ function wireEvents() {
     const text = $("#q").value.trim();
     if (text) { noteSearch(text); addRecentSearch(text); }
     hideRecent();
+    $("#q").blur(); // closes the phone keyboard so the results show (a later tap on the box lists recent searches)
     const r = parseSearch(text, searchPlaces());
     if (location.hash.startsWith("#/home")) location.hash = "#/";
     // Requests the phrase search can't fully handle go to the AI (when it's switched on); a plain
@@ -753,8 +755,10 @@ function wireEvents() {
   // Recent searches: kept only in this browser. Tapping the empty search box lists them; tapping one runs it again.
   const q = $("#q");
   let recentHide;
+  // Tapping the box lists them all, even with a search already in it; typing narrows them to the ones that match.
   q.addEventListener("focus", () => { clearTimeout(recentHide); showRecent(); });
-  q.addEventListener("input", () => (q.value.trim() ? hideRecent() : showRecent()));
+  q.addEventListener("click", () => { if ($("#recentPop").hidden) showRecent(); });
+  q.addEventListener("input", () => showRecent(q.value));
   q.addEventListener("keydown", (e) => { if (e.key === "Escape") hideRecent(); });
   q.addEventListener("blur", () => {
     recentHide = setTimeout(hideRecent, 150);

@@ -22,7 +22,9 @@ batch contains.
 
 ## Pending for the next deploy
 
-Nothing yet.
+1. Recent searches fix: the list showed only when the search box was empty, but a search stays in the box, so on
+   phones it never appeared (owner report). Now tapping the box always lists them, typing narrows them to matches,
+   and pressing search closes the keyboard.
 
 Not a site change (already active, no deploy needed): the daily site check on GitHub
 (.github/workflows/site-check.yml) runs the smoke test against itoured.com at 11:23 UTC, opens or updates a
