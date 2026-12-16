@@ -36,3 +36,8 @@ display of listing data". The bottom of a long page, below the disclaimers, is u
 prominent, so it was not moved. Option offered instead (not built): keep one plain line near the price
 ("Listing courtesy of <office> · phone", normal text size) and move the boxed BeachesMLS logo, MLS number and
 update times down to the source section at the bottom, which already shows them. Confirm with BeachesMLS.
+Update, same day: the owner asked to match Zillow. Zillow's page for a BeachesMLS listing shows "Listed by: agent,
+phone, brokerage · Source: BeachesMLS, MLS # · logo · Listing updated" right under the description, before
+Facts & features. iToured now does the same: the full box (logo, firm, phone and email, MLS #, update times) sits
+right under "About this home", which moved up to follow Key facts, in the same text size as the description. On
+phones the description is cut to 7 lines with "Show more", as on Zillow. Still worth confirming with BeachesMLS.

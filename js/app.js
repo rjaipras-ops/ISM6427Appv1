@@ -1888,18 +1888,19 @@ function renderDetail(l) {
           ${s && !reviewsOff ? `<span>·</span><a href="#reviews" class="rating-mini" style="text-decoration:none;color:inherit"><span class="star">★</span>${s.avg.toFixed(1)} <span class="n">(${s.count} verified tour${s.count > 1 ? "s" : ""})</span></a>` : ""}
         </div>
         ${sellerSignalsHTML(l)}
-        ${mls ? idxAttributionHTML(l) : ""}
         ${d.OpenHouse ? `<div class="cta-review" style="background:#fff;border:1.5px solid var(--line)"><p><b>Open house</b> · ${weekday(d.OpenHouse.date)}, ${fmtTime(d.OpenHouse.start)}–${fmtTime(addHours(d.OpenHouse.start, d.OpenHouse.durationHrs))} ${est}</p><span class="muted">Tour it, then come back to review it</span></div>` : ""}
         <section class="section" id="keyfacts">
           <h2>Key facts</h2>
           <div class="keyfacts">${keyFacts.map(([k, v]) => `<div class="kf"><div><small>${k}</small><strong>${v}</strong></div></div>`).join("")}</div>
         </section>
+        <section class="section" id="about">
+          <h2>About this home</h2>
+          <p id="remarks" class="remarks-clamp" translate="no">${esc(remarks)}</p>
+          <button type="button" class="linkbtn remarks-more" id="remarksMore" hidden aria-expanded="false" aria-controls="remarks">Show more</button>
+          ${mls ? idxAttributionHTML(l) /* as on Zillow: listing brokerage, MLS # and update times right under the description */ : ""}
+        </section>
         ${structureHTML(l)}
         ${reviewsSection}
-        <section class="section">
-          <h2>About this home</h2>
-          <p id="remarks" translate="no">${esc(remarks)}</p>
-        </section>
         ${publicRecordsHTML(l)}
         ${floodHTML(l)}
         <div id="placesSlot"></div>
@@ -1927,6 +1928,8 @@ function renderDetail(l) {
     </div>
     <div class="tour-bar" id="tourBar"><div class="tour-bar-text"><b>${fmt$(l.ListPrice)}</b><span>${esc(l.AddressHidden ? l.City : `${l.StreetAddress}, ${l.City}`)}</span></div>
       <button class="btn" type="button" id="reqTourBar">Request a tour</button></div>`;
+  fitRemarks();
+  requestAnimationFrame(fitRemarks); // after fonts and layout settle
 
   $("#writeReview")?.addEventListener("click", () => openReviewForm(l));
   $("#sideReview")?.addEventListener("click", () => mine ? $("#reviewList").scrollIntoView({ behavior: "smooth" }) : openReviewForm(l));
@@ -3313,6 +3316,24 @@ function renderSaved() {
     ${keep}
     ${rows.length ? `<div class="cards">${rows.map((l) => cardHTML(l)).join("")}</div>` : `<div class="empty"><h2>Nothing saved yet</h2><p>Tap the heart on any home to keep it here.</p><a class="btn" href="#/" style="text-decoration:none;display:inline-block">Browse homes</a></div>`}`;
 }
+// Phones: a long description is cut to a few lines with "Show more" (as Zillow does), so the listing brokerage
+// under it and the sections after it stay close.
+function fitRemarks() {
+  const p = $("#remarks"), b = $("#remarksMore");
+  if (!p || !b) return;
+  if (b.getAttribute("aria-expanded") === "true") return;
+  b.hidden = p.scrollHeight <= p.clientHeight + 2;
+}
+document.addEventListener("click", (e) => {
+  const b = e.target.closest("#remarksMore");
+  if (!b) return;
+  const open = b.getAttribute("aria-expanded") !== "true";
+  $("#remarks").classList.toggle("is-open", open);
+  b.setAttribute("aria-expanded", String(open));
+  b.textContent = open ? "Show less" : "Show more";
+  if (!open) $("#about")?.scrollIntoView({ block: "start" });
+});
+addEventListener("resize", () => fitRemarks());
 // The home a review belongs to, for editing from My reviews (the listing if it's still for sale).
 function reviewHome(r) {
   const l = S.byId.get(r.listingId);

@@ -353,6 +353,12 @@ code { background: var(--line-2); padding: 1px 5px; border-radius: 4px; font-siz
 .kf { display: flex; gap: 10px; align-items: flex-start; background: #fff; border: 1px solid var(--line); border-radius: var(--radius-sm); padding: 10px 12px; }
 .kf small { display: block; color: var(--ink-3); font-size: 12px; }
 .kf strong { font-weight: 600; }
+/* Listing description: phones show the first 7 lines with "Show more" (fitRemarks in app.js). */
+#remarks.remarks-clamp { margin-bottom: 4px; }
+.remarks-more { font-weight: 600; }
+@media (max-width: 860px) {
+  .remarks-clamp:not(.is-open) { display: -webkit-box; -webkit-line-clamp: 7; -webkit-box-orient: vertical; overflow: hidden; }
+}
 /* Phones: two facts per row, so the HOA and the rest show without much scrolling (a long note gets the full row) */
 @media (max-width: 560px) {
   .keyfacts { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
