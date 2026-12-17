@@ -3396,25 +3396,41 @@ function renderMyReviews() {
 
 /* ---------------- installable app (PWA) ---------------- */
 if ("serviceWorker" in navigator) window.addEventListener("load", () => navigator.serviceWorker.register("/sw.js").catch(() => {}));
-// Install prompt on phones: never on a first visit. It appears on a return visit (a new session at
-// least an hour after the first), or right after someone saves a home. Shown again 14 days after
-// it's dismissed; never inside the installed app.
+// Install prompt on phones: never on a first visit. It appears on a return visit (back after 30+ minutes
+// away, at least an hour after the first visit), or right after someone saves a home. Shown again 14 days
+// after it's dismissed; never inside the installed app.
+// A return visit is counted by time away, not by a new browser tab: iPhone Safari keeps a tab (and its
+// sessionStorage) for days, so people coming back in the same tab never counted as returning (owner report).
 const install = { event: null, eligible: false, ready: null };
-const visit = (() => {
+const AWAY_MS = 30 * 60e3;
+function noteVisit() {
   try {
+    const now = Date.now();
     const first = Number(localStorage.getItem("toured.firstVisit")) || 0;
-    if (!first) localStorage.setItem("toured.firstVisit", String(Date.now()));
-    const newSession = !sessionStorage.getItem("toured.session");
-    sessionStorage.setItem("toured.session", "1");
-    return { returning: first > 0 && newSession && Date.now() - first > 36e5 || localStorage.getItem("toured.returned") === "1" };
-  } catch { return { returning: false }; }
-})();
-if (visit.returning) try { localStorage.setItem("toured.returned", "1"); } catch { /* private mode */ }
+    const last = Number(localStorage.getItem("toured.lastSeen")) || 0;
+    if (!first) localStorage.setItem("toured.firstVisit", String(now));
+    localStorage.setItem("toured.lastSeen", String(now));
+    const back = first > 0 && now - first > 36e5 && (!last || now - last > AWAY_MS);
+    if (back) localStorage.setItem("toured.returned", "1");
+    return back || localStorage.getItem("toured.returned") === "1";
+  } catch { return false; }
+}
+const visit = { returning: noteVisit() };
+// Coming back to a tab left open in the background (common on iPhones) is a return visit too.
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "hidden") { try { localStorage.setItem("toured.lastSeen", String(Date.now())); } catch { /* private mode */ } return; }
+  if (!visit.returning && noteVisit()) { visit.returning = true; if (install.eligible) setTimeout(() => install.ready?.(), 3000); }
+});
 /** Called after a save: the moment someone shows interest is when the app is worth offering. */
 function maybeOfferInstall() { if (install.eligible && install.ready) install.ready(); }
+function inAppBrowser(ua = navigator.userAgent) { return /FBAN|FBAV|FB_IAB|Instagram|musical_ly|BytedanceWebview|TikTok|LinkedInApp|Snapchat|Pinterest|Line\/|Twitter/.test(ua); }
 function installInstructions() {
   const ua = navigator.userAgent;
   const ios = /iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
+  // Links opened inside Instagram, Facebook, TikTok and the like open in the app's own browser, which has no
+  // "Add to Home Screen": send people to their real browser first.
+  if (inAppBrowser()) return ios ? "To add iToured to your Home Screen, open itoured.com in Safari (tap ⋯ or the share button, then “Open in Safari”)."
+    : "To add iToured to your home screen, open itoured.com in Chrome (tap ⋮, then “Open in browser”).";
   if (ios && /CriOS|EdgiOS|FxiOS/.test(ua)) return "Add iToured to your Home Screen: tap the Share button in the address bar, then “Add to Home Screen”.";
   if (ios) return "Add iToured to your Home Screen: tap the Share button, then “Add to Home Screen”.";
   if (/SamsungBrowser/.test(ua)) return "Add iToured to your home screen: tap the menu (☰), then “Add page to” → “Home screen”.";
