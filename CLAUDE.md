@@ -41,19 +41,7 @@ own phone before a batch goes live.
 
 ## Pending for the next deploy
 
-1. Recent searches row on the search page (owner report: "where are the recent searches"; they were only inside the
-   search box list, so nobody could tell they were there). "Recent searches" chips (saved ones ★ first) now show
-   under the BeachesMLS line whenever no search is running; one tap runs it. Spanish "Búsquedas recientes".
-2. Minimum photos filter (owner request): Filters → "Minimum photos" Any / 5+ / 10+ / 20+ / 30+ (photo count from the
-   MLS feed; about 7% of homes have under 5 photos, 13% under 10). Chip "10+ photos", kept in share links and saved
-   searches; the search box understands "at least 10 photos", "20+ pictures". Spanish "Mínimo de fotos", "10+ fotos".
-3. "Add to home screen" pop-up on phones (owner report: an iPhone user never got it; owner wants it shown unless the
-   app is installed). It now shows on every phone visit, the first one included, a few seconds after the page loads
-   (it used to skip the first visit, and return visits were missed when people came back in the same browser tab).
-   Never shown once the app is installed: inside the app; in Android browsers after the app has been opened once
-   (shared storage) or when Chrome reports it installed; on iPhones (which can't tell a website) an "I already have
-   it" button stops it for good. Closing it with × still quiets it for 14 days. Inside Instagram, Facebook, TikTok and
-   similar apps it says to open itoured.com in Safari or Chrome. Spanish for all of it. Desktop: never.
+Nothing yet.
 
 Not a site change (already active, no deploy needed): the daily site check on GitHub
 (.github/workflows/site-check.yml) runs the smoke test against itoured.com at 11:23 UTC, opens or updates a
@@ -62,7 +50,10 @@ Not a site change (already active, no deploy needed): the daily site check on Gi
 Held back by the owner (Dec 10): the rental income filter (reported rent and gross yield, index schema 8),
 commit 7569754, pending the owner's IDX research. See knowledge/idx-compliance-expert/open-questions.md.
 
-(Last deploy, Dec 17 2026: saved searches and filter sets (Save search ★, Saved tab, synced to the account), recent
+(Last deploy, Dec 17 2026, second: Recent searches row on the search page, Minimum photos filter, and the "Add to home
+screen" pop-up on every phone visit unless the app is installed ("I already have it" on iPhones, open-in-Safari/Chrome
+steps inside Instagram and Facebook, Spanish).
+Before that, Dec 17 2026: saved searches and filter sets (Save search ★, Saved tab, synced to the account), recent
 searches fix (always listed when the box is tapped, saved the moment search is pressed), robots.txt keeps crawlers off
 the preview site, listing page reordered (Key facts, Construction, Tour reviews, Public records, listing brokerage box,
 About this home with Show more on phones, Flood, Places, Schools, Features; two per row on phones), no repeated CBS or
@@ -97,6 +88,7 @@ Deploy log (billing period from Dec 12, 2026):
 - Dec 16 2026, second (map fan-out at same zoom, real-spot dots, Close group, phone fix for building cards)
 - Dec 16 2026, third (building pins by distance, recent searches, no crossing fan lines)
 - Dec 17 2026 (saved searches and filter sets, recent searches fix, listing page order, View on iToured map, map error fix)
+- Dec 17 2026, second (recent searches row, minimum photos filter, add-to-home-screen pop-up on every phone visit)
 
 Previous period (to Dec 11): Nov 25, Nov 26, Nov 27, Dec 3 (x2), Dec 9 (x2), Dec 10 (x3), Dec 11 (x2).
 
