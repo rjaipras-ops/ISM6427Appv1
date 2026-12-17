@@ -15,3 +15,11 @@ Source: stellarmls.com/api-options, docs.mlsgrid.com, mlsgrid.com/resources (Dat
   costly, consider Cloudflare R2).
 - Open: does BeachesMLS membership already include Stellar listings through a data share? Stellar fees? Does Bridge
   allow showing its photo URLs? Stellar's own IDX display rules, disclaimer and logo.
+
+## Decision (Dec 17, 2026): Bridge API, the closest match to the Spark feed
+bridgedataoutput.com/docs/platform/Introduction: media is on the Property record and on Bridge's CDN, "You may link
+directly to the CDN" (same as Spark photos today). Live RESO Web API queries; default limit 5,000 requests/hour (ask
+for more). The data owner decides whether replication (our full index) is allowed, so ask Stellar for it. Access
+starts with an invitation from the data owner (Stellar), then register, sign licenses/billing in the dashboard, wait
+for approval. Use the Server Token (server-side only) as a Netlify env variable; tokens only work from the referrer
+domains/IPs set in the app settings, so leave IPs unset or confirm Netlify Functions can reach it.
