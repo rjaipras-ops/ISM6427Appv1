@@ -37,26 +37,7 @@ own phone before a batch goes live.
 
 ## Pending for the next deploy
 
-1. Recent searches fix: the list showed only when the search box was empty, but a search stays in the box, so on
-   phones it never appeared (owner report). Now tapping the box always lists them, typing narrows them to matches,
-   and pressing search closes the keyboard.
-2. Saved searches and filter sets: recent searches now keep the whole set of filters (place, beds, home type,
-   price, No 55+ and the rest), and one tap puts them all back. A "Save search" button by the results (★) keeps a
-   search for good: saved searches show at the top of the search box list and on the Saved tab, and follow the
-   account when signed in (/api/saved, saved-searches/<userId>). Privacy page updated to say so.
-3. robots.txt tells crawlers to stay out of the free preview site (branch deploys); itoured.com is unchanged.
-4. Listing page: Key facts (HOA, taxes, year built and the rest) moved up to the first section, above Construction,
-   and shows two facts per row on phones (owner report: too much scrolling to see the HOA). On an iPhone the HOA
-   is now about 970 px down the page instead of about 4,350.
-5. Listing page: Features no longer repeats "CBS (concrete block) construction" or "Impact windows & doors" when the
-   Construction section already shows them, and Construction no longer prints "CBS" again under "Concrete block (CBS)".
-6. Listing page: "View on map" now says "View on iToured map" (Spanish "Ver en el mapa de iToured"), so it isn't
-   confused with "Open in Google Maps" next to it.
-7. Listing page, new section order (owner's): Key facts, Construction, Tour reviews, Public records & taxes, the listing
-   brokerage box (BeachesMLS logo, "Listing courtesy of", phone and email, MLS #, update times; moved from under the
-   price to its own block here), About this home, Flood, Places, Schools, Features. Construction shows two items per
-   row on phones, and phones show the first 7 lines of the description with "Show more" / "Show less" (Spanish
-   "Ver más" / "Ver menos").
+Nothing yet.
 
 Not a site change (already active, no deploy needed): the daily site check on GitHub
 (.github/workflows/site-check.yml) runs the smoke test against itoured.com at 11:23 UTC, opens or updates a
@@ -65,7 +46,13 @@ Not a site change (already active, no deploy needed): the daily site check on Gi
 Held back by the owner (Dec 10): the rental income filter (reported rent and gross yield, index schema 8),
 commit 7569754, pending the owner's IDX research. See knowledge/idx-compliance-expert/open-questions.md.
 
-(Last deploy, Dec 16 2026, third: building pins grouped by real distance (3 m), recent searches in the search box,
+(Last deploy, Dec 17 2026: saved searches and filter sets (Save search ★, Saved tab, synced to the account), recent
+searches fix (always listed when the box is tapped, saved the moment search is pressed), robots.txt keeps crawlers off
+the preview site, listing page reordered (Key facts, Construction, Tour reviews, Public records, listing brokerage box,
+About this home with Show more on phones, Flood, Places, Schools, Features; two per row on phones), no repeated CBS or
+impact windows in Features, "View on iToured map", and a fix for a random map error on listing pages (the lot outline
+zoom animation could end after the page redrew).
+Before that, Dec 16 2026, third: building pins grouped by real distance (3 m), recent searches in the search box,
 dropdowns above the map's zoom buttons, fan lines that never cross.
 Before that, Dec 16 2026, second: map groups fan out at the same zoom with dots on each home's real spot, a
 "✕ Close group" button, "homes at this spot" wording when addresses differ, and the phone fix for building cards.
@@ -93,6 +80,7 @@ Deploy log (billing period from Dec 12, 2026):
 - Dec 16 2026 (one map pin per building, no hidden pins)
 - Dec 16 2026, second (map fan-out at same zoom, real-spot dots, Close group, phone fix for building cards)
 - Dec 16 2026, third (building pins by distance, recent searches, no crossing fan lines)
+- Dec 17 2026 (saved searches and filter sets, recent searches fix, listing page order, View on iToured map, map error fix)
 
 Previous period (to Dec 11): Nov 25, Nov 26, Nov 27, Dec 3 (x2), Dec 9 (x2), Dec 10 (x3), Dec 11 (x2).
 

@@ -834,6 +834,7 @@ function wireEvents() {
     if (aiSearch.enabled && ((r.isPrompt && !r.complete) || sentence)) { runAiSearch(text, r); return; }
     if (r.isPrompt) applyPhraseSearch(r);
     else { hideSearchNote(); setFilters({ q: text, bounds: null }); }
+    saveRecent(); // pressing search is a deliberate search: list it in Recent right away, not 2.5 s later
   });
   // Saved and recent searches: tapping the search box lists them (even with a search already in it); typing
   // narrows them to the ones that match; tapping one puts its filters back; the star saves or un-saves it.
@@ -2024,7 +2025,7 @@ async function loadMlsExtras(l) {
       loadHistoryFor(l);
       if (r.parcel?.Shape && galleryMaps[0]) {
         const poly = addParcelOutline(galleryMaps[0], r.parcel.Shape);
-        galleryMaps[0].fitBounds(poly.getBounds(), { padding: [30, 30], maxZoom: 20 });
+        galleryMaps[0].fitBounds(poly.getBounds(), { padding: [30, 30], maxZoom: 20, animate: false } /* no zoom animation: the page can redraw (and remove this map) mid-animation, which made Leaflet throw */);
       }
       // County server was slow: try once more shortly.
       if (r.status === "pending" && !retry) setTimeout(() => { S.details.get(id).parcelStatus = "pending"; loadMlsExtras(l); }, 10000);
