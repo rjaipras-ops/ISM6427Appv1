@@ -32,8 +32,9 @@ own phone before a batch goes live.
   ones), so anything done there is real. Crawlers are told to stay out (robots.txt says Disallow on branch
   deploys). Google sign-in only works where the owner has added the preview address to the Google client's
   allowed origins.
-- Setting needed once, in Netlify: Site configuration → Build & deploy → Continuous deployment → Branches and
-  deploy contexts → Branch deploys: "Let me add individual branches" → `preview`.
+- Setting needed once, in Netlify (project "toured", so the link is https://preview--toured.netlify.app): Project
+  configuration → Developer settings → Continuous deployment → Branches and deploy contexts → Configure → Branch
+  deploys: "Let me add individual branches" → `preview` → Save. (Netlify renamed "Site configuration → Build & deploy".)
 
 ## Pending for the next deploy
 
