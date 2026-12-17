@@ -54,7 +54,8 @@
    ],
    "file": "https://github.com/rjaipras-ops/ISM6427Appv1/blob/main/.claude/agents/mls-feed-engineer.md",
    "knowledge": [
-    "https://github.com/rjaipras-ops/ISM6427Appv1/blob/main/knowledge/mls-feed-engineer/feed-notes.md"
+    "https://github.com/rjaipras-ops/ISM6427Appv1/blob/main/knowledge/mls-feed-engineer/feed-notes.md",
+    "https://github.com/rjaipras-ops/ISM6427Appv1/blob/main/knowledge/mls-feed-engineer/stellar.md"
    ]
   },
   {
