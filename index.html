@@ -557,7 +557,10 @@
   <!-- Install prompt (phones only, shown until dismissed) -->
   <div class="install-bar" id="installBar" hidden>
     <img src="assets/brand/toured-icon.svg" width="36" height="36" alt="" />
-    <p id="installText"></p>
+    <div class="install-copy">
+      <p id="installText"></p>
+      <button class="linkbtn install-have" id="installHave" type="button" hidden>I already have it</button>
+    </div>
     <button class="btn" id="installBtn" type="button" hidden>Install</button>
     <button class="install-x" id="installX" type="button" aria-label="Dismiss">×</button>
   </div>

@@ -39,7 +39,7 @@ export const ES = {
   "Sign in": "Entrar", "Sign out": "Cerrar sesión", "Signed out": "Sesión cerrada", "Account menu": "Menú de la cuenta",
   "About iToured": "Acerca de iToured", "How it works": "Cómo funciona", "FAQ": "Preguntas frecuentes",
   "Homes by city:": "Casas por ciudad:", "Homes by city": "Casas por ciudad", "All cities": "Todas las ciudades", "Cities": "Ciudades",
-  "Get the app": "Obtener la app", "Add iToured to your Home Screen: tap the Share button in the address bar, then “Add to Home Screen”.": "Agregue iToured a su pantalla de inicio: toque el botón Compartir en la barra de direcciones y luego “Agregar a inicio”.",
+  "Get the app": "Obtener la app", "I already have it": "Ya la tengo", "Got it. We won't show this again.": "Entendido. No volveremos a mostrar esto.", "Add iToured to your Home Screen: tap the Share button in the address bar, then “Add to Home Screen”.": "Agregue iToured a su pantalla de inicio: toque el botón Compartir en la barra de direcciones y luego “Agregar a inicio”.",
   "Add iToured to your Home Screen: tap the Share button, then “Add to Home Screen”.": "Agregue iToured a su pantalla de inicio: toque el botón Compartir y luego “Agregar a inicio”.",
   "Add iToured to your home screen: tap the menu (☰), then “Add page to” → “Home screen”.": "Agregue iToured a su pantalla de inicio: toque el menú (☰) y luego “Añadir página a” → “Pantalla de inicio”.",
   "Add iToured to your home screen: open the browser menu (⋮), then “Install app” or “Add to Home screen”.": "Agregue iToured a su pantalla de inicio: abra el menú del navegador (⋮) y luego “Instalar app” o “Agregar a la pantalla principal”.",

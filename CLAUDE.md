@@ -47,12 +47,13 @@ own phone before a batch goes live.
 2. Minimum photos filter (owner request): Filters → "Minimum photos" Any / 5+ / 10+ / 20+ / 30+ (photo count from the
    MLS feed; about 7% of homes have under 5 photos, 13% under 10). Chip "10+ photos", kept in share links and saved
    searches; the search box understands "at least 10 photos", "20+ pictures". Spanish "Mínimo de fotos", "10+ fotos".
-3. "Add to home screen" pop-up fix, all phones (owner report: an iPhone user never got it). A return visit was
-   counted only in a new browser tab, but iPhone Safari and Android browsers keep tabs open for days, so people coming
-   back in the same tab never got it. Now a return visit is 30+ minutes away (at least an hour after the first visit),
-   including a tab brought back from the background. Inside Instagram, Facebook, TikTok and similar apps (no "Add to
-   Home Screen" there) it says to open itoured.com in Safari or Chrome. The pop-up's steps are now in Spanish too.
-   Unchanged: never on a first visit unless they save a home, phones only, 14 days quiet after it's closed.
+3. "Add to home screen" pop-up on phones (owner report: an iPhone user never got it; owner wants it shown unless the
+   app is installed). It now shows on every phone visit, the first one included, a few seconds after the page loads
+   (it used to skip the first visit, and return visits were missed when people came back in the same browser tab).
+   Never shown once the app is installed: inside the app; in Android browsers after the app has been opened once
+   (shared storage) or when Chrome reports it installed; on iPhones (which can't tell a website) an "I already have
+   it" button stops it for good. Closing it with × still quiets it for 14 days. Inside Instagram, Facebook, TikTok and
+   similar apps it says to open itoured.com in Safari or Chrome. Spanish for all of it. Desktop: never.
 
 Not a site change (already active, no deploy needed): the daily site check on GitHub
 (.github/workflows/site-check.yml) runs the smoke test against itoured.com at 11:23 UTC, opens or updates a

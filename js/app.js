@@ -3396,9 +3396,10 @@ function renderMyReviews() {
 
 /* ---------------- installable app (PWA) ---------------- */
 if ("serviceWorker" in navigator) window.addEventListener("load", () => navigator.serviceWorker.register("/sw.js").catch(() => {}));
-// Install prompt on phones: never on a first visit. It appears on a return visit (back after 30+ minutes
-// away, at least an hour after the first visit), or right after someone saves a home. Shown again 14 days
-// after it's dismissed; never inside the installed app.
+// Install prompt on phones: shown on every visit, the first one included, a few seconds after the page loads
+// (owner's choice, Dec 17 2026; before that it skipped the first visit), on a return visit (back after 30+
+// minutes away) and right after someone saves a home. Shown again 14 days after it's dismissed; never inside
+// the installed app, never on desktop.
 // A return visit is counted by time away, not by a new browser tab: iPhone Safari keeps a tab (and its
 // sessionStorage) for days, so people coming back in the same tab never counted as returning (owner report).
 const install = { event: null, eligible: false, ready: null };
@@ -3439,6 +3440,7 @@ function installInstructions() {
 function showInstallBar(text, { button = false } = {}) {
   $("#installText").textContent = text;
   $("#installBtn").hidden = !button;
+  $("#installHave").hidden = button; // only where the browser can't tell us it's installed (iPhones and others)
   $("#installBar").hidden = false;
   document.body.classList.add("has-install-bar");
 }
@@ -3465,12 +3467,19 @@ document.addEventListener("click", (e) => { if (e.target.closest("[data-install]
   if (!$("#installBar")) return;
   $("#installX").onclick = () => hideInstallBar(true);
   $("#installBtn").onclick = promptInstall;
+  const markInstalled = () => { try { localStorage.setItem("toured.installed", "1"); } catch { /* private mode */ } };
+  $("#installHave").onclick = () => { markInstalled(); hideInstallBar(false); toast("Got it. We won't show this again."); };
   const standalone = matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
+  // The installed app and the browser share this site's storage on Android, so opening the app once
+  // stops the pop-up in the browser for good. (On iPhones they don't; there, "I already have it" does.)
+  if (standalone) markInstalled();
+  let installed = false;
+  try { installed = localStorage.getItem("toured.installed") === "1"; } catch { /* private mode */ }
   let dismissedAt = 0;
   try { dismissedAt = Number(localStorage.getItem("toured.install.dismissedAt")) || 0; localStorage.removeItem("toured.install.dismissed"); } catch { /* private mode */ }
   const recentlyDismissed = Date.now() - dismissedAt < 14 * 864e5;
   const phone = matchMedia("(max-width: 860px)").matches;
-  install.eligible = phone && !standalone && !recentlyDismissed;
+  install.eligible = phone && !standalone && !installed && !recentlyDismissed;
   let shown = false;
   const show = async () => {
     if (shown || !install.eligible) return;
@@ -3484,6 +3493,7 @@ document.addEventListener("click", (e) => { if (e.target.closest("[data-install]
   install.ready = show;
   // Chrome/Edge on Android (and desktop): the browser offers a one-tap install when it's allowed.
   window.addEventListener("beforeinstallprompt", (e) => { e.preventDefault(); install.event = e; });
-  window.addEventListener("appinstalled", () => hideInstallBar(true));
-  if (install.eligible && visit.returning) setTimeout(show, 5000);
+  window.addEventListener("appinstalled", () => { markInstalled(); hideInstallBar(false); });
+  // Every phone visit, the first one included (owner's choice): a few seconds after the page loads.
+  if (install.eligible) setTimeout(show, visit.returning ? 3000 : 6000);
 })();
