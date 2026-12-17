@@ -17,7 +17,7 @@ export default async (req, context) => {
     if (!input) return json({ error: "Bad request" }, { status: 400 });
     const r = await editReview(id, input, user);
     if (r.errors) return json({ error: r.errors[0], errors: r.errors }, { status: r.status || 422 });
-    return json({ review: publicReview(r.review), held: r.held, heldReasons: r.heldReasons });
+    return json({ review: publicReview(r.review, user), held: r.held, heldReasons: r.heldReasons });
   }
   if (action === "helpful") {
     const n = await markHelpful(id, user);

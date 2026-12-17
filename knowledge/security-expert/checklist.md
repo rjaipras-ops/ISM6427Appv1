@@ -17,3 +17,8 @@
   `/api/admin/leads` (isAdmin). Logs say "stored a request", never who.
 - Lead AI drafts: only on the owner's click; `aiPrompt()` strips name, email, phone and links
   (tests/leads.test.mjs checks this). Daily cap LEAD_AI_DAILY_CAP (default 50).
+
+## Public reputation labels (Dec 17, 2026)
+- Levels and badges are computed only from server-enforced data (published status, server createdAt and helpful
+  counts). Known farming paths to watch: many reviews in a day (only 3 a day count toward levels; Admin shows
+  accounts with 3+ in 24 hours), throwaway accounts for Helpful votes, and reviews of made-up addresses via Look up.

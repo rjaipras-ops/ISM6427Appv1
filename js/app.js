@@ -7,6 +7,7 @@ import {
   PHRASE_FILTERS, setPhraseKeys, phraseKeysLoaded,
 } from "./filters.js";
 import { monthlyCost, parseMoney, PAY_DEFAULTS } from "./payment.js";
+import { reviewerStats, firstReviews, isFirstToTour, LEVELS, BADGES, POINTS, MAX_HELPFUL_PER_REVIEW, MAX_REVIEWS_PER_DAY, nextStepText } from "./reviewer.js";
 import { taxBillLink, formatPcn, SEARCH_ONLY_TAX_SITES } from "./taxlinks.js";
 import { buildRanges, syncRanges, wireRanges } from "./ranges.js";
 import { taxEstimates } from "./taxes.js";
@@ -124,7 +125,8 @@ async function init() {
   initMap();
   renderAccount();
   renderBrokerage();
-  store.onAuthChange(async (u) => { S.user = u; renderAccount(); route(); await syncSaves(); });
+  store.onAuthChange(async (u) => { S.user = u; renderAccount(); route(); await syncSaves(); noteReviewerProgress(); });
+  noteReviewerProgress();
   syncSaves();
   wireEvents();
   syncControls();
@@ -1876,10 +1878,11 @@ function renderDetail(l) {
           <h2>Tour reviews</h2>
           ${reviewSummaryHTML(s)}
           <div class="cta-review">
-            <p>${mine ? "Thanks — you've reviewed this home." : "Toured this home? Share what the listing doesn't tell you."}</p>
+            <p>${mine ? "Thanks — you've reviewed this home." : saved ? "You saved this home. Did you tour it? Share what the listing doesn't tell you." : "Toured this home? Share what the listing doesn't tell you."}</p>
             ${mine ? "" : `<button class="btn" type="button" id="writeReview">Write a tour review</button>`}
           </div>
           <div id="reviewList">${reviews.length ? reviews.map(reviewHTML).join("") : `<p class="muted" style="padding:12px 0">No reviews yet. Reviews can only be written by signed-in users who certify they toured the home in person.</p>`}</div>
+          ${reviews.some((r) => !r.sample && reviewerInfo().level(r.userId).key !== "visitor") ? `<p class="muted rv-explain">Levels next to names (Scout, Contributor, Top Reviewer) count published reviews and Helpful votes, never star ratings.</p>` : ""}
           ${mls ? `<p class="muted not-mls">Tour reviews are opinions of iToured users, not information from BeachesMLS or the listing broker.</p>` : ""}
         </section>`;
 
@@ -2533,6 +2536,48 @@ function reviewSummaryHTML(s) {
   </div>`;
 }
 
+/* ---------------- reviewer levels and badges (js/reviewer.js) ---------------- */
+// Worked out from the reviews the page already has; recomputed only when they change.
+let rvMemo = { key: "", levels: new Map(), first: new Map() };
+const typeOfListing = (id) => S.byId.get(id)?.PropertyType || null;
+function reviewerInfo() {
+  const all = store.getAllReviews();
+  const key = `${all.length}|${all.reduce((n, r) => n + (Number(r.helpful) || 0), 0)}|${all.filter((r) => !r.status || r.status === "published").length}`;
+  if (rvMemo.key !== key) {
+    const first = firstReviews(all), levels = new Map();
+    rvMemo = { key, first, levels, all };
+  }
+  const m = rvMemo;
+  return {
+    level(userId) {
+      if (!m.levels.has(userId)) m.levels.set(userId, reviewerStats(m.all, userId, { first: m.first, typeOf: typeOfListing }).level);
+      return m.levels.get(userId);
+    },
+    isFirst: (r) => isFirstToTour(r, m.first),
+    stats: (userId) => reviewerStats(m.all, userId, { first: m.first, typeOf: typeOfListing }),
+  };
+}
+function levelTagHTML(userId) {
+  const L = reviewerInfo().level(userId);
+  return L.key === "visitor" ? "" : `<span class="rv-level rv-${L.key}" title="${esc(L.about)}">${esc(L.name)}</span>`;
+}
+/** Toasts a new level or badge once (remembered per account in this browser); quiet the first time it runs. */
+function noteReviewerProgress() {
+  if (!S.user) return;
+  const s = reviewerInfo().stats(S.user.id);
+  const now = { level: s.level.key, badges: s.badges.filter((b) => b.earned).map((b) => b.key) };
+  const k = `toured.reviewer.${S.user.id}`;
+  let before = null;
+  try { before = JSON.parse(localStorage.getItem(k) || "null"); localStorage.setItem(k, JSON.stringify(now)); } catch { /* private mode */ }
+  if (!before) return;
+  const rank = (key) => LEVELS.findIndex((L) => L.key === key);
+  const news = [];
+  if (rank(now.level) > rank(before.level)) news.push(`You reached ${s.level.name}! See your progress in My reviews.`);
+  const got = s.badges.filter((b) => b.earned && !before.badges.includes(b.key)).map((b) => `${b.icon} ${b.name}`);
+  if (got.length) news.push(`${got.length === 1 ? "New badge" : "New badges"}: ${got.join(", ")}`);
+  news.forEach((t, i) => setTimeout(() => toast(t), i * 2600));
+}
+
 function reviewHTML(r) {
   const isMine = S.user && r.userId === S.user.id;
   const pending = isMine && r.status === "pending", hidden = isMine && r.status === "hidden";
@@ -2542,8 +2587,8 @@ function reviewHTML(r) {
     <div class="review-top">
       <span class="avatar" aria-hidden="true">${esc(r.displayName.slice(0, 1).toUpperCase())}</span>
       <div>
-        <b>${esc(r.displayName)}</b> ${r.sample ? `<span class="sample-flag">Sample</span>` : ""}
-        <div class="review-meta">Toured ${fmtDate(r.tour.date)} · ${esc(store.TOUR_TYPES[r.tour.type] || r.tour.type)} · Posted ${fmtDate(r.createdAt.slice(0, 10))}${r.earlier ? ` · <span class="earlier-tag" title="This review was written when the home was listed earlier, or from Look up a home. Its condition may have changed since.">Earlier tour</span>` : ""}</div>
+        <b>${esc(r.displayName)}</b> ${r.sample ? `<span class="sample-flag">Sample</span>` : levelTagHTML(r.userId)}
+        <div class="review-meta">Toured ${fmtDate(r.tour.date)} · ${esc(store.TOUR_TYPES[r.tour.type] || r.tour.type)} · Posted ${fmtDate(r.createdAt.slice(0, 10))}${r.earlier ? ` · <span class="earlier-tag" title="This review was written when the home was listed earlier, or from Look up a home. Its condition may have changed since.">Earlier tour</span>` : ""}${reviewerInfo().isFirst(r) ? ` · <span class="rv-first" title="The first review of this home on iToured">🥇 First review</span>` : ""}</div>
       </div>
       <span class="verified-pill" title="The reviewer certified they toured this home in person">${CHECK} Certified tour</span>
     </div>
@@ -2662,7 +2707,7 @@ function openReviewForm(l, existing = null) {
     const input = {
       tourDate: fd.get("tourDate"), tourType: fd.get("tourType"), ratings,
       title: fd.get("title"), body: fd.get("body"), pros: fd.get("pros"), cons: fd.get("cons"),
-      tags: [], certified: fd.get("certified") === "on",
+      tags: [], certified: fd.get("certified") === "on", lang: isEs ? "es" : "en",
     };
     try {
       const saved = existing
@@ -2673,6 +2718,7 @@ function openReviewForm(l, existing = null) {
       if (l.onReviewChange) l.onReviewChange(l);
       else { renderDetail(l); $("#reviewList").scrollIntoView({ behavior: "smooth" }); }
       toast(saved?.held ? "Thanks! Your review will appear after a quick check." : existing ? "Review updated" : "Review posted — thanks for helping other buyers");
+      if (!saved?.held) setTimeout(noteReviewerProgress, 2600); // "You're now a Scout" after the thank-you
     } catch (err) {
       $("#reviewErr").innerHTML = (err.errors || [err.message]).map(esc).join("<br>");
     }
@@ -3225,6 +3271,23 @@ async function drawLead(box, id, statuses) {
 }
 
 const needsAttention = (r) => r.status === "pending" || (r.reports?.length && r.status !== "hidden") || (r.status === "hidden" && r.moderation?.action === "auto-hidden");
+/** Accounts that posted 3+ reviews within 24 hours: worth a look now that reviews earn levels and badges. */
+function fastReviewersHTML(rows) {
+  const byUser = {};
+  for (const r of rows) (byUser[r.userId] ||= []).push(r);
+  const out = [];
+  for (const list of Object.values(byUser)) {
+    const t = list.map((r) => Date.parse(r.createdAt)).sort((a, b) => a - b);
+    let best = 0, at = 0;
+    for (let i = 0, j = 0; i < t.length; i++) { while (t[i] - t[j] > 864e5) j++; if (i - j + 1 > best) { best = i - j + 1; at = t[i]; } }
+    if (best >= 3) out.push({ who: list[0].reviewerEmail, name: list[0].displayName, best, total: list.length, at });
+  }
+  if (!out.length) return "";
+  out.sort((a, b) => b.at - a.at);
+  return `<section class="admin-fast"><h2>Check these reviewers</h2>
+    <p class="muted">These accounts posted 3 or more reviews within 24 hours. That can be a real house hunter on a busy weekend, or someone posting reviews of homes they didn't tour.</p>
+    <ul>${out.map((x) => `<li><b>${esc(x.name)}</b>${x.who ? ` · ${esc(x.who)}` : ""} · ${x.best} reviews in 24 hours (latest ${esc(fmtDateTime(new Date(x.at).toISOString()))}) · ${x.total} in all</li>`).join("")}</ul></section>`;
+}
 function drawAdmin() {
   const el = $("#view-admin");
   const counts = { attention: admin.rows.filter(needsAttention).length, published: admin.rows.filter((r) => r.status === "published").length,
@@ -3232,6 +3295,7 @@ function drawAdmin() {
   const rows = admin.rows.filter((r) => admin.filter === "all" ? true : admin.filter === "attention" ? needsAttention(r) : r.status === admin.filter);
   const st = admin.settings;
   el.innerHTML = `${adminTabs()}<h1>Review moderation</h1>
+    ${fastReviewersHTML(admin.rows)}
     <div class="admin-settings">
       <label class="check"><input type="checkbox" id="admApproveAll" ${st.approveAll ? "checked" : ""}>
         <span><b>Approve every review before it's published</b><br><small class="muted">Off: reviews publish right away unless screening flags them (contact info, profanity, fair-housing wording).</small></span></label>
@@ -3381,6 +3445,32 @@ document.addEventListener("click", async (e) => {
   }
 });
 
+function reviewerCardHTML(s) {
+  const pct = Math.round(s.progress * 100);
+  return `<section class="rv-card" aria-label="Your reviewer level">
+    <div class="rv-head">
+      <span class="avatar" aria-hidden="true">${esc(S.user.displayName.slice(0, 1).toUpperCase())}</span>
+      <div><div class="rv-levelname"><span class="rv-level rv-${s.level.key}">${esc(s.level.name)}</span></div>
+        <div class="rv-nums"><span><b>${fmtN(s.points)}</b> points</span><span><b>${fmtN(s.count)}</b> published ${s.count === 1 ? "review" : "reviews"}</span><span><b>${fmtN(s.helpful)}</b> Helpful ${s.helpful === 1 ? "vote" : "votes"}</span></div></div>
+    </div>
+    ${s.helpful ? `<p class="rv-helped">Your reviews helped other buyers ${fmtN(s.helpful)} ${s.helpful === 1 ? "time" : "times"}.</p>` : ""}
+    <div class="rv-progress"><div class="rv-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pct}" aria-label="Progress to the next level"><span style="width:${pct}%"></span></div>
+      <p class="muted">${esc(nextStepText(s))}</p></div>
+    <h2 class="rv-h">Badges</h2>
+    <ul class="rv-badges">${s.badges.map((b) => `<li class="rv-badge${b.earned ? " is-earned" : ""}"><span class="rv-icon" aria-hidden="true">${b.icon}</span><span><b>${esc(b.name)}</b>${b.detail ? ` <span class="muted" translate="no">${esc(b.detail)}</span>` : ""}<small>${b.earned ? "Earned" : esc(b.how)}</small></span></li>`).join("")}</ul>
+    <details class="rv-how"><summary>How points and levels work</summary>
+      <ul>
+        <li>${POINTS.review} points for each published tour review.</li>
+        <li>+${POINTS.detailed} when you rate every category and fill in “What you liked” or “Watch out for”.</li>
+        <li>+${POINTS.first} for the first review of a home, once it has been up 3 days.</li>
+        <li>+${POINTS.helpful} for each Helpful vote from another buyer, up to ${MAX_HELPFUL_PER_REVIEW} per review.</li>
+        <li>Up to ${MAX_REVIEWS_PER_DAY} reviews a day count toward points and levels. Points never depend on your star rating or whether your review is positive or negative.</li>
+        <li>Points have no cash value and can't be exchanged for anything.</li>
+        <li>Levels: ${LEVELS.slice(1).map((L) => `${esc(L.name)} (${esc(L.about.toLowerCase())})`).join(", ")}.</li>
+        <li>Only you see your points. Other buyers see your level next to your name.</li>
+      </ul></details>
+  </section>`;
+}
 function renderMyReviews() {
   const el = $("#view-myreviews");
   if (!S.user) {
@@ -3390,6 +3480,7 @@ function renderMyReviews() {
   }
   const rows = store.getReviewsByUser(S.user.id);
   el.innerHTML = `<h1>My tour reviews</h1><p class="muted" style="margin-bottom:18px">Signed in as ${esc(S.user.displayName)}</p>
+    ${reviewerCardHTML(reviewerInfo().stats(S.user.id))}
     ${rows.length ? rows.map((r) => { const l = S.byId.get(r.listingId); return `<div class="side-card" style="position:static;margin-bottom:14px"><a href="#/home/${r.listingId}"><b>${esc(l?.UnparsedAddress || r.listingId)}</b></a>${reviewHTML(r)}</div>`; }).join("")
       : `<div class="empty"><h2>No reviews yet</h2><p>Open a home you've toured and choose “I toured this home”.</p><a class="btn" href="#/" style="text-decoration:none;display:inline-block">Find a home</a></div>`}`;
 }

@@ -324,7 +324,7 @@ export async function addReview(input, { listing, user }) {
   if (remote) {
     const { review, held, heldReasons } = await api("/api/reviews", {
       method: "POST",
-      body: JSON.stringify({ ...input, listingId: listing.ListingId, mlsNumber: listing.MlsNumber || null, address: listing.UnparsedAddress || null, postalCode: listing.PostalCode || null }),
+      body: JSON.stringify({ ...input, listingId: listing.ListingId, mlsNumber: listing.MlsNumber || null, address: listing.UnparsedAddress || null, postalCode: listing.PostalCode || null, propertyType: listing.PropertyType || null }),
     });
     reviewCache.push(review);
     return Object.assign(review, { held: !!held, heldReasons: heldReasons || [] });
@@ -355,6 +355,9 @@ export async function addReview(input, { listing, user }) {
     positives: input.positives || [],
     positivesNote: input.positivesNote || "",
     helpful: 0,
+    propertyType: listing.PropertyType || null,
+    postalCode: listing.PostalCode || null,
+    lang: input.lang === "es" ? "es" : "en",
   };
   const rows = allReviews();
   rows.push(review);

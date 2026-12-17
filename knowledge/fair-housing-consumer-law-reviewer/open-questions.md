@@ -15,3 +15,8 @@
    age-restricted community)? Miami-Dade and Broward ordinances list age as a protected class.
 8. Is this wording acceptable for the pets filter and the chat: "Service, assistance and emotional support
    animals aren't pets; associations generally must consider them as a reasonable accommodation"?
+9. Reviewer levels and badges (Dec 17, 2026): points have no cash value and never depend on the rating. Do levels
+   or badges with no cash value need an FTC disclosure on reviews?
+10. Must reviews by LoKation agents or staff be blocked or labeled (FTC rule on insider reviews, 16 CFR 465.4)?
+11. May iToured ever offer cash, gift cards or prizes for reviews? (Not built; the FTC rule bans incentives tied to
+    a review's sentiment, and the broker decides whether any reward is allowed at all.)

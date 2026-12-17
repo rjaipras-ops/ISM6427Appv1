@@ -46,3 +46,7 @@ listing brokerage box as its own block, then "About this home", Flood, Places, S
 same size and style (15px, same as the description) and sits just above the description; on an iPhone it is about
 2,300-3,000 px down the page (live site: about 690), depending on how long the public records section is. Still
 worth confirming the placement with BeachesMLS.
+
+12. (Dec 17, 2026) May fields from the IDX feed (home type, ZIP) be kept on user-written reviews after the listing
+    goes off-market, and used for reviewer badges that are not shown on listing pages? For now they are sent only to
+    the review's own author, never in the public review data.

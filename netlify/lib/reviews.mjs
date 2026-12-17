@@ -17,6 +17,7 @@ const KEY = "reviews/all";
 const TOUR_TYPES = new Set(["open_house", "private_showing", "builder_tour"]);
 const RATING_KEYS = ["overall", "condition", "matchesListing", "layout", "neighborhood", "noise"];
 const MAX_PER_DAY = 10;
+const HOME_TYPE_SET = new Set(["Single Family", "Condo", "Townhouse", "Multi-Family", "Mobile/Manufactured", "Land"]);
 
 // "What the photos don't show" prompts (keep in sync with js/store.js OBSERVATIONS / POSITIVES).
 export const OBSERVATION_KEYS = ["water", "noise", "upkeep", "layout"];
@@ -30,8 +31,12 @@ export async function allReviews() { return (await getJSON(KEY)) || []; }
 async function save(rows) { await setJSON(KEY, rows); }
 export const statusOf = (r) => r.status || "published";
 
-/** Public view: no voter/reporter lists or moderation notes. */
-export const publicReview = ({ helpfulBy, reports, flags, moderation, ...r }) => ({ ...r, status: statusOf(r) });
+/** Public view: no voter/reporter lists or moderation notes. The review's language, home type and ZIP (kept for
+ *  the author's own badges) go only to the author: language can stand in for national origin (fair housing), and
+ *  the MLS home type shouldn't follow a review around after the listing leaves the feed. */
+export const publicReview = ({ helpfulBy, reports, flags, moderation, lang, propertyType, postalCode, ...r }, user = null) => ({
+  ...r, status: statusOf(r), ...(user && user.id === r.userId ? { lang, propertyType, postalCode } : {}),
+});
 
 /** What a visitor may see: published reviews, plus their own in any state. */
 export function visibleTo(rows, user) {
@@ -61,8 +66,8 @@ export const isOff = (off, { listingId, mlsNumber, hk } = {}) => off.has(listing
 
 const COL = (f) => INDEX_FIELDS.indexOf(f);
 /** The home key for a review: from the MLS index for listings (trusted), else from the address sent. */
-async function homeKeyFor(listingId, input) {
-  const row = (await readIndex().catch(() => ({})))[listingId];
+async function homeKeyFor(listingId, input, row) {
+  if (row === undefined) row = (await readIndex().catch(() => ({})))[listingId];
   if (row) {
     const hidden = Boolean((row[INDEX_FIELDS.length] || 0) & 1); // AddressHidden is flag bit 0
     return hidden ? null : homeKey(`${row[COL("StreetAddress")]}, ${row[COL("City")]}, FL ${row[COL("PostalCode")]}`, row[COL("PostalCode")]);
@@ -137,7 +142,8 @@ export async function createReview(input, user) {
   const listingId = clip(input.listingId, 80);
   const address = clip(input.address, 200);
   if (!listingId) errors.push("Missing home.");
-  const hk = listingId ? await homeKeyFor(listingId, input) : null;
+  const row = listingId ? (await readIndex().catch(() => ({})))[listingId] || null : null;
+  const hk = listingId ? await homeKeyFor(listingId, input, row) : null;
   if (isOff(offList(settings), { listingId, mlsNumber: clip(input.mlsNumber, 40), hk })) {
     errors.push("Reviews are turned off for this home at the owner's request.");
   }
@@ -178,6 +184,11 @@ export async function createReview(input, user) {
     positivesNote: fields.positivesNote,
     tags: Array.isArray(input.tags) ? input.tags.slice(0, 12).map((t) => clip(t, 40)).filter(Boolean) : [],
     helpful: 0,
+    // For reviewer badges (js/reviewer.js): the home type and ZIP from the MLS index when it's a listing,
+    // and the language the review was written in (the site's language at the time).
+    propertyType: row ? row[COL("PropertyType")] || null : (HOME_TYPE_SET.has(input.propertyType) ? input.propertyType : null),
+    postalCode: row ? String(row[COL("PostalCode")] || "").slice(0, 5) || null : (String(input.postalCode || "").match(/\b\d{5}\b/)?.[0] || null),
+    lang: input.lang === "es" ? "es" : "en",
   };
   rows.push(review);
   await save(rows);

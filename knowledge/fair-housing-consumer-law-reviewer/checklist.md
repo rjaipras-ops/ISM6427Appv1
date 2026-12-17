@@ -25,3 +25,8 @@
 - Privacy policy lists what is shared with referral agents and networks.
 
 Open items go to `open-questions.md`.
+
+## Reviews (Dec 17, 2026, reviewer levels and badges)
+- No incentive tied to sentiment (16 CFR 465.3): points and levels never look at star ratings or tone.
+- Language and other proxy fields never go in public data (the review's language reaches only its author).
+- Level names don't suggest an industry connection or a real estate title (no "Insider", no "Expert", 465.4).

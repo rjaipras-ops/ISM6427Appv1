@@ -41,7 +41,12 @@ own phone before a batch goes live.
 
 ## Pending for the next deploy
 
-Nothing yet.
+1. Reviewer levels and badges, phase 1 (Dec 17): Scout / Contributor / Top Reviewer next to reviewer names, "First
+   review" tag, a profile card on My reviews (points, progress bar, badges, "How points and levels work"), toasts for a
+   new level or badge, "You saved this home. Did you tour it?" prompt, Admin "Check these reviewers" box. Points never
+   depend on the rating; only 3 reviews a day count; no cash value. Review language, home type and ZIP reach only the
+   review's author. Privacy page updated. Also: wider toasts on phones, and Spanish fixes for the result count when homes
+   have reviews ("1 casa", "con reseñas de visitas") and the tour type in review dates.
 
 Not a site change (already active, no deploy needed): the daily site check on GitHub
 (.github/workflows/site-check.yml) runs the smoke test against itoured.com at 11:23 UTC, opens or updates a
