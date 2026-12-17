@@ -76,7 +76,7 @@ export const ES = {
   "Monthly payment": "Pago mensual", "Down": "Inicial", "Rate": "Tasa",
   "30-yr loan · includes est. taxes, insurance & HOA": "Préstamo a 30 años · incluye impuestos, seguro y HOA estimados",
   "Home size (sq ft)": "Tamaño de la casa (pies²)", "Lot size": "Tamaño del terreno", "Home age (year built)": "Antigüedad (año de construcción)",
-  "Max HOA fee / month": "Cuota máxima de HOA al mes", "Days on market": "Días en el mercado", "Stories": "Pisos", "Garage spaces": "Espacios de garaje",
+  "Max HOA fee / month": "Cuota máxima de HOA al mes", "Days on market": "Días en el mercado", "Stories": "Pisos", "Garage spaces": "Espacios de garaje", "Minimum photos": "Mínimo de fotos",
   "Listing type": "Tipo de anuncio", "Open house this week": "Casa abierta esta semana", "Price reduced": "Precio rebajado",
   "New construction": "Construcción nueva", "Foreclosures": "Ejecuciones hipotecarias", "3D / virtual tour": "Recorrido 3D / virtual",
   "Hide 55+ communities": "Ocultar comunidades 55+", "Features": "Características", "Pool": "Piscina", "Waterfront": "Frente al agua",
@@ -280,6 +280,7 @@ export const ES = {
 // Text with numbers or names in it: [pattern, replacement]. Applied to whole text pieces only.
 export const PATTERNS = [
   [/^([\d,]+) homes?$/, "$1 casas"],
+  [/^(\d+)\+ photos$/, "$1+ fotos"],
   [/^(\d+) saved · stored in this browser( · (\d+) no longer for sale)?$/, (m, n, g, k) => `${n} guardadas · en este navegador${g ? ` · ${k} ya no están a la venta` : ""}`],
   [/^(\d+) saved · kept on your account( · (\d+) no longer for sale)?$/, (m, n, g, k) => `${n} guardadas · en su cuenta${g ? ` · ${k} ya no están a la venta` : ""}`],
   [/^Photo (\d+) of (\d+), (.+)$/, "Foto $1 de $2, $3"],

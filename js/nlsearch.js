@@ -183,6 +183,7 @@ export function parseSearch(text, { cities = [], counties = [] } = {}) {
   if ((m = take(new RegExp(String.raw`\b${NUM}\s?\+?[- ]?car garage\b`)))) { const n = Math.floor(num(m[1])); hit({ garageMin: n }, `${n}+ car garage`); }
   else if (take(/\bno garage\b/)) skipped.push("no garage");
   else if (take(/\bgarage\b/)) hit({ garageMin: 1 }, "Garage");
+  if ((m = take(new RegExp(String.raw`\b(?:at least |min(?:imum)? (?:of )?)?${NUM}\s?\+?\s?(?:or more )?(?:photos|pictures|pics|fotos)\b`)))) { const n = Math.floor(num(m[1])); if (n > 0) hit({ photosMin: n }, `${n}+ photos`); }
   if (take(/\b(single|one|1)[- ]stor(y|ey)\b|\branch( style)?\b/)) hit({ stories: "single" }, "Single story");
   else if (take(/\b(two|2|three|3|multi)[- ]stor(y|ey)\b/)) hit({ stories: "multi" }, "Multi-story");
 

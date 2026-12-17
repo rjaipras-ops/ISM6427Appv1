@@ -478,6 +478,19 @@ function showRecent(typed = "") {
   pop.hidden = !savedRows.length && !recentRows.length;
 }
 function hideRecent() { const pop = $("#recentPop"); if (pop) pop.hidden = true; }
+/** Saved and recent searches as one-tap chips on the search page, shown when no search is running (owner report:
+ *  inside the search box list alone, nobody could tell they were there). Saved ones (★) first. */
+function renderRecentStrip() {
+  const el = $("#recentStrip"); if (!el) return;
+  const saved = store.getSavedSearches(), savedSet = new Set(saved);
+  const rows = [...saved.map((qs) => ({ qs, on: true })), ...recentSearches().filter((e) => !savedSet.has(e.qs)).map((e) => ({ ...e, on: false }))]
+    .map((e) => ({ ...e, parts: e.qs ? searchParts(e.qs) : [{ text: e.text, own: true }] }))
+    .filter((e) => e.parts.length).slice(0, 10);
+  el.hidden = !rows.length || !!searchQuery();
+  if (el.hidden) { el.innerHTML = ""; return; }
+  el.innerHTML = `<span class="recent-strip-h">Recent searches</span><div class="recent-chips">${rows.map((e) =>
+    `<button type="button" class="recent-chip${e.on ? " is-saved" : ""}" ${e.qs ? `data-run-qs="${esc(e.qs)}"` : `data-run-text="${esc(e.text)}"`}>${e.on ? starSvg(true) : CLOCK_SVG}<span class="recent-chip-label">${partsHTML(e.parts)}</span></button>`).join("")}</div>`;
+}
 /** Puts a saved or recent search's filters back, exactly as they were. */
 function runSavedSearch(qs) {
   saveRecent();
@@ -493,6 +506,7 @@ function runSavedSearch(qs) {
 }
 /** The "Save search" button by the results: shown once any filter is chosen. */
 function syncSaveSearchBtn() {
+  renderRecentStrip();
   const b = $("#saveSearchBtn"); if (!b) return;
   const qs = searchQuery();
   b.hidden = !qs;
@@ -848,7 +862,7 @@ function wireEvents() {
   // pointerdown (before the box loses focus) so a tap on a search isn't lost.
   $("#recentPop").addEventListener("pointerdown", (e) => e.preventDefault());
   $("#recentPop").addEventListener("click", (e) => {
-    if (e.target.closest("[data-recent-clear]")) { clearRecentSearches(); recentVisit.qs = null; showRecent(q.value === S.f.q ? "" : q.value); return; }
+    if (e.target.closest("[data-recent-clear]")) { clearRecentSearches(); recentVisit.qs = null; renderRecentStrip(); showRecent(q.value === S.f.q ? "" : q.value); return; }
     const star = e.target.closest("[data-star-qs]");
     if (star) { toggleSavedSearch(star.dataset.starQs); showRecent(q.value === S.f.q ? "" : q.value); return; }
     const b = e.target.closest("[data-run-qs], [data-run-text]");
@@ -859,6 +873,12 @@ function wireEvents() {
     runSavedSearch(b.dataset.runQs);
   });
   $("#saveSearchBtn").addEventListener("click", () => { const qs = searchQuery(); if (qs) toggleSavedSearch(qs); });
+  $("#recentStrip").addEventListener("click", (e) => {
+    const b = e.target.closest("[data-run-qs], [data-run-text]");
+    if (!b) return;
+    if (b.dataset.runText != null) { q.value = b.dataset.runText; $("#searchForm").requestSubmit(); return; }
+    runSavedSearch(b.dataset.runQs);
+  });
   $("#nlNote").addEventListener("click", (e) => { if (e.target.closest("[data-nlclose]")) hideSearchNote(); });
   $("#sort").addEventListener("change", (e) => setFilters({ sort: e.target.value }));
 

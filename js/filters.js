@@ -16,6 +16,7 @@ export const SEGMENTS = {
   domMax: [["", "Any"], ["1", "New (24h)"], ["7", "7 days"], ["14", "14 days"], ["30", "30 days"]],
   stories: [["", "Any"], ["single", "Single story"], ["multi", "Multi-story"]],
   garageMin: [["", "Any"], ["1", "1+"], ["2", "2+"], ["3", "3+"]],
+  photosMin: [["", "Any"], ["5", "5+"], ["10", "10+"], ["20", "20+"], ["30", "30+"]],
   cutMin: [["", "Any"], ["5", "5%+"], ["10", "10%+"], ["15", "15%+"], ["20", "20%+"]],
   parkMax: [["", "Any"], ["400", "¼ mi"], ["800", "½ mi"], ["1600", "1 mi"]],
 };
@@ -118,14 +119,14 @@ const BOOL_KEYS = [
   "impactWindows", "boatDock", "oceanAccess", "golf", "noFloodZone", "cbs", "str",
   "belowArea", "motivated", "hideOverpriced", "seniorOnly", "shortSale", "noPool", "petsOk", "rentalsOk", "assumable", "awayBusy",
 ];
-const NUM_KEYS = ["parkMax", "commuteMin", "cutMin", "priceMin", "priceMax", "bedsMin", "bathsMin", "sqftMin", "sqftMax", "lotMin", "lotMax", "yearMin", "yearMax", "hoaMax", "domMax", "garageMin", "minRating", "payMax", "payDown", "payRate"];
+const NUM_KEYS = ["parkMax", "commuteMin", "cutMin", "priceMin", "priceMax", "bedsMin", "bathsMin", "sqftMin", "sqftMax", "lotMin", "lotMax", "yearMin", "yearMax", "hoaMax", "domMax", "garageMin", "photosMin", "minRating", "payMax", "payDown", "payRate"];
 
 export function defaults() {
   return {
     q: "", keyword: "", sort: "relevant", types: [], counties: [], stories: "",
     priceMin: null, priceMax: null, bedsMin: null, bathsMin: null,
     sqftMin: null, sqftMax: null, lotMin: null, lotMax: null, yearMin: null, yearMax: null,
-    hoaMax: null, domMax: null, garageMin: null, minRating: null, payMax: null, payDown: null, payRate: null,
+    hoaMax: null, domMax: null, garageMin: null, photosMin: null, minRating: null, payMax: null, payDown: null, payRate: null,
     statusActive: true, statusContingent: true, statusPending: false,
     reviewedOnly: false, openHouse: false, priceReduced: false, newConstruction: false,
     foreclosure: false, shortSale: false, virtualTour: false, hideSenior: false, seniorOnly: false,
@@ -152,7 +153,7 @@ export function defaults() {
 
 // Keys that live in the "More filters" drawer (for its count badge).
 export const DRAWER_KEYS = [
-  "sqftMin", "sqftMax", "lotMin", "lotMax", "yearMin", "yearMax", "hoaMax", "domMax", "stories", "garageMin", "payMax",
+  "sqftMin", "sqftMax", "lotMin", "lotMax", "yearMin", "yearMax", "hoaMax", "domMax", "stories", "garageMin", "photosMin", "payMax",
   "openHouse", "priceReduced", "newConstruction", "foreclosure", "virtualTour", "hideSenior",
   "pool", "waterfront", "view", "fireplace", "centralAir", "basement", "gated", "solar", "ev", "minRating", "keyword",
   "impactWindows", "boatDock", "oceanAccess", "golf", "noFloodZone", "cbs", "str", "schoolGrade",
@@ -216,6 +217,7 @@ export function matches(l, f, summary, kwKeys, motivatedKeys) {
   if (f.stories === "single" && d.StoriesTotal !== 1) return false;
   if (f.stories === "multi" && d.StoriesTotal < 2) return false;
   if (f.garageMin != null && d.GarageSpaces < f.garageMin) return false;
+  if (f.photosMin != null && !((l.photoCount || 0) >= f.photosMin)) return false; // photo count from the MLS feed
 
   if (f.openHouse && !d.OpenHouse) return false;
   if (f.priceReduced && !d.PriceReduced) return false;
@@ -365,6 +367,7 @@ export function chipsFor(f) {
   if (f.domMax != null) add(f.domMax === 1 ? "New listings" : `≤ ${f.domMax} days listed`, { domMax: null });
   if (f.stories) add(f.stories === "single" ? "Single story" : "Multi-story", { stories: "" });
   if (f.garageMin != null) add(`${f.garageMin}+ garage`, { garageMin: null });
+  if (f.photosMin != null) add(`${f.photosMin}+ photos`, { photosMin: null });
   const flags = {
     openHouse: "Open house", priceReduced: "Price reduced", newConstruction: "New construction",
     foreclosure: "Foreclosure", shortSale: "Short sale", virtualTour: "Virtual tour", hideSenior: "No 55+", seniorOnly: "55+ communities",

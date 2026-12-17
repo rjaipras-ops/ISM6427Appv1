@@ -97,6 +97,18 @@ code { background: var(--line-2); padding: 1px 5px; border-radius: 4px; font-siz
   border: 1px solid var(--line); border-radius: 14px; box-shadow: var(--shadow); padding: 6px 0;
 }
 .recent-pop[hidden] { display: none; }
+/* Saved and recent searches as chips on the search page (shown when no search is running) */
+.recent-strip { margin: 0 0 14px; min-width: 0; }
+.recent-strip[hidden] { display: none; }
+.recent-strip-h { display: block; font-size: 13px; font-weight: 600; color: var(--ink-2); margin: 0 0 6px; }
+.recent-chips { display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; padding: 2px 0 4px; -webkit-overflow-scrolling: touch; }
+.recent-chips::-webkit-scrollbar { display: none; }
+.recent-chip { flex: 0 0 auto; display: inline-flex; align-items: center; gap: 6px; max-width: 260px; min-height: 40px; padding: 8px 14px;
+  border: 1.5px solid var(--line); border-radius: 999px; background: #fff; color: var(--ink); font: inherit; font-size: 14px; cursor: pointer; }
+.recent-chip:hover { border-color: var(--ink-2); }
+.recent-chip svg { flex: 0 0 auto; width: 16px; height: 16px; color: var(--ink-2); }
+.recent-chip.is-saved svg { color: #d4a017; }
+.recent-chip-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .recent-head { display: flex; justify-content: space-between; align-items: center; padding: 4px 14px 6px; font-size: 12px; font-weight: 600; color: var(--ink-3); text-transform: uppercase; letter-spacing: .03em; }
 .recent-head .linkbtn { font-size: 13px; text-transform: none; letter-spacing: 0; }
 .recent-list { list-style: none; margin: 0; padding: 0; }

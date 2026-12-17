@@ -41,7 +41,12 @@ own phone before a batch goes live.
 
 ## Pending for the next deploy
 
-Nothing yet.
+1. Recent searches row on the search page (owner report: "where are the recent searches"; they were only inside the
+   search box list, so nobody could tell they were there). "Recent searches" chips (saved ones ★ first) now show
+   under the BeachesMLS line whenever no search is running; one tap runs it. Spanish "Búsquedas recientes".
+2. Minimum photos filter (owner request): Filters → "Minimum photos" Any / 5+ / 10+ / 20+ / 30+ (photo count from the
+   MLS feed; about 7% of homes have under 5 photos, 13% under 10). Chip "10+ photos", kept in share links and saved
+   searches; the search box understands "at least 10 photos", "20+ pictures". Spanish "Mínimo de fotos", "10+ fotos".
 
 Not a site change (already active, no deploy needed): the daily site check on GitHub
 (.github/workflows/site-check.yml) runs the smoke test against itoured.com at 11:23 UTC, opens or updates a
