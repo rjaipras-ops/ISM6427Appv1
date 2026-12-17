@@ -35,6 +35,9 @@ own phone before a batch goes live.
 - Setting needed once, in Netlify (project "toured", so the link is https://preview--toured.netlify.app): Project
   configuration → Developer settings → Continuous deployment → Branches and deploy contexts → Configure → Branch
   deploys: "Let me add individual branches" → `preview` → Save. (Netlify renamed "Site configuration → Build & deploy".)
+  Turned on Dec 17, 2026. The preview is behind Netlify's visitor protection for non-production deploys: it asks
+  for a Netlify login (the owner's account) before showing the page, and outsiders get a 401, so Claude can't load
+  it from here; Claude checks changes locally and sends screenshots, the owner checks the preview on the phone.
 
 ## Pending for the next deploy
 
