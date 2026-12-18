@@ -83,6 +83,7 @@ export const ES = {
   "30-yr loan · includes est. taxes, insurance & HOA": "Préstamo a 30 años · incluye impuestos, seguro y HOA estimados",
   "Home size (sq ft)": "Tamaño de la casa (pies²)", "Lot size": "Tamaño del terreno", "Home age (year built)": "Antigüedad (año de construcción)",
   "Max HOA fee / month": "Cuota máxima de HOA al mes", "Days on market": "Días en el mercado", "Stories": "Pisos", "Garage spaces": "Espacios de garaje",  "Minimum photos": "Mínimo de fotos",
+  "Why review a home you toured: 30 seconds.": "Por qué reseñar una vivienda que visitó (video en inglés, 30 segundos).",
   "Visitor": "Visitante", "Scout": "Explorador", "Contributor": "Colaborador", "Top Reviewer": "Reseñador destacado",
   "1 published tour review": "1 reseña de visita publicada", "5 published tour reviews": "5 reseñas de visitas publicadas",
   "15 published tour reviews and 25 Helpful votes": "15 reseñas de visitas publicadas y 25 votos de Útil",

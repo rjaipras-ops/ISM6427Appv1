@@ -3471,10 +3471,15 @@ function reviewerCardHTML(s) {
       </ul></details>
   </section>`;
 }
+// The iToured video (a 30-second YouTube Short asking people who toured a home to review it).
+const VIDEO_ID = "R9W2hyBkgcg";
+const videoHTML = (caption) => `<figure class="video-short">
+  <div class="video-frame"><iframe src="https://www.youtube-nocookie.com/embed/${VIDEO_ID}?rel=0" title="iToured: review the homes you tour (30-second video)" loading="lazy" allow="accelerometer; encrypted-media; gyroscope; picture-in-picture; web-share; fullscreen" referrerpolicy="strict-origin-when-cross-origin" allowfullscreen></iframe></div>
+  <figcaption>${caption}</figcaption></figure>`;
 function renderMyReviews() {
   const el = $("#view-myreviews");
   if (!S.user) {
-    el.innerHTML = `<h1>My tour reviews</h1><div class="empty"><h2>Sign in to see your reviews</h2><p>Only signed-in users who certify they toured a home can review it.</p><button class="btn" type="button" id="myIn">Sign in</button></div>`;
+    el.innerHTML = `<h1>My tour reviews</h1><div class="empty"><h2>Sign in to see your reviews</h2><p>Only signed-in users who certify they toured a home can review it.</p><button class="btn" type="button" id="myIn">Sign in</button></div>${videoHTML("Why review a home you toured: 30 seconds.")}`;
     $("#myIn").onclick = () => requireAuth(() => renderMyReviews());
     return;
   }
@@ -3482,7 +3487,7 @@ function renderMyReviews() {
   el.innerHTML = `<h1>My tour reviews</h1><p class="muted" style="margin-bottom:18px">Signed in as ${esc(S.user.displayName)}</p>
     ${reviewerCardHTML(reviewerInfo().stats(S.user.id))}
     ${rows.length ? rows.map((r) => { const l = S.byId.get(r.listingId); return `<div class="side-card" style="position:static;margin-bottom:14px"><a href="#/home/${r.listingId}"><b>${esc(l?.UnparsedAddress || r.listingId)}</b></a>${reviewHTML(r)}</div>`; }).join("")
-      : `<div class="empty"><h2>No reviews yet</h2><p>Open a home you've toured and choose “I toured this home”.</p><a class="btn" href="#/" style="text-decoration:none;display:inline-block">Find a home</a></div>`}`;
+      : `<div class="empty"><h2>No reviews yet</h2><p>Open a home you've toured and choose “I toured this home”.</p><a class="btn" href="#/" style="text-decoration:none;display:inline-block">Find a home</a></div>${videoHTML("Why review a home you toured: 30 seconds.")}`}`;
 }
 
 /* ---------------- installable app (PWA) ---------------- */

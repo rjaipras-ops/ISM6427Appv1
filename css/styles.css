@@ -1450,3 +1450,9 @@ aside > .side-card:first-child { box-shadow: 0 -16px 0 var(--bg), var(--shadow);
 .admin-fast h2 { font-size: 16px; margin: 0 0 4px; }
 .admin-fast ul { margin: 8px 0 0; padding-left: 18px; font-size: 14px; }
 @media (max-width: 480px) { .rv-badges { grid-template-columns: 1fr; } }
+
+/* the iToured video (YouTube Short, 9:16), loaded from youtube-nocookie.com only when scrolled near */
+.video-short { margin: 18px auto 8px; max-width: 300px; }
+.video-frame { position: relative; aspect-ratio: 9 / 16; border-radius: 14px; overflow: hidden; background: #10181d; }
+.video-frame iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
+.video-short figcaption { text-align: center; font-size: 13.5px; color: var(--ink-3); margin-top: 8px; }
