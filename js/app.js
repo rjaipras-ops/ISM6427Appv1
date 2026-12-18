@@ -3472,7 +3472,7 @@ function reviewerCardHTML(s) {
   </section>`;
 }
 // The iToured video (a 30-second YouTube Short asking people who toured a home to review it).
-const VIDEO_ID = "R9W2hyBkgcg";
+const VIDEO_ID = "yFdFtbVP8zY";
 const videoHTML = (caption) => `<figure class="video-short">
   <div class="video-frame"><iframe src="https://www.youtube-nocookie.com/embed/${VIDEO_ID}?rel=0" title="iToured: review the homes you tour (30-second video)" loading="lazy" allow="accelerometer; encrypted-media; gyroscope; picture-in-picture; web-share; fullscreen" referrerpolicy="strict-origin-when-cross-origin" allowfullscreen></iframe></div>
   <figcaption>${caption}</figcaption></figure>`;

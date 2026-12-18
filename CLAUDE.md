@@ -47,7 +47,7 @@ own phone before a batch goes live.
    depend on the rating; only 3 reviews a day count; no cash value. Review language, home type and ZIP reach only the
    review's author. Privacy page updated. Also: wider toasts on phones, and Spanish fixes for the result count when homes
    have reviews ("1 casa", "con reseñas de visitas") and the tour type in review dates.
-2. The iToured video (30-second YouTube Short R9W2hyBkgcg, "Leave a review"), Dec 18: on About, How it works, and My
+2. The iToured video (30-second YouTube Short yFdFtbVP8zY, "Leave a review"), Dec 18: on About, How it works, and My
    reviews when signed out or with no reviews yet. Loaded from youtube-nocookie.com only when scrolled near; privacy page
    lists YouTube.
 
