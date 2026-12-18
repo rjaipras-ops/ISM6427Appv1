@@ -23,3 +23,7 @@ for more). The data owner decides whether replication (our full index) is allowe
 starts with an invitation from the data owner (Stellar), then register, sign licenses/billing in the dashboard, wait
 for approval. Use the Server Token (server-side only) as a Netlify env variable; tokens only work from the referrer
 domains/IPs set in the app settings, so leave IPs unset or confirm Netlify Functions can reach it.
+Stellar's "VRETS Through Bridge API" PDF (Dec 18 check) is only for old desktop RETS tools (RETS Connector) on an
+existing Bridge account; we don't need it. It does show the Bridge dataset name: `stellar`, so the Web API path should be
+api.bridgedataoutput.com/api/v2/OData/stellar/Property (confirm after access). Token page: Server Token, Browser Token,
+Referrer Domains and IP Whitelist ("None specified" by default).
