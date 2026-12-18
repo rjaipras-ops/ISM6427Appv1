@@ -41,7 +41,10 @@ own phone before a batch goes live.
 
 ## Pending for the next deploy
 
-Nothing yet.
+1. Fix for the Dec 18 wrong-map-point check, which never ran live: the sync had no spare time, so it checked nothing.
+   It now has its own scheduled function (netlify/functions/idx-geocheck-scheduled.mjs, every 5 minutes, about 90
+   checks per run, farthest off first), and the sync drops the flagged listings at the start of each run. The ocean
+   listing goes in the first run, within about 20 minutes of the deploy; all ~416 are checked within about 30 minutes.
 
 Not a site change (already active, no deploy needed): the daily site check on GitHub
 (.github/workflows/site-check.yml) runs the smoke test against itoured.com at 11:23 UTC, opens or updates a

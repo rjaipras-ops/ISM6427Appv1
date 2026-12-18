@@ -17,11 +17,12 @@ import { normalizeListing } from "./normalize.mjs";
 import { INDEX_SCHEMA } from "./index-format.mjs";
 import { RemarksWriter } from "./remarks.mjs";
 import { getState, setState, getIndex, setIndex, getJSON, setJSON, del } from "./store.mjs";
-import { toRow } from "./index-format.mjs";
-import { warmParcels, fetchRecord } from "./detail.mjs";
-import { checkLocations, isWrongPoint, CHECKS_KEY } from "./geocheck.mjs";
+import { toRow, INDEX_FIELDS } from "./index-format.mjs";
+import { warmParcels } from "./detail.mjs";
+import { isWrongPoint, CHECKS_KEY } from "./geocheck.mjs";
 
 const OVERLAP_MS = 5 * 60 * 1000;
+const INDEX_LAT = INDEX_FIELDS.indexOf("Latitude"), INDEX_LNG = INDEX_FIELDS.indexOf("Longitude");
 const SAFETY_MS = 7000; // leaves time to write the index and description shards
 
 const log = (...a) => console.log("[IDX]", ...a);
@@ -126,6 +127,10 @@ export async function runSync({ budgetMs, force = false, reason = "scheduled" } 
   const geoChecks = (await getJSON(CHECKS_KEY)) || {}; // MLS map points found to be wrong (geocheck.mjs)
   const remarks = new RemarksWriter(); // searchable descriptions (see remarks.mjs)
   const stats = { fetched: 0, upserted: 0, removed: 0, pages: 0 };
+  // Listings whose MLS map point was found to be wrong (idx-geocheck-scheduled.mjs) come off the site.
+  for (const [key, row] of Object.entries(index)) {
+    if (isWrongPoint(geoChecks, key, row[INDEX_LAT], row[INDEX_LNG]) && (await removeListing(index, key, remarks))) stats.removed++;
+  }
   let seen = state.phase === "reconcile" ? new Set((await getJSON("reconcile-keys")) || []) : null;
   let url = state.next || (
     state.phase === "initial" ? firstPageUrl("active")
@@ -182,15 +187,6 @@ export async function runSync({ budgetMs, force = false, reason = "scheduled" } 
   } else if (phase === "reconcile") {
     await setJSON("reconcile-keys", [...seen]);
   }
-
-  // Spare time: check listings far from the rest of their ZIP against their county parcel.
-  try {
-    const parcelNumberFor = async (key) => (await getJSON(`listing/${key}`))?.listing?.ParcelNumber
-      ?? (await fetchRecord(key))?.ParcelNumber ?? null;
-    const g = await checkLocations(index, deadline - 2000, { parcelNumberFor });
-    for (const key of g.wrong) if (await removeListing(index, key, remarks)) stats.removed++;
-    if (g.checked) log(`map points checked: ${g.checked} of ${g.due}, ${g.wrong.length} wrong (left off the site)`);
-  } catch (e) { log("map point check failed:", e.message); }
 
   state.activeCount = Object.keys(index).length;
   if (stats.upserted || stats.removed || finished) state.version = (state.version || 0) + 1;

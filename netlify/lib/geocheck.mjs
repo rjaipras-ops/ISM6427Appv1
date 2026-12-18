@@ -4,8 +4,8 @@
 // a Fort Lauderdale townhouse sat in the ocean off Cape Canaveral, 242 km north). A wrong point
 // also gives the home the wrong flood zone, schools, places and public records.
 //
-// Each sync run uses its spare time to check listings that sit unusually far from the other
-// listings in their ZIP code. The check finds the county parcel with the listing's own MLS parcel
+// A scheduled function (idx-geocheck-scheduled.mjs) checks listings that sit unusually far from the
+// other listings in their ZIP code, farthest first; the sync then drops the wrong ones from the index. The check finds the county parcel with the listing's own MLS parcel
 // number (Florida DOR statewide layer). When that parcel is in the listing's ZIP area and the MLS
 // point is more than 2 km from it, the MLS point is wrong, and the listing is left off the site,
 // like listings with no usable location. Placing the pin on the county parcel instead would change
@@ -23,6 +23,7 @@ const MIN_KM = 8;         // never flag a listing closer than this to its ZIP's 
 const SPREAD_TIMES = 4;   // ...or closer than 4x the ZIP's typical distance (large rural ZIPs)
 const WRONG_KM = 2;       // MLS point this far from its own parcel: wrong
 const RECHECK_DAYS = 30;  // retry listings the parcel layer couldn't settle
+const PARALLEL = 4;       // lookups at a time
 
 export const km = (lat1, lng1, lat2, lng2) => {
   const t = Math.PI / 180;
@@ -89,28 +90,35 @@ export async function checkLocations(index, deadline, { parcelNumberFor, lookup 
   const now = Date.now();
   const due = [];
   for (const [key, row] of Object.entries(index)) {
-    if (!isOutlier(row[LAT], row[LNG], row[ZIP], centers)) continue;
+    const z = centers.get(zip5(row[ZIP]));
+    if (!z) continue;
+    const d = km(row[LAT], row[LNG], z.lat, z.lng);
+    if (!(d > z.limit)) continue;
     const c = checks[key], pt = pointKey(row[LAT], row[LNG]);
     if (c && c.pt === pt && (c.v !== "unknown" || now - Date.parse(c.at) < RECHECK_DAYS * 864e5)) continue;
-    due.push(key);
+    due.push([key, d]);
   }
+  due.sort((a, b) => b[1] - a[1]); // farthest off first
   const wrong = [];
-  let checked = 0;
-  for (const key of due) {
-    if (Date.now() >= deadline) break;
-    const row = index[key];
-    let v = "unknown";
-    try {
-      const id = await parcelNumberFor(key);
-      if (id && Date.now() < deadline) {
-        const parcel = await lookup(id, row[COUNTY]);
-        v = judge({ lat: row[LAT], lng: row[LNG], zip: row[ZIP], address: row[ADDR] }, parcel, centers);
-      }
-    } catch { continue; } // the MLS or the parcel layer is slow: try again next run
-    checks[key] = { pt: pointKey(row[LAT], row[LNG]), v, at: new Date().toISOString() };
-    if (v === "wrong") wrong.push(key);
-    checked++;
-  }
+  let checked = 0, next = 0;
+  const worker = async () => {
+    while (next < due.length && Date.now() < deadline) {
+      const key = due[next++][0];
+      const row = index[key];
+      let v = "unknown";
+      try {
+        const id = await parcelNumberFor(key);
+        if (id && Date.now() < deadline) {
+          const parcel = await lookup(id, row[COUNTY]);
+          v = judge({ lat: row[LAT], lng: row[LNG], zip: row[ZIP], address: row[ADDR] }, parcel, centers);
+        }
+      } catch { continue; } // the MLS or the parcel layer is slow: try again next run
+      checks[key] = { pt: pointKey(row[LAT], row[LNG]), v, at: new Date().toISOString() };
+      if (v === "wrong") wrong.push(key);
+      checked++;
+    }
+  };
+  await Promise.all(Array.from({ length: PARALLEL }, worker));
   // Forget listings that left the index.
   for (const key of Object.keys(checks)) if (!index[key] && checks[key].v !== "wrong") delete checks[key];
   if (checked) await setJSON(CHECKS_KEY, checks);

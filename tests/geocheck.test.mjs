@@ -74,3 +74,13 @@ test("judge: a point on a large lot is on its parcel", () => {
   const big = { lat: 26.20, lng: -80.13, box: [26.11, -80.14, 26.29, -80.12], situs: "", zip: "33301" };
   assert.equal(G.judge({ lat: 26.115, lng: -80.135, zip: "33301", address: "0 Card Road" }, big, c), "ok");
 });
+
+test("checkLocations checks the farthest-off listing first", async () => {
+  const index = sampleIndex();
+  index.NEAR = row({ PostalCode: "33301", County: "Broward", StreetAddress: "9 Main Street", Latitude: 26.30, Longitude: -80.13 });
+  const order = [];
+  await G.checkLocations(index, Date.now() + 5000, {
+    parcelNumberFor: async (k) => { order.push(k); return null; }, lookup: async () => null,
+  });
+  assert.equal(order[0], "OCEAN");
+});

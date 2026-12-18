@@ -45,6 +45,24 @@ export async function fetchRecord(key) {
   }
 }
 
+/** The MLS parcel number of one listing: from the cached listing page, else one small MLS request. */
+export async function fetchParcelNumber(key, { deadline } = {}) {
+  const cached = (await getJSON(`listing/${key}`))?.listing;
+  if (cached) return cached.ParcelNumber || null;
+  const cfg = idxConfig();
+  if (cfg.mock) return null;
+  try {
+    if (cfg.flavor === "reso") {
+      const r = await sparkGet(`${cfg.baseUrl}/Property('${encodeURIComponent(key)}')?${qs({ $select: "ListingKey,ParcelNumber" })}`, { attempts: 2, deadline });
+      return r?.ParcelNumber ? String(r.ParcelNumber).trim() : null;
+    }
+    return (await fetchRecord(key))?.ParcelNumber || null;
+  } catch (e) {
+    if (/Spark API 404/.test(e.message)) return null;
+    throw e;
+  }
+}
+
 /** Removes a listing that is no longer active/displayable from the index right away. */
 async function purge(key) {
   const index = await getIndex();
