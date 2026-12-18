@@ -41,21 +41,7 @@ own phone before a batch goes live.
 
 ## Pending for the next deploy
 
-1. Reviewer levels and badges, phase 1 (Dec 17): Scout / Contributor / Top Reviewer next to reviewer names, "First
-   review" tag, a profile card on My reviews (points, progress bar, badges, "How points and levels work"), toasts for a
-   new level or badge, "You saved this home. Did you tour it?" prompt, Admin "Check these reviewers" box. Points never
-   depend on the rating; only 3 reviews a day count; no cash value. Review language, home type and ZIP reach only the
-   review's author. Privacy page updated. Also: wider toasts on phones, and Spanish fixes for the result count when homes
-   have reviews ("1 casa", "con reseñas de visitas") and the tour type in review dates.
-2. The iToured video (30-second YouTube Short yFdFtbVP8zY, "Leave a review"), Dec 18: on About, How it works, and My
-   reviews when signed out or with no reviews yet. Loaded from youtube-nocookie.com only when scrolled near; privacy page
-   lists YouTube.
-
-3. Wrong MLS map points (Dec 18): listings whose MLS point is far from their county parcel (found with the listing's
-   own MLS parcel number) are left off the site, like listings with no usable location. Fixes the home shown in the
-   ocean off Cape Canaveral (1510 SE 1st St, Fort Lauderdale); about 40 listings. Checked in the sync's spare time,
-   so they disappear over a few hours after the deploy. Moving them to the county parcel instead is IDX question 13.
-   Also the new video link (yFdFtbVP8zY) for item 2.
+Nothing yet.
 
 Not a site change (already active, no deploy needed): the daily site check on GitHub
 (.github/workflows/site-check.yml) runs the smoke test against itoured.com at 11:23 UTC, opens or updates a
@@ -64,7 +50,11 @@ Not a site change (already active, no deploy needed): the daily site check on Gi
 Held back by the owner (Dec 10): the rental income filter (reported rent and gross yield, index schema 8),
 commit 7569754, pending the owner's IDX research. See knowledge/idx-compliance-expert/open-questions.md.
 
-(Last deploy, Dec 17 2026, second: Recent searches row on the search page, Minimum photos filter, and the "Add to home
+(Last deploy, Dec 18 2026: reviewer levels and badges (Scout / Contributor / Top Reviewer, First review, My reviews
+profile card, Admin "Check these reviewers"), the iToured video (YouTube Short yFdFtbVP8zY) on About, How it works and My
+reviews, listings with wrong MLS map points left off the site (netlify/lib/geocheck.mjs; the ocean pin off Cape
+Canaveral), wider toasts on phones and Spanish fixes.
+Before that, Dec 17 2026, second: Recent searches row on the search page, Minimum photos filter, and the "Add to home
 screen" pop-up on every phone visit unless the app is installed ("I already have it" on iPhones, open-in-Safari/Chrome
 steps inside Instagram and Facebook, Spanish).
 Before that, Dec 17 2026: saved searches and filter sets (Save search ★, Saved tab, synced to the account), recent
@@ -103,6 +93,7 @@ Deploy log (billing period from Dec 12, 2026):
 - Dec 16 2026, third (building pins by distance, recent searches, no crossing fan lines)
 - Dec 17 2026 (saved searches and filter sets, recent searches fix, listing page order, View on iToured map, map error fix)
 - Dec 17 2026, second (recent searches row, minimum photos filter, add-to-home-screen pop-up on every phone visit)
+- Dec 18 2026 (reviewer levels and badges, iToured video, wrong MLS map points hidden)
 
 Previous period (to Dec 11): Nov 25, Nov 26, Nov 27, Dec 3 (x2), Dec 9 (x2), Dec 10 (x3), Dec 11 (x2).
 
