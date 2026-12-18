@@ -27,3 +27,10 @@ Stellar's "VRETS Through Bridge API" PDF (Dec 18 check) is only for old desktop 
 existing Bridge account; we don't need it. It does show the Bridge dataset name: `stellar`, so the Web API path should be
 api.bridgedataoutput.com/api/v2/OData/stellar/Property (confirm after access). Token page: Server Token, Browser Token,
 Referrer Domains and IP Whitelist ("None specified" by default).
+
+## How to start (Dec 18): no email needed
+stellarmls.com/data-delivery: "Getting Started with Bridge API: fill out our Data Delivery Questionnaire"
+(stellarmls.surveysparrow.com/s/Data-Delivery-Questions---2025-Update/tt-kmbHU); the Data Delivery team follows up.
+Bridge accounts are invitation-only (no sign-up on bridgedataoutput.com/login). Requirements for API/IDX: a
+three-party agreement (broker LoKation, the in-house developer, Stellar) and a fully working site to demonstrate
+(itoured.com qualifies). No IDX fee is published on that page (VOW/back office: $450 per office a year).
