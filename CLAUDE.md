@@ -51,6 +51,12 @@ own phone before a batch goes live.
    reviews when signed out or with no reviews yet. Loaded from youtube-nocookie.com only when scrolled near; privacy page
    lists YouTube.
 
+3. Wrong MLS map points (Dec 18): listings whose MLS point is far from their county parcel (found with the listing's
+   own MLS parcel number) are left off the site, like listings with no usable location. Fixes the home shown in the
+   ocean off Cape Canaveral (1510 SE 1st St, Fort Lauderdale); about 40 listings. Checked in the sync's spare time,
+   so they disappear over a few hours after the deploy. Moving them to the county parcel instead is IDX question 13.
+   Also the new video link (yFdFtbVP8zY) for item 2.
+
 Not a site change (already active, no deploy needed): the daily site check on GitHub
 (.github/workflows/site-check.yml) runs the smoke test against itoured.com at 11:23 UTC, opens or updates a
 "Site check failed" issue (mentioning the owner) when anything fails and closes it when the site passes again.

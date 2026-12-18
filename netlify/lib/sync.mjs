@@ -18,7 +18,8 @@ import { INDEX_SCHEMA } from "./index-format.mjs";
 import { RemarksWriter } from "./remarks.mjs";
 import { getState, setState, getIndex, setIndex, getJSON, setJSON, del } from "./store.mjs";
 import { toRow } from "./index-format.mjs";
-import { warmParcels } from "./detail.mjs";
+import { warmParcels, fetchRecord } from "./detail.mjs";
+import { checkLocations, isWrongPoint, CHECKS_KEY } from "./geocheck.mjs";
 
 const OVERLAP_MS = 5 * 60 * 1000;
 const SAFETY_MS = 7000; // leaves time to write the index and description shards
@@ -122,6 +123,7 @@ export async function runSync({ budgetMs, force = false, reason = "scheduled" } 
   await setState(state);
 
   const index = await getIndex();
+  const geoChecks = (await getJSON(CHECKS_KEY)) || {}; // MLS map points found to be wrong (geocheck.mjs)
   const remarks = new RemarksWriter(); // searchable descriptions (see remarks.mjs)
   const stats = { fetched: 0, upserted: 0, removed: 0, pages: 0 };
   let seen = state.phase === "reconcile" ? new Set((await getJSON("reconcile-keys")) || []) : null;
@@ -144,14 +146,14 @@ export async function runSync({ budgetMs, force = false, reason = "scheduled" } 
         if (phase === "reconcile") { if (rec.ListingKey) seen.add(String(rec.ListingKey)); continue; }
         const key = String(rec.ListingKey);
         const l = normalizeListing(rec, { syncedAt });
-        if (l && l.demo.StandardStatus === ACTIVE) {
+        if (l && l.demo.StandardStatus === ACTIVE && !isWrongPoint(geoChecks, key, l.Latitude, l.Longitude)) {
           index[key] = toRow(l);
           await remarks.set(key, searchText(rec));
           stats.upserted++;
           // Drop any cached detail so photos/price changes show on next open.
           if (phase === "delta") await del(`listing/${key}`);
         } else if (await removeListing(index, key, remarks)) {
-          stats.removed++; // off-market (Pending/Closed/Withdrawn/…) or no longer displayable
+          stats.removed++; // off-market (Pending/Closed/Withdrawn/…), no longer displayable, or a wrong map point
         }
       }
       url = next;
@@ -180,6 +182,15 @@ export async function runSync({ budgetMs, force = false, reason = "scheduled" } 
   } else if (phase === "reconcile") {
     await setJSON("reconcile-keys", [...seen]);
   }
+
+  // Spare time: check listings far from the rest of their ZIP against their county parcel.
+  try {
+    const parcelNumberFor = async (key) => (await getJSON(`listing/${key}`))?.listing?.ParcelNumber
+      ?? (await fetchRecord(key))?.ParcelNumber ?? null;
+    const g = await checkLocations(index, deadline - 2000, { parcelNumberFor });
+    for (const key of g.wrong) if (await removeListing(index, key, remarks)) stats.removed++;
+    if (g.checked) log(`map points checked: ${g.checked} of ${g.due}, ${g.wrong.length} wrong (left off the site)`);
+  } catch (e) { log("map point check failed:", e.message); }
 
   state.activeCount = Object.keys(index).length;
   if (stats.upserted || stats.removed || finished) state.version = (state.version || 0) + 1;

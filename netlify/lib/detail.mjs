@@ -9,6 +9,7 @@ import { normalizeListing } from "./normalize.mjs";
 import { getJSON, setJSON, del, getIndex, setIndex, getState, setState, readIndex } from "./store.mjs";
 import { lookupParcel } from "./parcels.mjs";
 import { INDEX_FIELDS, INDEX_FLAGS } from "./index-format.mjs";
+import { savedChecks, isWrongPoint } from "./geocheck.mjs";
 
 const withTimeout = (p, ms) => Promise.race([p, new Promise((_, rej) => setTimeout(() => rej(new Error("timeout")), ms))]);
 
@@ -16,7 +17,7 @@ const withTimeout = (p, ms) => Promise.race([p, new Promise((_, rej) => setTimeo
 const DETAIL_EXTRA = ["Roof", "FoundationDetails", "WindowFeatures"];
 let extrasOffUntil = 0;
 
-async function fetchRecord(key) {
+export async function fetchRecord(key) {
   const cfg = idxConfig();
   if (cfg.mock) {
     if (!cfg.sampleData) return null;
@@ -139,7 +140,9 @@ export async function getListingDetail(key) {
   if (!listing) {
     const rec = await fetchRecord(key);
     listing = rec ? normalizeListing(rec, { syncedAt: new Date().toISOString() }) : null;
-    if (!listing || listing.demo.StandardStatus !== ACTIVE) {
+    // Its MLS map point was found to be far from the home (geocheck.mjs): not shown, like the search page.
+    const wrongPoint = listing && isWrongPoint(await savedChecks().catch(() => ({})), key, listing.Latitude, listing.Longitude);
+    if (!listing || listing.demo.StandardStatus !== ACTIVE || wrongPoint) {
       await purge(key);
       return { gone: true };
     }

@@ -12,3 +12,13 @@
 - Optional structure fields (Roof, FoundationDetails, WindowFeatures) are requested with a
   fallback if the feed rejects them (HTTP 400).
 - County names come without " County" (Palm Beach, Broward, Miami-Dade).
+
+## Wrong map points (Dec 18, 2026)
+- Agents type the MLS latitude/longitude; fixCoords (normalize.mjs) only repairs swapped or negated values inside Florida.
+- On Dec 18, 2026, 416 of 57,120 listings sat unusually far from their ZIP's other listings (more than 8 km, and more than
+  4x the ZIP's typical distance). Checked against the county parcel with the listing's MLS parcel number: 195 were
+  on their parcel (the ZIP was mistyped), 40 were wrong, and 181 couldn't be checked (no parcel in the state layer).
+- netlify/lib/geocheck.mjs runs in each sync run's spare time (about 25 checks per 15 s), saves results in the
+  "geo-checks" blob keyed by the MLS point, and leaves wrong-point listings off the site. If the agent fixes the point,
+  the listing comes back on the next sync. Listings that couldn't be checked are retried after 30 days.
+- The parcel layer is fast by parcel ID (about 1 s) but address LIKE queries take ~55 s and fail: don't use them.

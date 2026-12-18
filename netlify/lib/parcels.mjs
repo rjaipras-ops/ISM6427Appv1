@@ -269,6 +269,29 @@ async function parcelsById(id, county) {
   return j.features.map((f) => f.attributes);
 }
 
+/**
+ * Where the county parcel with this ID is: the middle of its outline, plus its situs address and ZIP.
+ * null when the state layer doesn't have it. Used to catch wrong MLS map points (geocheck.mjs).
+ */
+export async function parcelPointById(id, county) {
+  const vals = [...new Set([cleanParcelId(id), parcelKey(id)])].filter(Boolean).map((v) => `'${v.replace(/'/g, "''")}'`);
+  const co = countyNo(county);
+  if (!vals.length || !co) return null;
+  const j = await layerQuery({
+    where: `CO_NO=${co} AND PARCEL_ID IN (${vals.join(",")})`, outFields: "PARCEL_ID,PHY_ADDR1,PHY_ZIPCD",
+    returnGeometry: "true", outSR: "4326", geometryPrecision: "6", maxAllowableOffset: "0.0001", resultRecordCount: "5",
+  });
+  const f = (j.features || []).find((x) => x.geometry?.rings?.length);
+  if (!f) return null;
+  const pts = f.geometry.rings.flat();
+  const xs = pts.map((p) => p[0]), ys = pts.map((p) => p[1]);
+  return {
+    lat: (Math.min(...ys) + Math.max(...ys)) / 2, lng: (Math.min(...xs) + Math.max(...xs)) / 2,
+    box: [Math.min(...ys), Math.min(...xs), Math.max(...ys), Math.max(...xs)], // south, west, north, east
+    situs: String(f.attributes.PHY_ADDR1 || "").trim(), zip: String(f.attributes.PHY_ZIPCD || "").slice(0, 5),
+  };
+}
+
 /** The listing's house number agrees with the parcel's situs (guards against a mistyped MLS parcel number). */
 function sameHouse(listing, row) {
   const a = addressKey(listing).num;

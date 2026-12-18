@@ -50,3 +50,10 @@ worth confirming the placement with BeachesMLS.
 12. (Dec 17, 2026) May fields from the IDX feed (home type, ZIP) be kept on user-written reviews after the listing
     goes off-market, and used for reviewer badges that are not shown on listing pages? For now they are sent only to
     the review's own author, never in the public review data.
+
+13. (Dec 18, 2026) Some MLS map points are far from the home (a Fort Lauderdale townhouse was placed in the ocean
+    off Cape Canaveral, 242 km away). When the county parcel with the listing's own MLS parcel number is in the
+    listing's ZIP area and the MLS point is more than 2 km from it, the listing is now left off the site
+    (netlify/lib/geocheck.mjs; about 40 of 57,000 listings on Dec 18). May an IDX site instead place the pin
+    (and look up flood zone, schools and places) at the county parcel, which changes the MLS latitude/longitude?
+    Related: placing every home from its address with the U.S. Census geocoder, also not built.
