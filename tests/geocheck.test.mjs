@@ -78,9 +78,10 @@ test("judge: a point on a large lot is on its parcel", () => {
 test("checkLocations checks the farthest-off listing first", async () => {
   const index = sampleIndex();
   index.NEAR = row({ PostalCode: "33301", County: "Broward", StreetAddress: "9 Main Street", Latitude: 26.30, Longitude: -80.13 });
+  index.FAR = row({ PostalCode: "33301", County: "Broward", StreetAddress: "1 Far Street", Latitude: 29.5, Longitude: -81.0 }); // not checked by earlier tests
   const order = [];
   await G.checkLocations(index, Date.now() + 5000, {
     parcelNumberFor: async (k) => { order.push(k); return null; }, lookup: async () => null,
   });
-  assert.equal(order[0], "OCEAN");
+  assert.deepEqual(order, ["FAR", "NEAR"]);
 });
