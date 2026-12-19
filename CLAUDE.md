@@ -41,26 +41,7 @@ own phone before a batch goes live.
 
 ## Pending for the next deploy
 
-1. Listing page "Your search" highlights: a bar at the top lists every active filter with ✓ / ✗ / ? for that home
-   (tap one to jump to it), the matching facts, features, construction items and sections are tinted, and
-   keyword-search words are marked in the description and lists (the description opens on phones when the match is
-   below "Show more"). When a keyword is only in an MLS field the page doesn't show, the bar says which one
-   (subdivision, waterfront, boat & dock, lot, parking or security features; new MoreDetails in listing details,
-   not in the search index). A "Highlight" switch turns it all off, remembered on the device. Spanish included.
-2. Must / Optional features (Filters panel): a ticked feature gets a "Must | Optional" switch (Must is the default, so
-   one tick works as before). Optional features don't remove homes; homes with more of them come first, cards say
-   "2/3 optional", chips say "(optional)", and the listing page bar checks them too. Kept in links and saved searches
-   (opt=...). Features, flood zone, busy roads, pets, rentals, assumable, new construction and virtual tour can be Optional.
-3. Search box, AI search and chat understand "nice to have": "pool, ideally a boat dock and impact windows" makes the
-   pool a Must and the other two Optional ("would be nice", "if possible", "bonus", "a plus", "not a must", "opcional",
-   "idealmente"...). The phrase reader does it without AI; the AI and chat answer with an "optional" list (only features
-   that can be Optional are kept), and the chat sees which current features are Optional when refining. Also: the
-   "Searching for" line is now translated label by label in Spanish, and the "Simple phrase search" note has Spanish.
-   After the deploy, run the AI test set (3 new "nice to have" cases; Gemini isn't available locally).
-4. Fixes from the pre-deploy check of 1-3: "bonus room" and "only if it has a pool" aren't read as "nice to have" (and
-   "if" is no longer searched as a description word); a feature unticked and ticked again is a Must again; Optional
-   ranking groups homes instead of sorting again (faster on phones); the listing page bar no longer says a keyword is
-   in "other MLS details" while the description is still loading.
+Nothing yet.
 
 Not a site change (already active, no deploy needed): the daily site check on GitHub
 (.github/workflows/site-check.yml) runs the smoke test against itoured.com at 11:23 UTC, opens or updates a
@@ -69,7 +50,11 @@ Not a site change (already active, no deploy needed): the daily site check on Gi
 Held back by the owner (Dec 10): the rental income filter (reported rent and gross yield; must now use index schema 9, since 8 went out with the auction flag),
 commit 7569754, pending the owner's IDX research. See knowledge/idx-compliance-expert/open-questions.md.
 
-(Last deploy, Dec 19 2026: the wrong-map-point check now runs on its own schedule (the ocean pin goes), faster loading (smaller listings file, saved copy for return visits), saved searches list no longer covers the filters on phones, Type of sale filter (foreclosures, short sales, auctions only, hide auctions; index schema 8 re-pull), and Report a problem (footer, listing page and chat; Admin > Site health).
+(Last deploy, Dec 19 2026, second: listing page "Your search" highlights with a Highlight switch (MoreDetails in listing
+details for "Keyword found in …"), Must / Optional features in Filters, and the search box, AI search and chat reading
+"nice to have" as Optional, plus the pre-deploy fixes (bonus room wording, re-ticked feature is a Must, faster Optional
+ranking, no wrong keyword line while loading). Run the AI test set after it (3 new "nice to have" cases).
+Before that, Dec 19 2026: the wrong-map-point check now runs on its own schedule (the ocean pin goes), faster loading (smaller listings file, saved copy for return visits), saved searches list no longer covers the filters on phones, Type of sale filter (foreclosures, short sales, auctions only, hide auctions; index schema 8 re-pull), and Report a problem (footer, listing page and chat; Admin > Site health).
 Before that, Dec 18 2026: reviewer levels and badges (Scout / Contributor / Top Reviewer, First review, My reviews
 profile card, Admin "Check these reviewers"), the iToured video (YouTube Short yFdFtbVP8zY) on About, How it works and My
 reviews, listings with wrong MLS map points left off the site (netlify/lib/geocheck.mjs; the ocean pin off Cape
@@ -115,6 +100,7 @@ Deploy log (billing period from Dec 12, 2026):
 - Dec 17 2026, second (recent searches row, minimum photos filter, add-to-home-screen pop-up on every phone visit)
 - Dec 18 2026 (reviewer levels and badges, iToured video, wrong MLS map points hidden)
 - Dec 19 2026 (geocheck schedule fix, faster loading, saved searches on phones, type of sale filter, report a problem)
+- Dec 19 2026, second (listing page highlights, Must / Optional features, "nice to have" in search and chat)
 
 Previous period (to Dec 11): Nov 25, Nov 26, Nov 27, Dec 3 (x2), Dec 9 (x2), Dec 10 (x3), Dec 11 (x2).
 
