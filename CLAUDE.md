@@ -41,36 +41,17 @@ own phone before a batch goes live.
 
 ## Pending for the next deploy
 
-1. Fix for the Dec 18 wrong-map-point check, which never ran live: the sync had no spare time, so it checked nothing.
-   It now has its own scheduled function (netlify/functions/idx-geocheck-scheduled.mjs, every 5 minutes, about 90
-   checks per run, farthest off first), and the sync drops the flagged listings at the start of each run. The ocean
-   listing goes in the first run, within about 20 minutes of the deploy; all ~416 are checked within about 30 minutes.
-2. Faster loading. The listings download starts in the page head, before the scripts; the scripts preload together;
-   the listings come in a smaller format (/api/idx/listings-v2: repeated text sent once, brotli; 4.2 MB instead of
-   5.4 MB, the old address stays for older pages and falls back if v2 fails); return visits show the copy saved on
-   the device (under 6 hours old) at once and then check for a newer one; faster decoding and first cards. Measured
-   locally with real listings, phone on 4G with a slower CPU: first visit 6.7 s to 5.2 s, return visit 6.3 s to
-   2.9 s; desktop first visit 1.9 s to 1.6 s. sw.js no longer deletes the saved listings when it updates.
-3. Phones: the saved/recent searches list under the search box no longer covers the filter row; it takes its own space
-   and the filters move down below it (tapping a filter used to tap the list instead). Desktop unchanged.
-4. Type of sale filter (Filters panel): Foreclosures / bank owned, Short sales, Auctions only, Hide auctions (chip
-   "No auctions"; phrase and AI search understand "no auctions"). Auctions now have their own MLS flag instead of
-   counting as foreclosures. Index schema 8: the first sync after the deploy re-pulls every listing (the current
-   listings stay up meanwhile, but new listings and price changes wait until it finishes, likely a few hours), and
-   until a listing is re-pulled it isn't marked as an auction.
-5. Report a problem: a link in the page footer and on each listing page, a "Report a problem" suggestion in the chat,
-   and a button under the chat reply whenever a visitor describes something broken (the problem type is picked from
-   their words). Reports go to Admin > Site health ("Problem reports from visitors": Mark fixed, Open again,
-   Delete); no email. Up to 10 a day from one visitor, 200 a day in all; the privacy policy says what is sent.
+Nothing yet.
 
 Not a site change (already active, no deploy needed): the daily site check on GitHub
 (.github/workflows/site-check.yml) runs the smoke test against itoured.com at 11:23 UTC, opens or updates a
 "Site check failed" issue (mentioning the owner) when anything fails and closes it when the site passes again.
 
-Held back by the owner (Dec 10): the rental income filter (reported rent and gross yield, index schema 8),
+Held back by the owner (Dec 10): the rental income filter (reported rent and gross yield; must now use index schema 9, since 8 went out with the auction flag),
 commit 7569754, pending the owner's IDX research. See knowledge/idx-compliance-expert/open-questions.md.
 
-(Last deploy, Dec 18 2026: reviewer levels and badges (Scout / Contributor / Top Reviewer, First review, My reviews
+(Last deploy, Dec 19 2026: the wrong-map-point check now runs on its own schedule (the ocean pin goes), faster loading (smaller listings file, saved copy for return visits), saved searches list no longer covers the filters on phones, Type of sale filter (foreclosures, short sales, auctions only, hide auctions; index schema 8 re-pull), and Report a problem (footer, listing page and chat; Admin > Site health).
+Before that, Dec 18 2026: reviewer levels and badges (Scout / Contributor / Top Reviewer, First review, My reviews
 profile card, Admin "Check these reviewers"), the iToured video (YouTube Short yFdFtbVP8zY) on About, How it works and My
 reviews, listings with wrong MLS map points left off the site (netlify/lib/geocheck.mjs; the ocean pin off Cape
 Canaveral), wider toasts on phones and Spanish fixes.
@@ -114,6 +95,7 @@ Deploy log (billing period from Dec 12, 2026):
 - Dec 17 2026 (saved searches and filter sets, recent searches fix, listing page order, View on iToured map, map error fix)
 - Dec 17 2026, second (recent searches row, minimum photos filter, add-to-home-screen pop-up on every phone visit)
 - Dec 18 2026 (reviewer levels and badges, iToured video, wrong MLS map points hidden)
+- Dec 19 2026 (geocheck schedule fix, faster loading, saved searches on phones, type of sale filter, report a problem)
 
 Previous period (to Dec 11): Nov 25, Nov 26, Nov 27, Dec 3 (x2), Dec 9 (x2), Dec 10 (x3), Dec 11 (x2).
 
