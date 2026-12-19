@@ -11,6 +11,7 @@
 import { createHash } from "node:crypto";
 import { getJSON, setJSON } from "./store.mjs";
 import { BLOCKED } from "../../js/nlsearch.js";
+import { OPT_KEYS } from "../../js/filters.js";
 import { reasonWithTools, SECOND_LOOK, LOOKUPS } from "./reasoner.mjs";
 import { SEARCH_TOOLS, makeToolRunner, descriptionSafetyNet } from "./search-tools.mjs";
 
@@ -51,6 +52,7 @@ Allowed keys (omit any that the request doesn't mention; never guess):
 - true/false features, set to true only when the buyer asks for them: ${BOOLS.join(", ")}.
   Seller signals: cutMin = minimum price cut from the original list price, in percent ("price dropped 10%" -> 10; "biggest price drops" -> cutMin 1 and sort "cutPct"); belowArea = price per sq ft at least 10% below similar homes in the ZIP ("below market", "good deal", "underpriced"); motivated = description has motivated-seller wording ("motivated seller", "bring offers", "must sell"); hideOverpriced = hide homes well above the area that have sat 60+ days without a cut ("no overpriced", "realistic sellers", "sellers who actually want to sell").
   Meanings: hideSenior = exclude 55+ communities; seniorOnly = only 55+ communities ("55+ community", "senior/retirement community"), set only when the buyer asks for an age-restricted community, never because of the buyer's own age ("I'm 60", "I'm retired"); noFloodZone = not in a high-risk FEMA flood zone ("not in a flood zone", "outside the flood zone"); cbs = concrete block construction; str = short-term/vacation rentals allowed (Airbnb, VRBO); rentalsOk = the description says rentals/leasing are allowed ("can I rent it out", "investor", "rent right away"); assumable = the description says the seller's mortgage is assumable ("assumable loan", "assumable FHA/VA", "take over the seller's low rate", "hipoteca asumible"); petsOk = the description says pets are allowed ("pet friendly", "allows dogs", "acepta mascotas"); service, assistance or emotional support animals are not pets: never set petsOk for them (associations generally must consider them as a reasonable accommodation even with no-pet rules; suggest asking the association); noPool = no private pool; shortSale = short sales; foreclosure = foreclosures/bank owned; auction = only homes sold at auction; hideAuction = leave auctions out ("no auctions"); ev = EV charging; view = has some view; reviewedOnly = has tour reviews; statusPending = include pending listings.
+- "optional": array of feature keys the buyer called nice to have rather than required ("would be nice", "nice to have", "ideally", "preferably", "if possible", "bonus", "a plus", "not a must", "not a deal breaker", "opcional", "idealmente", "de preferencia"), only from: ${OPT_KEYS.join(", ")}. Set each of them to true as well. Optional features don't remove homes; homes with more of them are shown first. Every other filter stays required. Omit when every wish is required.
 - "viewKind": "ocean" ("ocean view", "oceanfront", "beachfront", "direct ocean"), "water" ("water view", "bay", "Intracoastal", "lake" or "canal view"), "golf" ("golf course view") or "city" ("city", "skyline view"). Use view: true only for "a view" of no stated kind.
 - "commuteQ", "commuteMin", "commuteMode": homes within a travel time of a place. commuteQ is the place as the buyer said it ("Downtown Miami", "Jackson Memorial Hospital", "Boca Raton"), commuteMin minutes (10 to 60; "half an hour" = 30; "close to work" with no time = 20), commuteMode "drive" (default), "bike" or "walk". Use this, not "q", when the buyer gives a travel time or says near their job, office or school.
 - "schoolGrade": "A" or "B". Homes whose location is zoned (by the school district's attendance zones) for public schools with this Florida school grade or better ("B" = A or B). "A school", "A-rated school", "next to/near/zoned for an A school", "top-rated schools" -> "A"; "good schools" or "B or better" -> "B". Only for Miami-Dade, Broward and Palm Beach.
@@ -97,6 +99,14 @@ export function sanitize(raw) {
     if (["middle", "high", "all"].includes(raw.schoolLevel)) patch.schoolLevel = raw.schoolLevel;
   }
   if (SORTS.includes(raw.sort) && raw.sort !== "relevant") patch.sort = raw.sort;
+  // "Nice to have" features: Optional (they rank homes, filters.js optScore). Only features that can be Optional.
+  // Also reads the site's own form (opt: "boatDock,solar"), so the chat sees the current filters' Optional ones.
+  const optIn = Array.isArray(raw.optional) ? raw.optional : typeof raw.opt === "string" ? raw.opt.split(",").filter((k) => raw[k] === true) : null;
+  if (optIn) {
+    const o = new Set(optIn.filter((k) => OPT_KEYS.includes(k)));
+    for (const k of o) patch[k] = true;
+    if (o.size) patch.opt = OPT_KEYS.filter((k) => o.has(k)).join(",");
+  }
   const q = clean(raw.q, 60); if (q) patch.q = q;
   const kw = clean(raw.keyword, 40).split(" ").slice(0, 2).join(" "); if (kw) patch.keyword = kw;
   if (patch.priceMin && patch.priceMax && patch.priceMin > patch.priceMax) [patch.priceMin, patch.priceMax] = [patch.priceMax, patch.priceMin];

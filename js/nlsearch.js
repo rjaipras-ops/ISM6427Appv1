@@ -2,6 +2,8 @@
 // Boca Raton" into the site's normal filters. This is pattern matching, not AI: it recognises
 // common phrases and reports back exactly what it understood and what it skipped.
 
+import { OPT_KEYS } from "./filters.js";
+
 const SQFT_PER_ACRE = 43560;
 const WORD_NUM = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, a: 1, single: 1 };
 // One spelling for common abbreviations, applied to both the search and the listing ("ft lauderdale",
@@ -75,11 +77,35 @@ const SHORT_NAMES = [
 
 const STOP = new Set(("find show me give get see list listings listing homes home houses house properties property places place for sale with and a an the in that have has having i we want need looking look search "
   + "please at least or more of to near around is are which any some all my our us on it this these those something anything be can you would like there who where do does also but only just "
-  + "really nearby close by within miles neighborhood neighbourhood community communities area areas payment payments story stories built bedroom bedrooms bathroom bathrooms nice good great not no without minimum maximum max min under over above below than less up price priced cost costs asking "
+  + "really nearby close by within miles neighborhood neighbourhood community communities area areas payment payments story stories built bedroom bedrooms bathroom bathrooms nice good great must required requires essential not no without minimum maximum max min under over above below than less up price priced cost costs asking "
   // Spanish filler words (the Spanish site sends the same box here)
   + "casa casas hogar vivienda viviendas propiedad propiedades con en de del la el los las un una unos unas para que quiero queremos busco buscamos buscando necesito y o mi mis por venta "
   // never a description keyword: the buyer's own age or situation
   + "am im senior seniors retired retiree retirees elderly older old young age").split(" "));
+
+// "Nice to have" wording: features in that part of the request become Optional (filters.js OPT_KEYS), so they
+// rank homes instead of removing them. Matched on the cleaned text (apostrophes and accents become spaces).
+const OPT_RE = /\b(?:would be (?:nice|great|good|ideal|a plus|a bonus)|(?:it )?d be nice|nice to have|nice if|ideally|preferably|preferred|i d prefer|if possible|optional(?:ly)?|bonus(?: if| points)?|a plus|plus if|not (?:a )?must|not (?:a )?deal ?breaker|not required|not necessary|maybe|if (?:it )?(?:has|comes with)|opcional(?:es|mente)?|idealmente|de preferencia|preferiblemente|si es posible|ser a (?:bueno|ideal)|no es necesario|no es obligatorio)\b/;
+const MUST_RE = /\b(?:must|need|needs|required|requires|has to|have to|essential|necesito|obligatori)/;
+const prep = (text) => ` ${String(text || "").toLowerCase().replace(/[^a-z0-9 $,./+%\-]/g, " ").replace(/(\d),(?=\d{3})/g, "$1").replace(/,/g, " ").replace(/\s+/g, " ")} `
+  .replace(/(?<!\bsq\.? ?)\b(saint|ft|pt|mt)\b\.?/g, (w, a) => CANON[a]);
+/** The parts of a request that are "nice to have". "pool, ideally a dock and impact windows" -> [" a dock and impact
+ *  windows "]; "pool, a dock would be nice" -> [" a dock "]; "nice to have: dock, solar" -> [" dock ", " solar "]. */
+export function optionalParts(text) {
+  const out = [];
+  let more = false; // the clauses after "nice to have:" / "ideally a dock," keep listing optional features
+  for (const raw of String(text || "").split(/[,;!?\n:]|\.(?!\d)|\bbut\b|\bpero\b/i)) {
+    const c = prep(raw), m = c.match(OPT_RE);
+    if (m) {
+      const before = c.slice(0, m.index), after = c.slice(m.index + m[0].length);
+      const filler = (x) => x.replace(/\b(to|have|get|find|having|if|it|has|had|a|an|the|for|with|also|too|tener|con|si)\b/g, " ").replace(/[^a-z]/g, "");
+      if (filler(after).length >= 3) { out.push(after); more = true; }
+      else { if (filler(before).length >= 3) out.push(before); more = !filler(before).length; }
+    } else if (more && !MUST_RE.test(c) && !/\d/.test(c)) out.push(c);
+    else more = false;
+  }
+  return out;
+}
 
 /**
  * @param {string} text  what the user typed
@@ -88,17 +114,20 @@ const STOP = new Set(("find show me give get see list listings listing homes hom
  */
 export function parseSearch(text, { cities = [], counties = [] } = {}) {
   // Keep $ , . / + - (they matter for "$3,000/mo" and "55+"); everything else becomes a space.
-  let t = ` ${String(text || "").toLowerCase().replace(/[^a-z0-9 $,./+%\-]/g, " ").replace(/(\d),(?=\d{3})/g, "$1").replace(/,/g, " ").replace(/\s+/g, " ")} `;
   // Same abbreviations as the listings; "w palm beach" / "n miami" style directions spelled out.
-  t = t.replace(/(?<!\bsq\.? ?)\b(saint|ft|pt|mt)\b\.?/g, (w, a) => CANON[a])
+  let t = prep(text)
     .replace(/\b(w|n|s|e)\.? (?=(palm|miami|lauderdale|fort|boca|hollywood|delray|jupiter|naples|palm beach))/g, (m, d) => ({ w: "west ", n: "north ", s: "south ", e: "east " })[d]);
   // A place name as typed; not part of a longer hyphenated name ("Miami" in "Miami-Dade") and not a county.
   const placeRe = (name, tail = "") => new RegExp(`\\b${norm(name).split(" ").join("[ .\\-]+")}\\.?${tail}(?![a-z0-9-])${tail ? "" : "(?!\\s+county)"}`);
   const patch = {}, understood = [], skipped = [];
   let filterHits = 0;
   // Replace the first match of `re` with a space and return the match (so text isn't read twice).
-  const take = (re) => { const m = t.match(re); if (m) t = t.replace(m[0], " "); return m; };
-  const hit = (obj, label) => { Object.assign(patch, obj); understood.push(label); filterHits++; };
+  let last = ""; // the text the latest take() matched, so a filter knows which words it came from
+  const take = (re) => { const m = t.match(re); if (m) { t = t.replace(m[0], " "); last = m[0]; } return m; };
+  const hits = [];
+  const hit = (obj, label) => { Object.assign(patch, obj); hits.push({ keys: Object.keys(obj), at: last.trim(), i: understood.length }); understood.push(label); filterHits++; };
+  const optParts = optionalParts(text);
+  t = t.replace(new RegExp(OPT_RE.source, "g"), " "); // "ideally", "would be nice" aren't description keywords
 
   let m;
   const blocked = BLOCKED.test(t);
@@ -274,6 +303,16 @@ export function parseSearch(text, { cities = [], counties = [] } = {}) {
   const rest = norm(t).split(" ").filter((w) => w && !STOP.has(w) && !/^\d+$/.test(w));
   if (rest.length && rest.length <= 4 && filterHits) { patch.keyword = rest.join(" "); understood.push(`Description mentions “${rest.join(" ")}”`); }
   else if (rest.length && filterHits) skipped.push(rest.join(" "));
+
+  // ----- "would be nice": features from those parts are Optional (rank homes, don't remove them) -----
+  if (optParts.length) {
+    const opt = new Set();
+    for (const h of hits) {
+      const k = h.keys.find((x) => OPT_KEYS.includes(x) && patch[x] === true);
+      if (k && h.at && optParts.some((p) => p.includes(h.at))) { opt.add(k); understood[h.i] += " (optional)"; }
+    }
+    if (opt.size) patch.opt = OPT_KEYS.filter((k) => opt.has(k)).join(",");
+  }
 
   // `complete`: every part of the request became a filter, so there's nothing for the AI to add.
   const complete = filterHits > 0 && !skipped.length && !patch.keyword && !blocked;

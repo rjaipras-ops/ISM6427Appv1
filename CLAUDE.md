@@ -51,6 +51,12 @@ own phone before a batch goes live.
    one tick works as before). Optional features don't remove homes; homes with more of them come first, cards say
    "2/3 optional", chips say "(optional)", and the listing page bar checks them too. Kept in links and saved searches
    (opt=...). Features, flood zone, busy roads, pets, rentals, assumable, new construction and virtual tour can be Optional.
+3. Search box, AI search and chat understand "nice to have": "pool, ideally a boat dock and impact windows" makes the
+   pool a Must and the other two Optional ("would be nice", "if possible", "bonus", "a plus", "not a must", "opcional",
+   "idealmente"...). The phrase reader does it without AI; the AI and chat answer with an "optional" list (only features
+   that can be Optional are kept), and the chat sees which current features are Optional when refining. Also: the
+   "Searching for" line is now translated label by label in Spanish, and the "Simple phrase search" note has Spanish.
+   After the deploy, run the AI test set (3 new "nice to have" cases; Gemini isn't available locally).
 
 Not a site change (already active, no deploy needed): the daily site check on GitHub
 (.github/workflows/site-check.yml) runs the smoke test against itoured.com at 11:23 UTC, opens or updates a

@@ -36,3 +36,40 @@ test("listing page bar checks Optional features too", () => {
   const c = searchChecks(home({ PoolPrivateYN: true, CBS: true }), f);
   assert.deepEqual(c.map((x) => [x.label, x.ok]), [["Pool", true], ["Boat dock (optional)", false], ["CBS (optional)", true]]);
 });
+
+// The search box and the AI read "nice to have" wording as Optional.
+import { parseSearch, optionalParts } from "../js/nlsearch.js";
+import { sanitize } from "../netlify/lib/ai-search.mjs";
+import { describeFilters } from "../netlify/lib/assistant.mjs";
+
+test("Phrase search: 'ideally', 'would be nice', 'nice to have:' mark only those features Optional", () => {
+  const p = (q) => parseSearch(q, { cities: ["Boca Raton"], counties: ["Broward"] });
+  let r = p("3 bed house with a pool, ideally a boat dock and impact windows");
+  assert.equal(r.patch.opt, "boatDock,impactWindows");
+  assert.equal(r.patch.pool, true);
+  assert.ok(r.understood.includes("Boat dock (optional)") && r.understood.includes("Pool"));
+  assert.equal(r.complete, true); // nothing left for the AI, and "ideally" isn't a description keyword
+  assert.equal(r.patch.keyword, undefined);
+  assert.equal(p("pool, a dock would be nice").patch.opt, "boatDock");
+  assert.equal(p("waterfront home, nice to have: dock, solar").patch.opt, "boatDock,solar");
+  assert.equal(p("boat dock not a must, pool required").patch.opt, "boatDock");
+  assert.equal(p("2 bed condo, gated if possible, under 400k").patch.opt, "gated");
+  assert.equal(p("2 bed condo, gated if possible, under 400k").patch.priceMax, 400000); // only features become Optional
+  assert.equal(p("3 beds pool under 600k in Boca Raton").patch.opt, undefined);
+  assert.equal(p("must have a pool").patch.keyword, undefined); // "must" isn't a keyword
+  assert.deepEqual(optionalParts("pool, ideally a dock").map((s) => s.trim()), ["a dock"]);
+});
+
+test("AI answer: 'optional' keeps only features that can be Optional and switches them on", () => {
+  const { patch } = sanitize({ pool: true, boatDock: true, optional: ["boatDock", "solar", "bedsMin", "hoaMax", "x"] });
+  assert.equal(patch.opt, "boatDock,solar");
+  assert.equal(patch.solar, true);
+  assert.equal(patch.bedsMin, undefined);
+  assert.equal(sanitize({ pool: true, optional: "pool" }).patch.opt, undefined);
+});
+
+test("Chat sees the current Optional features in its own form", () => {
+  const d = JSON.parse(describeFilters({ ...defaults(), pool: true, boatDock: true, opt: "boatDock,golf" }));
+  assert.deepEqual(d.optional, ["boatDock"]); // golf isn't ticked
+  assert.equal(d.opt, undefined);
+});

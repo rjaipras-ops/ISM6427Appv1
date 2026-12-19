@@ -98,6 +98,8 @@ export function cleanMessages(input) {
 /** The current filters, as a short, safe summary for the model (only known keys and plain values). */
 export function describeFilters(current) {
   const { patch } = sanitize(current && typeof current === "object" ? current : {});
+  // Shown in the same form the model answers in ("optional": [...]), so refining keeps them Optional.
+  if (patch.opt) { patch.optional = patch.opt.split(","); delete patch.opt; }
   return Object.keys(patch).length ? JSON.stringify(patch) : "none (all South Florida homes for sale)";
 }
 

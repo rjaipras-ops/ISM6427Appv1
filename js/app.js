@@ -746,7 +746,7 @@ function showSearchNote(r) {
   n.dataset.kind = "result";
   const blocked = r.blocked ? `<p class="nl-warn">iToured can't search by who lives in an area or by how safe it is. Try home features, price and location instead.</p>` : "";
   n.innerHTML = `<button class="nl-x" type="button" data-nlclose aria-label="Dismiss">×</button>
-    ${r.understood.length ? `<p><b>Searching for:</b> ${r.understood.map(esc).join(" · ")}</p>` : ""}
+    ${r.understood.length ? `<p><b>Searching for:</b> ${r.understood.map((u) => `<span>${esc(u)}</span>`).join(" · ")}</p>` : ""}
     ${r.updated ? `<p>iToured was just updated, so the page reloaded to apply your search.</p>` : ""}
     ${r.dropped?.length ? `<p class="nl-warn"><b>No homes matched everything, so these were left out:</b> ${r.dropped.map(esc).join("; ")}</p>` : ""}
     ${r.soft ? `<p><b>Shown first:</b> homes whose description mentions ${esc(r.soft)}. Nothing else is hidden; check each listing.</p>` : ""}

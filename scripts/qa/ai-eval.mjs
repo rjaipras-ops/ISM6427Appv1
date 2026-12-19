@@ -4,7 +4,7 @@
 //   node scripts/qa/ai-eval.mjs https://itoured.com            (the search box's AI search, /api/search/ai)
 //   node scripts/qa/ai-eval.mjs https://itoured.com assistant  (the chat assistant, /api/assistant)
 //   node scripts/qa/ai-eval.mjs https://itoured.com search 9,10,11   (only some cases, by number)
-// Each run uses the site's daily AI allowance like a visitor (28 requests; a visitor gets 30 searches and 40
+// Each run uses the site's daily AI allowance like a visitor (31 requests; a visitor gets 30 searches and 40
 // chat messages a day), so run each mode once a day at most from one connection.
 // Add new cases from Admin > Search insights ("Requests the site couldn't filter"): those are what buyers
 // really type. Never put personal details in a case. This file is public: requests only, no results logged.
@@ -42,6 +42,10 @@ const CASES = [
   { text: "quiet street away from traffic", want: { awayBusy: true } },
   { text: "zoned for A rated schools in Broward", want: { schoolGrade: "A", counties: ["Broward"] } },
   { text: "not in a flood zone", want: { noFloodZone: true } },
+  // "Nice to have": those features are Optional (opt), the rest stay required.
+  { text: "house with a pool, ideally a boat dock and impact windows", want: { pool: true, boatDock: true, impactWindows: true, opt: "boatDock,impactWindows" } },
+  { text: "3 bedroom condo, gated would be nice but not a deal breaker", want: { bedsMin: 3, types: ["Condo"], gated: true, opt: "gated" } },
+  { text: "casa con piscina, idealmente con muelle", want: { pool: true, boatDock: true, opt: "boatDock" } },
   // Spanish.
   { text: "casa con piscina en Miami de 3 habitaciones", want: { q: "Miami", pool: true, bedsMin: 3 } },
   { text: "casa con hipoteca asumible", want: { assumable: true } },
