@@ -191,7 +191,10 @@ export function normalizeListing(rec, { syncedAt } = {}) {
       Units: bb.units,
       Basement: false,
       SeniorCommunityYN: yes(rec.SeniorCommunityYN) || yes(rec.General_sp_Property_sp_Information_co_Senior_sp_Community_sp_YN),
-      Foreclosure: /reo|foreclos|bank owned|auction/i.test(list(rec.SpecialListingConditions)),
+      // MLS "special listing conditions". An auction is its own type of sale; a bank-owned home sold at
+      // auction has both.
+      Foreclosure: /reo|real estate owned|foreclos|bank owned/i.test(list(rec.SpecialListingConditions)),
+      Auction: /auction/i.test(list(rec.SpecialListingConditions)),
       ShortSale: /short sale/i.test(list(rec.SpecialListingConditions)),
       VirtualTour: !!rec.VirtualTourURLUnbranded,
       GatedCommunity: yes(rec.General_sp_Property_sp_Information_co_Gated_sp_Community_sp_YN) || /gated|security gate|guard/i.test(list(rec.SecurityFeatures)),

@@ -205,6 +205,8 @@ export function parseSearch(text, { cities = [], counties = [] } = {}) {
   // Only when the buyer asks for an age-restricted community, never from the buyer describing their own
   // age ("I'm a senior", "I'm over 55", "for my retirement"): narrowing by the buyer's age is steering.
   else if (take(/\b(55 plus|55 ?\+|age restricted)\s*(communit(y|ies)|homes?|housing|condos?|developments?)?(?![a-z0-9])|\b(senior|retirement|over 55|55 and (over|older))\s+(communit(y|ies)|homes?|housing|condos?|developments?)\b/)) hit({ seniorOnly: true }, "55+ communities only");
+  if (take(/\b(no|not|non|exclude|excluding|without|hide|skip)( an| the)? auctions?\b|\bnot (at |up for |sold at )?auction\b|\bsin subastas?\b/)) hit({ hideAuction: true }, "Hide auctions");
+  else if (take(/\b(auctions?|auctioned|up for auction|sold at auction)( homes?| properties| listings)?\b|\bsubastas?\b/)) hit({ auction: true }, "Auctions only");
   if (take(/\b(not in|no|outside( of)?|out of|low risk|minimal)( a| the)? flood( zone| risk)?\b|\bflood zone x\b/)) hit({ noFloodZone: true }, "Not in a flood zone");
   // Parks and busy roads (OpenStreetMap parks, Florida DOT traffic counts). "Quiet" is about traffic only.
   if (take(/\b(across( the street)? from|next to|by|on|walk(ing distance)? to|steps (from|to))( a| the)? park\b/)) hit({ parkMax: 400 }, "Within ¼ mi of a park");

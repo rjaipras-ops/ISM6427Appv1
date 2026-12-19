@@ -53,6 +53,11 @@ own phone before a batch goes live.
    2.9 s; desktop first visit 1.9 s to 1.6 s. sw.js no longer deletes the saved listings when it updates.
 3. Phones: the saved/recent searches list under the search box no longer covers the filter row; it takes its own space
    and the filters move down below it (tapping a filter used to tap the list instead). Desktop unchanged.
+4. Type of sale filter (Filters panel): Foreclosures / bank owned, Short sales, Auctions only, Hide auctions (chip
+   "No auctions"; phrase and AI search understand "no auctions"). Auctions now have their own MLS flag instead of
+   counting as foreclosures. Index schema 8: the first sync after the deploy re-pulls every listing (the current
+   listings stay up meanwhile, but new listings and price changes wait until it finishes, likely a few hours), and
+   until a listing is re-pulled it isn't marked as an auction.
 
 Not a site change (already active, no deploy needed): the daily site check on GitHub
 (.github/workflows/site-check.yml) runs the smoke test against itoured.com at 11:23 UTC, opens or updates a

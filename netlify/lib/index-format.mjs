@@ -20,8 +20,11 @@ export const INDEX_FLAGS = [
   "demo.GatedCommunity", "demo.ImpactWindows", "demo.BoatDock", "demo.OceanAccess", "demo.GolfCommunity",
   "demo.Foreclosure", "demo.ShortSale", "demo.CBS", "demo.ShortTermRental",
   "demo.SolarPanels", "demo.EVCharging",
+  "demo.Auction", // added with schema 8
 ];
-export const INDEX_SCHEMA = 7; // 7: multi-family beds/baths from the per-unit fields; unknown beds/baths are null
+export const INDEX_SCHEMA = 8; // 8: auctions get their own flag (they were counted as foreclosures)
+// (The held rental income filter, commit 7569754, also used 8: if it comes back, it needs 9.)
+// 7: multi-family beds/baths from the per-unit fields; unknown beds/baths are null
 // 6: adds Residential Income, Land and Farm listings
 // // 5: statewide (all Florida counties) // 4: also builds the description search shards
 

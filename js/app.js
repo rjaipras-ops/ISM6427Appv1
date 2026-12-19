@@ -800,6 +800,8 @@ function wireEvents() {
     const box = el.closest("#moreForm, #filterbar");
     if (el.name === "type") return setFilters({ types: $$("[name=type]:checked", box).map((i) => i.value) });
     if (el.name === "county") return setFilters({ counties: $$("[name=county]:checked", box).map((i) => i.value) });
+    // "Auctions only" and "Hide auctions" can't both be on: ticking one clears the other.
+    if (el.type === "checkbox" && el.checked && (el.name === "auction" || el.name === "hideAuction")) return setFilters({ [el.name]: true, [el.name === "auction" ? "hideAuction" : "auction"]: false });
     if (el.type === "checkbox") return setFilters({ [el.name]: el.checked });
     if (el.name === "keyword") return setFilters({ keyword: el.value.trim() });
     if (el.name === "schoolGrade" || el.name === "schoolLevel" || el.name === "viewKind") return setFilters({ [el.name]: el.value });
@@ -2934,7 +2936,7 @@ const FEATURE_LABELS = { pool: "Pool", waterfront: "Waterfront", view: "View", f
   gated: "Gated community", solar: "Solar panels", ev: "EV charging", impactWindows: "Impact windows", boatDock: "Boat dock", oceanAccess: "Ocean access",
   golf: "Golf community", noFloodZone: "Not in a flood zone", cbs: "CBS construction", str: "Short-term rentals OK", newConstruction: "New construction",
   priceReduced: "Price reduced", openHouse: "Open house", foreclosure: "Foreclosure", virtualTour: "Virtual tour", hideSenior: "Hide 55+ communities",
-  shortSale: "Short sale", seniorOnly: "55+ communities only", noPool: "No pool", petsOk: "Pets allowed (description)", rentalsOk: "Rentals allowed (description)", assumable: "Assumable loan (description)",
+  shortSale: "Short sale", auction: "Auctions only", hideAuction: "Hide auctions", seniorOnly: "55+ communities only", noPool: "No pool", petsOk: "Pets allowed (description)", rentalsOk: "Rentals allowed (description)", assumable: "Assumable loan (description)",
   schoolA: "Zoned for A-rated schools", schoolB: "Zoned for A/B-rated schools", view_ocean: "Ocean view", view_water: "Water view", view_golf: "Golf view", view_city: "City view", commute: "Commute time",
   reviewedOnly: "Has tour reviews", noHoa: "No HOA", belowArea: "Priced below area", motivated: "Motivated seller wording", hideOverpriced: "Hide likely overpriced" };
 /* Site health: visitors' browser errors (js/errlog.js -> netlify/lib/errors.mjs), the AI second look and the

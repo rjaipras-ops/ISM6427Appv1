@@ -31,3 +31,9 @@
 - /api/idx/listings (old format, gzip) stays for older open pages and scripts/records/sources/listings.mjs.
 - Return visits use the copy saved in Cache Storage ("itoured-feed", under 6 hours old); localStorage
   "itoured.feedAt" tells index.html to skip its early download. sw.js must not delete that cache.
+
+## Auctions (Dec 19, 2026)
+- demo.Auction (index flag, schema 8) from SpecialListingConditions /auction/. Foreclosure no longer counts auctions
+  and now also matches "Real Estate Owned". Before the change 34 of the 71 live descriptions that mention "auction"
+  were flagged Foreclosure (107 foreclosure-flagged in all).
+- The held rental income filter (commit 7569754) also used schema 8: bring it back as 9.

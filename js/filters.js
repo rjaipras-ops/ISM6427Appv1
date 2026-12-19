@@ -120,6 +120,7 @@ const BOOL_KEYS = [
   "pool", "waterfront", "view", "fireplace", "centralAir", "basement", "gated", "solar", "ev",
   "impactWindows", "boatDock", "oceanAccess", "golf", "noFloodZone", "cbs", "str",
   "belowArea", "motivated", "hideOverpriced", "seniorOnly", "shortSale", "noPool", "petsOk", "rentalsOk", "assumable", "awayBusy",
+  "auction", "hideAuction",
 ];
 const NUM_KEYS = ["parkMax", "commuteMin", "cutMin", "priceMin", "priceMax", "bedsMin", "bathsMin", "sqftMin", "sqftMax", "lotMin", "lotMax", "yearMin", "yearMax", "hoaMax", "domMax", "garageMin", "photosMin", "minRating", "payMax", "payDown", "payRate"];
 
@@ -131,7 +132,7 @@ export function defaults() {
     hoaMax: null, domMax: null, garageMin: null, photosMin: null, minRating: null, payMax: null, payDown: null, payRate: null,
     statusActive: true, statusContingent: true, statusPending: false,
     reviewedOnly: false, openHouse: false, priceReduced: false, newConstruction: false,
-    foreclosure: false, shortSale: false, virtualTour: false, hideSenior: false, seniorOnly: false,
+    foreclosure: false, shortSale: false, auction: false, hideAuction: false, virtualTour: false, hideSenior: false, seniorOnly: false,
     pool: false, waterfront: false, view: false, fireplace: false, centralAir: false,
     basement: false, gated: false, solar: false, ev: false,
     impactWindows: false, boatDock: false, oceanAccess: false, golf: false, noFloodZone: false, cbs: false, str: false,
@@ -160,6 +161,7 @@ export const DRAWER_KEYS = [
   "pool", "waterfront", "view", "fireplace", "centralAir", "basement", "gated", "solar", "ev", "minRating", "keyword",
   "impactWindows", "boatDock", "oceanAccess", "golf", "noFloodZone", "cbs", "str", "schoolGrade",
   "shortSale", "seniorOnly", "noPool", "viewKind", "petsOk", "rentalsOk", "assumable", "parkMax", "awayBusy",
+  "auction", "hideAuction",
 ];
 
 // One spelling for common abbreviations, applied to both the search and the listing ("ft lauderdale",
@@ -224,9 +226,9 @@ export function matches(l, f, summary, kwKeys, motivatedKeys) {
   if (f.openHouse && !d.OpenHouse) return false;
   if (f.priceReduced && !d.PriceReduced) return false;
   if (f.newConstruction && !d.NewConstructionYN) return false;
-  if (f.foreclosure && f.shortSale) { if (!d.Foreclosure && !d.ShortSale) return false; } // either kind of distressed sale
-  else if (f.foreclosure && !d.Foreclosure) return false;
-  else if (f.shortSale && !d.ShortSale) return false;
+  // Type of sale: the kinds ticked are shown (a home of any one of them); "Hide auctions" leaves auctions out.
+  if ((f.foreclosure || f.shortSale || f.auction) && !((f.foreclosure && d.Foreclosure) || (f.shortSale && d.ShortSale) || (f.auction && d.Auction))) return false;
+  if (f.hideAuction && d.Auction) return false;
   if (f.seniorOnly && !d.SeniorCommunityYN) return false;
   if (f.noPool && d.PoolPrivateYN) return false;
   if (f.viewKind && VIEW_KINDS[f.viewKind] && !VIEW_KINDS[f.viewKind][0].test(String(d.View || ""))) return false;
@@ -372,7 +374,7 @@ export function chipsFor(f) {
   if (f.photosMin != null) add(`${f.photosMin}+ photos`, { photosMin: null });
   const flags = {
     openHouse: "Open house", priceReduced: "Price reduced", newConstruction: "New construction",
-    foreclosure: "Foreclosure", shortSale: "Short sale", virtualTour: "Virtual tour", hideSenior: "No 55+", seniorOnly: "55+ communities",
+    foreclosure: "Foreclosure", shortSale: "Short sale", auction: "Auctions", hideAuction: "No auctions", virtualTour: "Virtual tour", hideSenior: "No 55+", seniorOnly: "55+ communities",
     noPool: "No pool", petsOk: "Description: pets allowed", rentalsOk: "Description: rentals allowed", assumable: "Description: assumable loan",
     pool: "Pool", waterfront: "Waterfront", view: "View", fireplace: "Fireplace", centralAir: "Central air",
     basement: "Basement", gated: "Gated", solar: "Solar", ev: "EV charging", reviewedOnly: "Has tour reviews",

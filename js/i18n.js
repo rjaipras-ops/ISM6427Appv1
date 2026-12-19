@@ -169,7 +169,8 @@ export const ES = {
   "The state's statewide parcel data doesn't list this unit separately, so its values and tax estimate aren't shown here. The county's own records for this unit:":
     "Los datos estatales de parcelas no listan esta unidad por separado, así que sus valores y el estimado de impuestos no se muestran aquí. Los registros del condado para esta unidad:",
   "County records are slow right now. Still trying…": "Los registros del condado están lentos ahora mismo. Seguimos intentando…",
-  "Short sales": "Ventas cortas (short sale)", "55+ communities only": "Solo comunidades 55+", "Not in a FEMA flood zone": "Fuera de zona de inundación de FEMA",
+  "Short sales": "Ventas cortas (short sale)", "Type of sale": "Tipo de venta", "Foreclosures / bank owned": "Ejecuciones hipotecarias / del banco",
+  "Auctions only": "Solo subastas", "Hide auctions": "Ocultar subastas", "Auctions": "Subastas", "No auctions": "Sin subastas", "Foreclosure": "Ejecución hipotecaria", "55+ communities only": "Solo comunidades 55+", "Not in a FEMA flood zone": "Fuera de zona de inundación de FEMA",
   "From FEMA’s flood maps at the home’s map location (zone X, outside the special flood hazard areas). Miami-Dade, Broward and Palm Beach only.":
     "Según los mapas de inundación de FEMA en la ubicación de la casa (zona X, fuera de las zonas especiales de riesgo de inundación). Solo Miami-Dade, Broward y Palm Beach.",
   "Pets and rentals": "Mascotas y alquileres", "Pets allowed": "Se aceptan mascotas", "Rentals allowed": "Se permite alquilar",
