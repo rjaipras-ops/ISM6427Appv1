@@ -137,6 +137,8 @@ export function defaults() {
     basement: false, gated: false, solar: false, ev: false,
     impactWindows: false, boatDock: false, oceanAccess: false, golf: false, noFloodZone: false, cbs: false, str: false,
     noPool: false, viewKind: "",
+    // Ticked features the buyer marked Optional (comma-separated keys): they don't filter, they rank.
+    opt: "",
     // Near a park (meters to the nearest named park) / away from busy roads (OpenStreetMap, FDOT)
     parkMax: null, awayBusy: false,
     // From the listing description (PHRASE_FILTERS)
@@ -185,10 +187,33 @@ function insideRing(ring, lng, lat) {
 export const inCommuteArea = (lat, lng, rings = commuteRings) => !rings || rings.some((r) => insideRing(r, lng, lat));
 export const COMMUTE_MODES = { drive: "drive", bike: "bike ride", walk: "walk" };
 
+// Features that can be marked Optional in the Filters panel (Must is the default).
+export const OPT_KEYS = ["pool", "waterfront", "oceanAccess", "boatDock", "impactWindows", "golf", "cbs", "str", "gated", "view",
+  "fireplace", "solar", "ev", "noFloodZone", "awayBusy", "petsOk", "rentalsOk", "assumable", "newConstruction", "virtualTour"];
+/** The ticked features marked Optional. */
+export function optKeys(f) {
+  if (!f.opt) return new Set();
+  return new Set(String(f.opt).split(",").filter((k) => OPT_KEYS.includes(k) && f[k] === true));
+}
+const singleFilters = new Map();
+const single = (k) => {
+  if (!singleFilters.has(k)) singleFilters.set(k, { ...defaults(), statusActive: true, statusContingent: true, statusPending: true, [k]: true });
+  return singleFilters.get(k);
+};
+/** Optional features a home has: { have, total, keys } (keys: the ones it has). */
+export function optScore(l, f, opt = optKeys(f)) {
+  const keys = [];
+  for (const k of opt) if (matches(l, single(k), null, null, null)) keys.push(k);
+  return { have: keys.length, total: opt.size, keys };
+}
+
 // `kwKeys`: listings whose description matched the keyword search on the server (a Set), if any.
 // `motivatedKeys`: listings whose description has motivated-seller wording (a Set), once loaded.
 export function matches(l, f, summary, kwKeys, motivatedKeys) {
   const d = l.demo;
+  // A feature marked Optional doesn't filter (it ranks: see optScore).
+  const opt = f.opt ? optKeys(f) : null;
+  const need = opt?.size ? (k) => f[k] && !opt.has(k) : (k) => f[k];
   const status = d.StandardStatus;
   if (status === "Active" && !f.statusActive) return false;
   if (status === "Active Under Contract" && !f.statusContingent) return false;
@@ -225,36 +250,36 @@ export function matches(l, f, summary, kwKeys, motivatedKeys) {
 
   if (f.openHouse && !d.OpenHouse) return false;
   if (f.priceReduced && !d.PriceReduced) return false;
-  if (f.newConstruction && !d.NewConstructionYN) return false;
+  if (need("newConstruction") && !d.NewConstructionYN) return false;
   // Type of sale: the kinds ticked are shown (a home of any one of them); "Hide auctions" leaves auctions out.
   if ((f.foreclosure || f.shortSale || f.auction) && !((f.foreclosure && d.Foreclosure) || (f.shortSale && d.ShortSale) || (f.auction && d.Auction))) return false;
   if (f.hideAuction && d.Auction) return false;
   if (f.seniorOnly && !d.SeniorCommunityYN) return false;
   if (f.noPool && d.PoolPrivateYN) return false;
   if (f.viewKind && VIEW_KINDS[f.viewKind] && !VIEW_KINDS[f.viewKind][0].test(String(d.View || ""))) return false;
-  for (const k of Object.keys(PHRASE_FILTERS)) if (f[k] && !phraseSets[k]?.has(l.ListingId)) return false; // not loaded yet = none
-  if (f.virtualTour && !d.VirtualTour) return false;
+  for (const k of Object.keys(PHRASE_FILTERS)) if (need(k) && !phraseSets[k]?.has(l.ListingId)) return false; // not loaded yet = none
+  if (need("virtualTour") && !d.VirtualTour) return false;
   if (f.hideSenior && d.SeniorCommunityYN) return false;
 
-  if (f.pool && !d.PoolPrivateYN) return false;
-  if (f.waterfront && !d.WaterfrontYN) return false;
-  if (f.view && !d.View) return false;
-  if (f.fireplace && !d.FireplaceYN) return false;
+  if (need("pool") && !d.PoolPrivateYN) return false;
+  if (need("waterfront") && !d.WaterfrontYN) return false;
+  if (need("view") && !d.View) return false;
+  if (need("fireplace") && !d.FireplaceYN) return false;
   if (f.centralAir && !d.CentralAir) return false;
   if (f.basement && !d.Basement) return false;
-  if (f.gated && !d.GatedCommunity) return false;
-  if (f.solar && !d.SolarPanels) return false;
-  if (f.ev && !d.EVCharging) return false;
-  if (f.impactWindows && !d.ImpactWindows) return false;
-  if (f.boatDock && !d.BoatDock) return false;
-  if (f.oceanAccess && !d.OceanAccess) return false;
-  if (f.golf && !d.GolfCommunity) return false;
-  if (f.noFloodZone && d.FloodZone !== "X") return false;
+  if (need("gated") && !d.GatedCommunity) return false;
+  if (need("solar") && !d.SolarPanels) return false;
+  if (need("ev") && !d.EVCharging) return false;
+  if (need("impactWindows") && !d.ImpactWindows) return false;
+  if (need("boatDock") && !d.BoatDock) return false;
+  if (need("oceanAccess") && !d.OceanAccess) return false;
+  if (need("golf") && !d.GolfCommunity) return false;
+  if (need("noFloodZone") && d.FloodZone !== "X") return false;
   // Homes the daily check hasn't placed yet (other counties, new listings) are left out of these.
   if (f.parkMax != null && (!d.PlacesKnown || d.ParkM == null || d.ParkM > f.parkMax)) return false;
-  if (f.awayBusy && (!d.PlacesKnown || (d.BusyRoadM != null && d.BusyRoadM < BUSY_ROAD_M))) return false;
-  if (f.cbs && !d.CBS) return false;
-  if (f.str && !d.ShortTermRental) return false;
+  if (need("awayBusy") && (!d.PlacesKnown || (d.BusyRoadM != null && d.BusyRoadM < BUSY_ROAD_M))) return false;
+  if (need("cbs") && !d.CBS) return false;
+  if (need("str") && !d.ShortTermRental) return false;
 
   // Seller signals
   if (f.cutMin != null && cutPct(l) < f.cutMin) return false;
@@ -316,6 +341,7 @@ export function toQuery(f) {
   for (const [k, v] of Object.entries(f)) {
     if (k === "bounds") continue;
     if (k === "types" || k === "counties") { if (v.length) p.set(k, v.join("|")); continue; }
+    if (k === "opt") { const o = [...optKeys(f)].join(","); if (o) p.set(k, o); continue; }
     if (v === d[k] || v === "" || v == null) continue;
     p.set(k, typeof v === "boolean" ? (v ? "1" : "0") : String(v));
   }
@@ -336,6 +362,7 @@ export function fromQuery(qs) {
   if (!(f.viewKind in VIEW_KINDS)) f.viewKind = "";
   f.softQ = String(f.softQ || "").slice(0, 300); f.softLabel = String(f.softLabel || "").slice(0, 40);
   if (!(f.schoolLevel in SCHOOL_LEVELS)) f.schoolLevel = "";
+  f.opt = String(f.opt || "").split(",").filter((k) => OPT_KEYS.includes(k)).join(",");
   return f;
 }
 
@@ -348,6 +375,7 @@ const lotLabel = (v) => v == null ? "Any" : LOT_LABELS[v] ?? (v >= 43560 ? `${+(
 
 export function chipsFor(f) {
   const c = [];
+  const opt = optKeys(f);
   const add = (label, clear) => c.push({ label, clear });
   if (f.q) add(`“${f.q}”`, { q: "" });
   if (f.priceMin != null || f.priceMax != null)
@@ -367,7 +395,7 @@ export function chipsFor(f) {
   if (f.payMax != null) add(`≤ $${Math.round(f.payMax).toLocaleString()}/mo`, { payMax: null });
   if (f.hoaMax != null) add(f.hoaMax === 0 ? "No HOA" : `HOA ≤ $${f.hoaMax}`, { hoaMax: null });
   if (f.parkMax != null) add(`Within ${PARK_LABELS[f.parkMax] || `${(f.parkMax / 1609).toFixed(1)} mi`} of a park`, { parkMax: null });
-  if (f.awayBusy) add("Away from busy roads", { awayBusy: false });
+  if (f.awayBusy) add(opt.has("awayBusy") ? "Away from busy roads (optional)" : "Away from busy roads", { awayBusy: false });
   if (f.domMax != null) add(f.domMax === 1 ? "New listings" : `≤ ${f.domMax} days listed`, { domMax: null });
   if (f.stories) add(f.stories === "single" ? "Single story" : "Multi-story", { stories: "" });
   if (f.garageMin != null) add(`${f.garageMin}+ garage`, { garageMin: null });
@@ -381,7 +409,7 @@ export function chipsFor(f) {
     impactWindows: "Impact windows", boatDock: "Boat dock", oceanAccess: "Ocean access", golf: "Golf community", noFloodZone: "Outside flood zone",
     cbs: "CBS", str: "STR allowed",
   };
-  for (const [k, label] of Object.entries(flags)) if (f[k]) add(label, { [k]: false });
+  for (const [k, label] of Object.entries(flags)) if (f[k]) add(opt.has(k) ? `${label} (optional)` : label, { [k]: false });
   if (f.viewKind && VIEW_KINDS[f.viewKind]) add(VIEW_KINDS[f.viewKind][1], { viewKind: "" });
   if (f.minRating != null) add(`${f.minRating}+ ★ tours`, { minRating: null });
   if (f.cutMin != null) add(`Price cut ${f.cutMin}%+`, { cutMin: null });

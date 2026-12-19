@@ -47,6 +47,10 @@ own phone before a batch goes live.
    below "Show more"). When a keyword is only in an MLS field the page doesn't show, the bar says which one
    (subdivision, waterfront, boat & dock, lot, parking or security features; new MoreDetails in listing details,
    not in the search index). A "Highlight" switch turns it all off, remembered on the device. Spanish included.
+2. Must / Optional features (Filters panel): a ticked feature gets a "Must | Optional" switch (Must is the default, so
+   one tick works as before). Optional features don't remove homes; homes with more of them come first, cards say
+   "2/3 optional", chips say "(optional)", and the listing page bar checks them too. Kept in links and saved searches
+   (opt=...). Features, flood zone, busy roads, pets, rentals, assumable, new construction and virtual tour can be Optional.
 
 Not a site change (already active, no deploy needed): the daily site check on GitHub
 (.github/workflows/site-check.yml) runs the smoke test against itoured.com at 11:23 UTC, opens or updates a

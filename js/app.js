@@ -4,7 +4,7 @@ import {
   PRICE_STEPS, SQFT_STEPS, LOT_STEPS, LOT_LABELS, HOME_TYPES, SEGMENTS, DRAWER_KEYS,
   defaults, matches, sortListings, toQuery, fromQuery, chipsFor, shortMoney, cutPct, annotateArea, MOTIVATED_PHRASES,
   setCommuteArea, commuteArea, COMMUTE_MODES, setSchoolGrades, schoolGradesLoaded, SCHOOL_COUNTIES,
-  PHRASE_FILTERS, setPhraseKeys, phraseKeysLoaded, searchChecks, keywordTerms,
+  PHRASE_FILTERS, setPhraseKeys, phraseKeysLoaded, searchChecks, keywordTerms, OPT_KEYS, optKeys, optScore,
 } from "./filters.js";
 import { monthlyCost, parseMoney, PAY_DEFAULTS } from "./payment.js";
 import { reviewerStats, firstReviews, isFirstToTour, LEVELS, BADGES, POINTS, MAX_HELPFUL_PER_REVIEW, MAX_REVIEWS_PER_DAY, nextStepText } from "./reviewer.js";
@@ -418,6 +418,14 @@ function syncControls() {
     else if (el.type === "checkbox") el.checked = !!f[el.name];
     else if (el.classList.contains("money")) { if (document.activeElement !== el) el.value = f[el.name] != null ? fmtMoneyInput(f[el.name]) : ""; }
     else el.value = f[el.name] ?? "";
+  }
+  // Must / Optional next to each ticked feature
+  const opt = optKeys(f);
+  for (const mo of $$("#moreForm .mo")) {
+    const k = mo.dataset.mo, on = !!f[k];
+    mo.hidden = !on; mo.closest(".check").classList.toggle("has-mo", on);
+    $("[data-mo-v=must]", mo).setAttribute("aria-pressed", String(!opt.has(k)));
+    $("[data-mo-v=opt]", mo).setAttribute("aria-pressed", String(opt.has(k)));
   }
   for (const seg of $$("[data-seg]")) {
     const v = f[seg.dataset.seg];
@@ -856,6 +864,19 @@ function wireEvents() {
   };
   $("#filterbar").addEventListener("change", onInput);
   $("#moreForm").addEventListener("change", onInput);
+  // Must / Optional: a ticked feature is a must by default; Optional ones don't remove homes, they rank them.
+  for (const k of OPT_KEYS) {
+    const label = $(`#moreForm input[type=checkbox][name="${k}"]`)?.closest(".check");
+    if (!label) continue;
+    label.insertAdjacentHTML("beforeend", `<span class="mo" data-mo="${k}" role="group" aria-label="Must have or optional" hidden><button type="button" data-mo-v="must" aria-pressed="true">Must</button><button type="button" data-mo-v="opt" aria-pressed="false">Optional</button></span>`);
+  }
+  $("#moreForm").addEventListener("click", (e) => {
+    const b = e.target.closest("[data-mo-v]"); if (!b) return;
+    e.preventDefault(); e.stopPropagation(); // inside the checkbox's label: don't untick it
+    const k = b.closest(".mo").dataset.mo, opt = optKeys(S.f);
+    if (b.dataset.moV === "opt") opt.add(k); else opt.delete(k);
+    setFilters({ opt: [...opt].join(",") });
+  });
   wireRanges((patch) => setFilters(patch));
   // Tidy typed amounts ("450k" → "$450,000") when leaving the field.
   document.addEventListener("focusout", (e) => { if (e.target.classList?.contains("money")) setTimeout(syncControls, 0); });
@@ -1494,6 +1515,7 @@ function cardHTML(l, { compact = false } = {}) {
     <div class="card-body">
       <div class="price">${fmt$(l.ListPrice)}${l.demo.PriceReduced && !compact ? `<s>${fmt$(l.demo.OriginalListPrice)}</s>` : ""}${compact ? "" : `<span class="est-pay" title="Estimated monthly cost: ${S.f.payDown ?? 20}% down, ${S.f.payRate ?? PAY_DEFAULTS.rate}% 30-yr, plus est. taxes, insurance and HOA">Est. ${fmt$(monthlyCost(l, { down: S.f.payDown, rate: S.f.payRate }).total)}/mo</span>`}</div>
       <div class="facts">${factsHTML(l, "card")}${compact ? "" : `<span>${l.PropertyType}</span>`}</div>
+      ${!compact && optScores.has(l.ListingId) ? `<span class="opt-tag${optScores.get(l.ListingId) ? "" : " none"}" title="Optional features this home has">${optScores.get(l.ListingId)}/${optKeys(S.f).size} optional</span>` : ""}
       ${!compact && S.f.softQ && soft.q === S.f.softQ && soft.keys?.has(l.ListingId) ? `<span class="mention-tag" title="The listing description mentions it. Check the listing.">Mentions ${esc(S.f.softLabel || "your request")}</span>` : ""}
       <p class="addr">${esc(l.UnparsedAddress)}</p>
       ${isMls(l) ? `<p class="courtesy">${mlsMark()}<span>Courtesy of ${esc(l.ListOfficeName)}</span></p>` : ""}
@@ -1701,7 +1723,7 @@ function keywordKeys() {
   return null;
 }
 
-let cardsDrawn = false, cardsDraw = 0;
+let cardsDrawn = false, cardsDraw = 0, optScores = new Map();
 function renderResults({ fitMap = false } = {}) {
   S.summaries = store.getReviewSummaries(S.listings);
   const kwKeys = keywordKeys();
@@ -1710,6 +1732,14 @@ function renderResults({ fitMap = false } = {}) {
   let rows = sortListings(S.listings.filter((l) => matches(l, S.f, S.summaries[l.ListingId], kwKeys, mk)), S.f.sort, S.summaries);
   const sk = softKeys();
   if (sk?.size) rows = [...rows.filter((l) => sk.has(l.ListingId)), ...rows.filter((l) => !sk.has(l.ListingId))];
+  // Optional features: homes with more of them first (the chosen sort stays within each group).
+  const opt = optKeys(S.f);
+  optScores = new Map();
+  if (opt.size) {
+    const scored = rows.map((l) => [l, optScore(l, S.f, opt).have]);
+    for (const [l, n] of scored) optScores.set(l.ListingId, n);
+    rows = scored.sort((a, b) => b[1] - a[1]).map((x) => x[0]);
+  }
   S.results = rows;
   const cards = $("#cards");
   // Page opening: draw the first cards now and the rest of the 200 right after the first paint (faster
