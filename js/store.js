@@ -499,28 +499,50 @@ function fixCoords(lat, lng) {
   return null;
 }
 
+/** Builds `row => listing` for these field and flag names (names only ever come from the site's own index). */
+function rowDecoder(fields, flags, fi) {
+  const top = [], demo = [];
+  const name = (n) => (/^[A-Za-z_$][\w$]*$/.test(n) ? n : null);
+  fields.forEach((f, i) => {
+    if (i === fi) return;
+    const [a, b] = f.split(".");
+    if (b ? !name(b) : !name(a)) return;
+    (b ? demo : top).push(`${b || a}: r[${i}]`);
+  });
+  flags.forEach((f, bit) => {
+    const [a, b] = f.split(".");
+    if (b ? !name(b) : !name(a)) return;
+    (b ? demo : top).push(`${b || a}: (r[${fi}] & ${2 ** bit}) !== 0`);
+  });
+  // eslint-disable-next-line no-new-func
+  return new Function("r", `return { ${top.join(", ")}${top.length ? ", " : ""}demo: { ${demo.join(", ")} } };`);
+}
+
 function decodeIndex(data) {
+  // listings-v2: repeated text (city, office, home type...) comes once in `dicts`; the rows hold its position.
+  if (data.dicts) for (const [k, vals] of Object.entries(data.dicts)) {
+    const c = Number(k);
+    for (const r of data.rows) if (typeof r[c] === "number") r[c] = vals[r[c]];
+  }
   const fi = data.fields.indexOf("_flags");
   const pi = data.fields.indexOf("primaryPhotoUrl");
   if (data.photoPrefix && pi >= 0) for (const r of data.rows) if (typeof r[pi] === "string" && r[pi][0] === "~") r[pi] = data.photoPrefix + r[pi].slice(1);
-  // Each field's place ("demo.X" goes in l.demo), worked out once rather than for every home.
+  // One function that builds a home from a row with every field in its place ("demo.X" goes in l.demo), made
+  // once from the field names: a fixed object shape is several times faster than filling fields in a loop.
   const nf = data.fields.length;
-  const paths = data.fields.map((f, i) => (i === fi ? null : f.split(".")));
-  const flagPaths = data.flags.map((f) => f.split("."));
+  let make;
+  try { make = rowDecoder(data.fields, data.flags, fi); } catch { // a security policy that blocks new Function: plain loop
+    make = (r) => {
+      const l = { demo: {} };
+      data.fields.forEach((f, i) => { if (i === fi) return; const [a, b] = f.split("."); if (b) l.demo[b] = r[i]; else l[a] = r[i]; });
+      data.flags.forEach((f, bit) => { const [a, b] = f.split("."); const v = (r[fi] & 2 ** bit) !== 0; if (b) l.demo[b] = v; else l[a] = v; });
+      return l;
+    };
+  }
   return data.rows.map((row) => {
     // A row saved before a field was added is shorter: its flags are still the last value.
     if (row.length < nf) row = [...row.slice(0, -1), ...Array(nf - row.length).fill(null), row[row.length - 1]];
-    const l = { demo: {} };
-    for (let i = 0; i < nf; i++) {
-      const p = paths[i];
-      if (!p) continue;
-      if (p[1]) l.demo[p[1]] = row[i]; else l[p[0]] = row[i];
-    }
-    const bits = row[fi];
-    for (let bit = 0; bit < flagPaths.length; bit++) {
-      const p = flagPaths[bit], v = Boolean(bits & (1 << bit));
-      if (p[1]) l.demo[p[1]] = v; else l[p[0]] = v;
-    }
+    const l = make(row);
     l.Source = "mls";
     l.ListingKey = l.ListingId;
     l.StateOrProvince = "FL";
@@ -575,14 +597,58 @@ export async function loadSolar(listingId) {
   } catch { return null; }
 }
 
+// Returning visitors: the last listings file is kept in the browser (Cache Storage) and shown at once while the
+// current one is checked. Only used while it is under 6 hours old; the page shows its "Updated" time.
+// index.html reads FEED_SAVED_AT to skip its early download when a fresh copy is saved (same 6 hours).
+// FEED_URL is the smaller listings-v2 format; FEED_URL_V1 is the older one, tried if v2 fails.
+const FEED_URL_V1 = "/api/idx/listings";
+const FEED_CACHE = "itoured-feed", FEED_URL = "/api/idx/listings-v2", FEED_MAX_AGE_MS = 6 * 3600e3, FEED_SAVED_AT = "itoured.feedAt";
+const feedFrom = (data) => ({ mode: data.mode, lastSyncTimestamp: data.lastSyncTimestamp, version: data.version,
+  // "pending": the BeachesMLS feed isn't live yet; the public site shows no listings.
+  listings: data.mode === "pending" ? [] : decodeIndex(data) });
+
+/** The listings saved on this device by the last visit, or null (none, too old, or not live data). */
+export async function loadCachedFeed() {
+  try {
+    if (!("caches" in window)) return null;
+    const res = await (await caches.open(FEED_CACHE)).match(FEED_URL);
+    if (!res) return null;
+    const data = await res.json();
+    if (data.mode !== "live" || !(Date.now() - Date.parse(data.lastSyncTimestamp) < FEED_MAX_AGE_MS)) {
+      try { localStorage.removeItem(FEED_SAVED_AT); } catch { /* storage off */ }
+      return null;
+    }
+    return feedFrom(data);
+  } catch { return null; }
+}
+
 export async function loadFeed() {
   try {
     // "no-cache" revalidates with the server's ETag, so unchanged data isn't re-downloaded.
-    const res = await fetch("/api/idx/listings", { cache: "no-cache", headers: { Accept: "application/json" } });
-    if (res.ok && (res.headers.get("content-type") || "").includes("json")) {
-      const data = await res.json();
-      // "pending": the BeachesMLS feed isn't live yet; the public site shows no listings.
-      return { mode: data.mode, lastSyncTimestamp: data.lastSyncTimestamp, version: data.version, listings: data.mode === "pending" ? [] : decodeIndex(data) };
+    // The first call uses the download index.html started before the scripts loaded.
+    const get = (url) => fetch(url, { cache: "no-cache", headers: { Accept: "application/json" } });
+    const read = async (pending) => {
+      try {
+        const res = await pending;
+        if (!res.ok || !(res.headers.get("content-type") || "").includes("json")) return null;
+        const text = await res.text();
+        return { text, data: JSON.parse(text) };
+      } catch { return null; }
+    };
+    const early = window.__itFeed;
+    window.__itFeed = null;
+    let got = await read(early ? early.catch(() => get(FEED_URL)) : get(FEED_URL));
+    if (!got) got = await read(get(FEED_URL_V1)); // the smaller format failed: the older one
+    if (got) {
+      const { text, data } = got;
+      if (data.mode === "live") {
+        try {
+          if ("caches" in window) caches.open(FEED_CACHE)
+            .then((c) => c.put(FEED_URL, new Response(text, { headers: { "Content-Type": "application/json" } })))
+            .then(() => localStorage.setItem(FEED_SAVED_AT, data.lastSyncTimestamp || "")).catch(() => {});
+        } catch { /* storage off */ }
+      }
+      return feedFrom(data);
     }
   } catch { /* fall through to the demo file */ }
   const res = await fetch("data/listings.json");

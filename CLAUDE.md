@@ -45,6 +45,12 @@ own phone before a batch goes live.
    It now has its own scheduled function (netlify/functions/idx-geocheck-scheduled.mjs, every 5 minutes, about 90
    checks per run, farthest off first), and the sync drops the flagged listings at the start of each run. The ocean
    listing goes in the first run, within about 20 minutes of the deploy; all ~416 are checked within about 30 minutes.
+2. Faster loading. The listings download starts in the page head, before the scripts; the scripts preload together;
+   the listings come in a smaller format (/api/idx/listings-v2: repeated text sent once, brotli; 4.2 MB instead of
+   5.4 MB, the old address stays for older pages and falls back if v2 fails); return visits show the copy saved on
+   the device (under 6 hours old) at once and then check for a newer one; faster decoding and first cards. Measured
+   locally with real listings, phone on 4G with a slower CPU: first visit 6.7 s to 5.2 s, return visit 6.3 s to
+   2.9 s; desktop first visit 1.9 s to 1.6 s. sw.js no longer deletes the saved listings when it updates.
 
 Not a site change (already active, no deploy needed): the daily site check on GitHub
 (.github/workflows/site-check.yml) runs the smoke test against itoured.com at 11:23 UTC, opens or updates a

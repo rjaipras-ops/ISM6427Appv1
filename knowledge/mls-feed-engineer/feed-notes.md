@@ -23,3 +23,11 @@
   "geo-checks" blob keyed by the MLS point, and leaves wrong-point listings off the site. If the agent fixes the point,
   the listing comes back on the next sync. Listings that couldn't be checked are retried after 30 days.
 - The parcel layer is fast by parcel ID (about 1 s) but address LIKE queries take ~55 s and fail: don't use them.
+
+## Listings download format (Dec 19, 2026)
+- The site loads /api/idx/listings-v2: text columns with few distinct values (city, ZIP, county, home type, office
+  name and phone, status, view, style) are sent once in `dicts` and rows hold their position; brotli quality 5.
+  4.2 MB on the wire for 57k homes instead of 5.4 MB. js/store.js decodeIndex reads both formats.
+- /api/idx/listings (old format, gzip) stays for older open pages and scripts/records/sources/listings.mjs.
+- Return visits use the copy saved in Cache Storage ("itoured-feed", under 6 hours old); localStorage
+  "itoured.feedAt" tells index.html to skip its early download. sw.js must not delete that cache.

@@ -1,5 +1,6 @@
 // iToured service worker: makes the site installable and lets the app shell open on a weak
-// connection. Listings, reviews and sign-in always come from the network (never cached here).
+// connection. Listings, reviews and sign-in always come from the network (never cached here). The page itself
+// keeps the last listings file in the "itoured-feed" cache for return visits; leave that one alone.
 const CACHE = "toured-shell-v10";
 const SHELL = ["/", "/css/styles.css", "/js/app.js", "/assets/brand/toured-icon.svg", "/manifest.webmanifest"];
 
@@ -7,7 +8,7 @@ self.addEventListener("install", (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).catch(() => {}).then(() => self.skipWaiting()));
 });
 self.addEventListener("activate", (e) => {
-  e.waitUntil(caches.keys().then((keys) => Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k)))).then(() => self.clients.claim()));
+  e.waitUntil(caches.keys().then((keys) => Promise.all(keys.filter((k) => k !== CACHE && k !== "itoured-feed").map((k) => caches.delete(k)))).then(() => self.clients.claim()));
 });
 
 self.addEventListener("fetch", (e) => {

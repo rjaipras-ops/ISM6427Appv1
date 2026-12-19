@@ -113,7 +113,10 @@ async function init() {
     b.setAttribute("aria-pressed", String(on));
     b.addEventListener("click", () => { if (!on) setLang(b.dataset.langSet); });
   }
-  const [feed, , rate] = await Promise.all([store.loadFeed(), store.initBackend(), store.loadRates()]);
+  // A returning visitor sees the listings saved by the last visit right away; the current ones load behind.
+  const cached = await store.loadCachedFeed();
+  const fresh = cached ? null : store.loadFeed();
+  const [feed, , rate] = await Promise.all([cached || fresh, store.initBackend(), store.loadRates()]);
   // Payment estimates use this week's average 30-year rate (Freddie Mac, via FRED) when available.
   if (rate) { PAY_DEFAULTS.rate = rate.rate30; S.rate = rate; }
   const payRateInput = document.querySelector('input[name="payRate"]');
@@ -138,6 +141,7 @@ async function init() {
   initAssistant();
   reapplyAfterUpdate(); // a search that needed the newest version of the page (see resolveAiPatch)
   startBackgroundRefresh();
+  if (cached) setTimeout(() => checkForUpdates().catch(() => {}), 0); // saved listings shown: get the current ones
 }
 
 // Agent contact helpers: phone/email are optional in config.js.
@@ -263,7 +267,9 @@ async function checkForUpdates() {
     $$(".feed-refreshed").forEach((e) => (e.textContent = fmtDateTime(st.lastSyncTimestamp)));
     return;
   }
-  applyFeed(await store.loadFeed());
+  const feed = await store.loadFeed();
+  if (feed.mode === "demo" && S.feed.mode !== "demo") return; // offline for a moment: keep what's shown
+  applyFeed(feed);
   refreshViews();
 }
 let refreshQueued = false;
@@ -964,11 +970,16 @@ function observeSearchbar() {
       else if (on && y < 30) document.body.classList.remove("sb-compact");
     });
   }, { passive: true });
+  let sbH = -1;
   new ResizeObserver(() => {
-    document.documentElement.style.setProperty("--searchbar-h", sb.offsetHeight + "px");
-    map?.invalidateSize();
-    if (pendingMarkers && mapVisible()) scheduleMarkers(...pendingMarkers); // e.g. a phone turned to a wider screen
-    if (needsFit) fitToResults();
+    const h = sb.offsetHeight;
+    if (h !== sbH) { sbH = h; document.documentElement.style.setProperty("--searchbar-h", h + "px"); }
+    // After the next frame, so the map's size is read once the page has been laid out (not in between).
+    requestAnimationFrame(() => {
+      map?.invalidateSize();
+      if (pendingMarkers && mapVisible()) scheduleMarkers(...pendingMarkers); // e.g. a phone turned to a wider screen
+      if (needsFit) fitToResults();
+    });
   }).observe(sb);
 }
 
@@ -1208,8 +1219,10 @@ function scheduleMarkers(rows, fit) {
   if (!map) return;
   pendingMarkers = [rows, fit];
   cancelAnimationFrame(markerFrame);
-  if (!mapVisible()) return; // flushMarkers() runs when the map is shown
-  markerFrame = requestAnimationFrame(() => setTimeout(flushMarkers, 0));
+  // Checked after the list has been drawn: measuring the map right after the cards are written would make the
+  // browser lay out the whole page an extra time before the homes show. On phones the map is usually closed;
+  // flushMarkers() then runs when it's opened.
+  markerFrame = requestAnimationFrame(() => setTimeout(() => { if (mapVisible()) flushMarkers(); }, 0));
 }
 /** Draws pins still waiting to be drawn. Returns true if it drew them. */
 function flushMarkers() {
@@ -1644,6 +1657,7 @@ function keywordKeys() {
   return null;
 }
 
+let cardsDrawn = false, cardsDraw = 0;
 function renderResults({ fitMap = false } = {}) {
   S.summaries = store.getReviewSummaries(S.listings);
   const kwKeys = keywordKeys();
@@ -1654,7 +1668,14 @@ function renderResults({ fitMap = false } = {}) {
   if (sk?.size) rows = [...rows.filter((l) => sk.has(l.ListingId)), ...rows.filter((l) => !sk.has(l.ListingId))];
   S.results = rows;
   const cards = $("#cards");
-  cards.innerHTML = rows.slice(0, 200).map((l) => cardHTML(l)).join("");
+  // Page opening: draw the first cards now and the rest of the 200 right after the first paint (faster
+  // first homes on phones). Later draws put all 200 in at once, so the browser can restore the scroll spot.
+  const now = cardsDrawn ? 200 : 24, draw = ++cardsDraw;
+  cards.innerHTML = rows.slice(0, now).map((l) => cardHTML(l)).join("");
+  if (rows.length > now) requestAnimationFrame(() => setTimeout(() => {
+    if (draw === cardsDraw) cards.insertAdjacentHTML("beforeend", rows.slice(now, 200).map((l) => cardHTML(l)).join(""));
+  }, 0));
+  cardsDrawn = true;
   $("#empty").hidden = rows.length > 0 || !!schoolWait;
   const reviewed = rows.filter((l) => S.summaries[l.ListingId]).length;
   $("#resultCount").textContent = schoolWait ? (S.f.schoolGrade && !schoolGradesLoaded() ? "Checking school zones…" : S.f.noFloodZone && !flood.loaded ? "Checking flood zones…" : (S.f.parkMax != null || S.f.awayBusy) && !places.loaded ? "Checking parks and roads…" : "Checking descriptions…")

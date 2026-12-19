@@ -94,24 +94,26 @@ export const MOTIVATED_PHRASES = ["motivated", "bring all offers", "bring your o
 export function annotateArea(listings) {
   const MIN = 6, groups = new Map();
   const ok = (l) => l.PropertyType !== "Land" && l.LivingArea >= 300 && l.ListPrice > 0;
-  const keys = (l) => [`z|${String(l.PostalCode || "").slice(0, 5)}|${l.PropertyType}`, `c|${l.City}|${l.PropertyType}`];
-  for (const l of listings) {
+  const kz = new Array(listings.length), kc = new Array(listings.length); // group keys, built once per home
+  const add = (k, v) => { const g = groups.get(k); if (g) g.push(v); else groups.set(k, [v]); };
+  listings.forEach((l, i) => {
     l.areaDiff = null; l.areaMedian = null;
-    if (!ok(l)) continue;
-    for (const k of keys(l)) (groups.get(k) || groups.set(k, []).get(k)).push(l.ListPrice / l.LivingArea);
-  }
+    if (!ok(l)) return;
+    kz[i] = `z|${String(l.PostalCode || "").slice(0, 5)}|${l.PropertyType}`; kc[i] = `c|${l.City}|${l.PropertyType}`;
+    const v = l.ListPrice / l.LivingArea;
+    add(kz[i], v); add(kc[i], v);
+  });
   const median = new Map();
   for (const [k, v] of groups) if (v.length >= MIN) { v.sort((a, b) => a - b); median.set(k, v[v.length >> 1]); }
-  for (const l of listings) {
-    if (!ok(l)) continue;
-    const [kz, kc] = keys(l);
-    const m = median.get(kz) ?? median.get(kc);
+  for (let i = 0; i < listings.length; i++) {
+    const l = listings[i];
+    if (!kz[i]) continue;
+    const m = median.get(kz[i]) ?? median.get(kc[i]);
     if (!m) continue;
-    l.areaMedian = { ppsf: Math.round(m), by: median.has(kz) ? `ZIP ${String(l.PostalCode).slice(0, 5)}` : l.City };
+    l.areaMedian = { ppsf: Math.round(m), by: median.has(kz[i]) ? `ZIP ${String(l.PostalCode).slice(0, 5)}` : l.City };
     l.areaDiff = Math.round(((l.ListPrice / l.LivingArea) / m - 1) * 100);
   }
 }
-
 const BOOL_KEYS = [
   "statusActive", "statusContingent", "statusPending", "reviewedOnly",
   "openHouse", "priceReduced", "newConstruction", "foreclosure", "virtualTour", "hideSenior",
