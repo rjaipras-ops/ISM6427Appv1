@@ -607,8 +607,14 @@ function setFilters(patch, { fromMap = false } = {}) {
   const qs = toQuery(S.f);
   history.replaceState(null, "", `${location.pathname}${qs ? "?" + qs : ""}${location.hash}`);
   syncControls();
-  renderResults({ fitMap: !fromMap && !S.f.bounds });
+  // The map moves only when the place changes (city, ZIP, county, commute area). Adding or removing any other
+  // filter keeps the map where the buyer put it.
+  const loc = locSig(S.f), fit = !fromMap && !S.f.bounds && loc !== fittedLoc;
+  if (!fromMap) fittedLoc = loc;
+  renderResults({ fitMap: fit });
 }
+const locSig = (f) => JSON.stringify([f.q || "", f.counties || [], f.commuteQ || "", f.commuteQ ? f.commuteMin : 0, f.commuteQ ? f.commuteMode : ""]);
+let fittedLoc = null;
 
 /* ---------------- plain-English search ---------------- */
 // City and county names in the current listings (rebuilt when the listings change).
@@ -1850,6 +1856,7 @@ function route() {
   show("view-search");
   document.title = "iToured: South Florida homes for sale, reviewed by buyers who toured them";
   renderResults({ fitMap: firstSearchRender && !S.f.bounds && !focus });
+  if (firstSearchRender) fittedLoc = locSig(S.f);
   firstSearchRender = false;
   setTimeout(() => { map?.invalidateSize(); if (focus) showHomeOnMap(focus); }, 0);
 }

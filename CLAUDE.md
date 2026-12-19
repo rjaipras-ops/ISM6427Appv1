@@ -41,7 +41,8 @@ own phone before a batch goes live.
 
 ## Pending for the next deploy
 
-Nothing yet.
+1. The map stays where the buyer put it when a filter is removed or added (it used to zoom back out to all results);
+   it moves only when the place changes (city, ZIP, county or commute area).
 
 Not a site change (already active, no deploy needed): the daily site check on GitHub
 (.github/workflows/site-check.yml) runs the smoke test against itoured.com at 11:23 UTC, opens or updates a
