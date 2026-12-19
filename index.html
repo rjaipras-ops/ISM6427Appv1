@@ -88,9 +88,13 @@
 
   <!-- Search + filter bar (Realtor.com-style) -->
   <section class="searchbar" aria-label="Search and filters">
-    <form class="searchbox" id="searchForm" role="search">
-      <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><circle cx="11" cy="11" r="7" fill="none" stroke="currentColor" stroke-width="2"/><path d="m20 20-3.5-3.5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
-      <input id="q" type="search" placeholder="City, ZIP or “3 beds, no HOA”" maxlength="300" autocomplete="off" aria-label="Search by place, or describe what you want, for example 3 beds, no HOA, pool under 500k" aria-controls="recentPop" />
+    <!-- The search box and its saved/recent searches list. On phones the list takes its own space, so the filters
+         below move down instead of being covered (owner report, Dec 18). -->
+    <div class="searchwrap">
+      <form class="searchbox" id="searchForm" role="search">
+        <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><circle cx="11" cy="11" r="7" fill="none" stroke="currentColor" stroke-width="2"/><path d="m20 20-3.5-3.5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+        <input id="q" type="search" placeholder="City, ZIP or “3 beds, no HOA”" maxlength="300" autocomplete="off" aria-label="Search by place, or describe what you want, for example 3 beds, no HOA, pool under 500k" aria-controls="recentPop" />
+      </form>
       <div class="recent-pop" id="recentPop" hidden>
         <div class="recent-sec" id="savedSearchSec" hidden>
           <div class="recent-head"><span>Saved searches</span></div>
@@ -101,7 +105,7 @@
           <ul class="recent-list" id="recentList"></ul>
         </div>
       </div>
-    </form>
+    </div>
 
     <div class="filterbar" id="filterbar">
       <div class="dd" data-dd="status">

@@ -51,6 +51,8 @@ own phone before a batch goes live.
    the device (under 6 hours old) at once and then check for a newer one; faster decoding and first cards. Measured
    locally with real listings, phone on 4G with a slower CPU: first visit 6.7 s to 5.2 s, return visit 6.3 s to
    2.9 s; desktop first visit 1.9 s to 1.6 s. sw.js no longer deletes the saved listings when it updates.
+3. Phones: the saved/recent searches list under the search box no longer covers the filter row; it takes its own space
+   and the filters move down below it (tapping a filter used to tap the list instead). Desktop unchanged.
 
 Not a site change (already active, no deploy needed): the daily site check on GitHub
 (.github/workflows/site-check.yml) runs the smoke test against itoured.com at 11:23 UTC, opens or updates a
