@@ -395,3 +395,43 @@ export function chipsFor(f) {
   if (f.bounds) add("Map area", { bounds: null });
   return c;
 }
+
+// Listing page "Your search": each active filter (one per chip) tested on its own against one home.
+// ok: true (meets it), false (doesn't), null (not known: no beds/baths given, flood or park data not in yet,
+// keyword results still loading). key: the filter it's about, for finding that part of the page.
+const NOT_FEATURES = new Set(["statusActive", "statusContingent", "statusPending", "bounds", "softQ"]);
+export function searchChecks(l, f, { summary = null, kwKeys = null, motivatedKeys = null } = {}) {
+  const d = l.demo || {};
+  const out = [];
+  for (const c of chipsFor(f)) {
+    const keys = Object.keys(c.clear);
+    const key = keys[0];
+    if (NOT_FEATURES.has(key)) continue;
+    // Only this filter, with every status allowed.
+    const one = { ...defaults(), statusActive: true, statusContingent: true, statusPending: true };
+    for (const k of keys) one[k] = Array.isArray(f[k]) ? f[k].filter((x) => !c.clear[k].includes(x)) : f[k];
+    if (key === "payMax") Object.assign(one, { payDown: f.payDown, payRate: f.payRate });
+    if (key === "schoolGrade") one.schoolLevel = f.schoolLevel;
+    let ok = matches(l, one, summary, kwKeys, motivatedKeys);
+    if (key === "bedsMin" && l.BedroomsTotal == null && l.PropertyType !== "Land") ok = null;
+    if (key === "bathsMin" && l.BathroomsTotalInteger == null && l.PropertyType !== "Land") ok = null;
+    if (key === "noFloodZone" && d.FloodZone == null) ok = null;
+    if ((key === "parkMax" || key === "awayBusy") && !d.PlacesKnown) ok = null;
+    if (key === "keyword" && !ok && !kwKeys) ok = null;
+    if (key === "motivated" && !motivatedKeys) ok = null;
+    out.push({ label: c.label, key: key === "viewKind" ? "view" : key, ok });
+  }
+  // "Any of" filters (counties, home types, types of sale): show the ones the home meets, or all of them if none.
+  const group = (k) => (k === "foreclosure" || k === "shortSale" || k === "auction" ? "sale" : k === "counties" || k === "types" ? k : null);
+  return out.filter((x) => {
+    const g = group(x.key);
+    return !g || x.ok || !out.some((y) => group(y.key) === g && y.ok);
+  });
+}
+
+// Words to mark on the listing page for a keyword search: "quoted phrases" stay together, like the server search.
+export function keywordTerms(q) {
+  const terms = [];
+  String(q || "").replace(/"([^"]+)"|(\S+)/g, (_, phrase, word) => { const t = (phrase || word).trim(); if (t) terms.push(t); return ""; });
+  return terms.slice(0, 8);
+}

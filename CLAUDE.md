@@ -41,7 +41,12 @@ own phone before a batch goes live.
 
 ## Pending for the next deploy
 
-Nothing yet.
+1. Listing page "Your search" highlights: a bar at the top lists every active filter with ✓ / ✗ / ? for that home
+   (tap one to jump to it), the matching facts, features, construction items and sections are tinted, and
+   keyword-search words are marked in the description and lists (the description opens on phones when the match is
+   below "Show more"). When a keyword is only in an MLS field the page doesn't show, the bar says which one
+   (subdivision, waterfront, boat & dock, lot, parking or security features; new MoreDetails in listing details,
+   not in the search index). A "Highlight" switch turns it all off, remembered on the device. Spanish included.
 
 Not a site change (already active, no deploy needed): the daily site check on GitHub
 (.github/workflows/site-check.yml) runs the smoke test against itoured.com at 11:23 UTC, opens or updates a

@@ -178,6 +178,11 @@ export const ES = {
   "We also receive the page you're on, your browser type and screen size. Please don't include other personal details.": "También recibimos la página en la que está, el tipo de navegador y el tamaño de la pantalla. No incluya otros datos personales.",
   "Please describe the problem in a few words.": "Describa el problema en pocas palabras.", "That email address doesn't look right.": "Ese correo electrónico no parece correcto.",
   "Thanks! Your report was sent to the site owner.": "¡Gracias! Su reporte se envió al dueño del sitio.",
+  // Listing page: "Your search" highlights
+  "Your search": "Su búsqueda", "Highlight": "Resaltar", "Keyword found in": "Palabra clave encontrada en",
+  "Keyword found in the listing's other MLS details, not shown on this page.": "Palabra clave encontrada en otros datos del MLS de este anuncio, que no se muestran en esta página.",
+  "Subdivision": "Urbanización", "Waterfront features": "Características frente al agua", "Boat & dock features": "Muelle y embarcaciones",
+  "Lot features": "Características del lote", "Parking": "Estacionamiento", "Security": "Seguridad",
   "You've sent several reports today. Please try again tomorrow.": "Ya envió varios reportes hoy. Intente de nuevo mañana.",
   "Your report couldn't be sent. Please try again in a minute.": "No se pudo enviar su reporte. Intente de nuevo en un minuto.",
   "See something wrong on this page?": "¿Ve algo incorrecto en esta página?",
@@ -329,6 +334,7 @@ export const PATTERNS = [
   // the result count with its extra notes, e.g. "57041 homes · 22 with tour reviews"
   [/^([\d,]+) homes?((?: · .+)+)$/, (m, n, rest) => [`${n} ${n === "1" ? "casa" : "casas"}`, ...rest.split(" · ").filter(Boolean).map((x) => COUNT_NOTES[x] || x.replace(/^([\d,]+) with tour reviews$/, "$1 con reseñas de visitas"))].join(" · ")],
   [/^(\d+)\+ photos$/, "$1+ fotos"],
+  [/^Keyword: (.+)$/, "Palabra clave: $1"],
   [/^(\d+) points? for each published tour review\.$/, "$1 puntos por cada reseña de visita publicada."],
   [/^\+(\d+) when you rate every category and fill in “What you liked” or “Watch out for”\.$/, "+$1 si califica todas las categorías y completa “Lo que le gustó” o “Tenga en cuenta”."],
   [/^\+(\d+) for the first review of a home, once it has been up 3 days\.$/, "+$1 por la primera reseña de una vivienda, después de 3 días publicada."],

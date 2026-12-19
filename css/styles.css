@@ -1471,3 +1471,35 @@ aside > .side-card:first-child { box-shadow: 0 -16px 0 var(--bg), var(--shadow);
 .health-report .report-what { white-space: pre-wrap; margin: 0 0 8px; }
 .health-report.is-done { opacity: .7; }
 .report-actions { display: flex; gap: 14px; align-items: center; margin-top: 8px; }
+
+/* ---------- Listing page: "Your search" highlights ---------- */
+:root { --hl: #fff1a8; --hl-strong: #e9b500; }
+.hl-bar { border: 1.5px solid #f0dc7a; background: #fffbe6; border-radius: var(--radius); padding: 10px 12px; margin: 0 0 12px; }
+.hl-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 14px; }
+.hl-switch { display: inline-flex; align-items: center; gap: 8px; cursor: pointer; font-size: 14px; color: var(--ink-2); user-select: none; }
+.hl-switch input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.hl-track { width: 36px; height: 20px; border-radius: 999px; background: #c9d0d6; position: relative; transition: background .15s; flex: none; }
+.hl-track::after { content: ""; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgba(0,0,0,.25); transition: transform .15s; }
+.hl-switch input:checked + .hl-track { background: var(--brand); }
+.hl-switch input:checked + .hl-track::after { transform: translateX(16px); }
+.hl-switch input:focus-visible + .hl-track { outline: 2px solid var(--brand); outline-offset: 2px; }
+.hl-items { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.hl-item { display: inline-flex; align-items: center; gap: 5px; font-size: 13px; line-height: 1.2; padding: 6px 10px; border-radius: 999px;
+  border: 1px solid #ecd98a; background: #fff; color: var(--ink); cursor: pointer; }
+.hl-item:disabled { cursor: default; }
+.hl-item .hl-ic { font-weight: 700; }
+.hl-item.yes .hl-ic { color: var(--verified); }
+.hl-item.no { color: var(--ink-3); border-color: var(--line); background: #fafafa; }
+.hl-item.no .hl-ic { color: #b42318; }
+.hl-item.unk .hl-ic { color: var(--ink-3); }
+.hl-n { color: var(--ink-3); font-size: 12px; }
+.hl-hidden { margin: 8px 0 0; font-size: 13px; color: var(--ink-2); }
+mark.hl-m { background: var(--hl); color: inherit; border-radius: 3px; padding: 0 1px; box-shadow: 0 1px 0 var(--hl-strong); }
+/* Facts, prices and list items: a highlighter tint. Whole sections: a bar down the left side. */
+.hl-on:not(.section):not(.side-card) { background: var(--hl); border-radius: 6px; box-shadow: 0 0 0 3px var(--hl); }
+.kf.hl-on { box-shadow: inset 0 0 0 1.5px var(--hl-strong); }
+.section.hl-on, .side-card.hl-on { box-shadow: inset 4px 0 0 var(--hl-strong); padding-left: 14px; }
+.hl-flash { animation: hl-flash 1.2s ease-out; }
+@keyframes hl-flash { 0%, 30% { outline: 3px solid var(--hl-strong); outline-offset: 2px; } 100% { outline: 3px solid transparent; outline-offset: 2px; } }
+@media (prefers-reduced-motion: reduce) { .hl-flash { animation: none; } }
+.d-price.hl-on, .d-addr.hl-on, .seller-signals.hl-on { width: fit-content; max-width: 100%; }

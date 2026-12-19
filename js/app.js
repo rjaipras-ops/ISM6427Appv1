@@ -4,7 +4,7 @@ import {
   PRICE_STEPS, SQFT_STEPS, LOT_STEPS, LOT_LABELS, HOME_TYPES, SEGMENTS, DRAWER_KEYS,
   defaults, matches, sortListings, toQuery, fromQuery, chipsFor, shortMoney, cutPct, annotateArea, MOTIVATED_PHRASES,
   setCommuteArea, commuteArea, COMMUTE_MODES, setSchoolGrades, schoolGradesLoaded, SCHOOL_COUNTIES,
-  PHRASE_FILTERS, setPhraseKeys, phraseKeysLoaded,
+  PHRASE_FILTERS, setPhraseKeys, phraseKeysLoaded, searchChecks, keywordTerms,
 } from "./filters.js";
 import { monthlyCost, parseMoney, PAY_DEFAULTS } from "./payment.js";
 import { reviewerStats, firstReviews, isFirstToTour, LEVELS, BADGES, POINTS, MAX_HELPFUL_PER_REVIEW, MAX_REVIEWS_PER_DAY, nextStepText } from "./reviewer.js";
@@ -1418,7 +1418,7 @@ function structureHTML(l) {
     d.StoriesTotal && [l.PropertyType === "Condo" ? "Stories (building)" : "Stories", d.StoriesTotal],
   ].filter(Boolean);
   return `<section class="section structure" id="structure"><h2>Construction</h2>
-    <div class="structure-grid">${items.map(([k, v]) => `<div><small>${k}</small><div>${v}</div></div>`).join("")}</div>
+    <div class="structure-grid">${items.map(([k, v]) => `<div data-f="${HL_FACT[k] || ""}"><small>${k}</small><div>${v}</div></div>`).join("")}</div>
     <p class="muted structure-src">${isEs
       ? `Según el anuncio${county ? " y los registros del condado" : ""}. Confírmelo con una inspección, y con inspecciones de mitigación de viento y de cuatro puntos para el seguro.`
       : `From the listing${county ? " and county records" : ""}. Confirm with an inspection, and a wind-mitigation and four-point inspection for insurance.`}</p></section>`;
@@ -1478,7 +1478,7 @@ function factsHTML(l, where) {
   const n = (v) => (v == null ? `<b title="${isEs ? "No indicado en el anuncio" : "Not given in the listing"}">n/a</b>` : `<b>${v}</b>`);
   const units = l.PropertyType === "Multi-Family" && l.demo?.Units > 1 ? `<span><b>${l.demo.Units}</b> units</span>` : "";
   const total = units && l.BedroomsTotal != null && where === "detail" ? " total" : "";
-  return `${units}<span>${n(l.BedroomsTotal)} ${b[0]}${total}</span><span>${n(l.BathroomsTotalInteger)} ${b[1]}${total}</span><span>${l.LivingArea ? `<b>${fmtN(l.LivingArea)}</b>` : n(null)} sqft</span>`;
+  return `${units}<span data-f="bedsMin">${n(l.BedroomsTotal)} ${b[0]}${total}</span><span data-f="bathsMin">${n(l.BathroomsTotalInteger)} ${b[1]}${total}</span><span data-f="sqftMin">${l.LivingArea ? `<b>${fmtN(l.LivingArea)}</b>` : n(null)} sqft</span>`;
 }
 
 function cardHTML(l, { compact = false } = {}) {
@@ -1907,14 +1907,15 @@ function renderDetail(l) {
     ["Style", d.ArchitecturalStyle + " " + est],
   ];
   const hasStructure = l.PropertyType !== "Land"; // structureHTML shows a Construction section
+  // [the search filter it answers (for highlighting), text]
   const features = [
-    d.PoolPrivateYN && "Private pool", d.WaterfrontYN && "Waterfront", d.View && `${esc(d.View)} view`,
-    d.FireplaceYN && "Fireplace", d.CentralAir && "Central air", d.GatedCommunity && "Gated community",
+    d.PoolPrivateYN && ["pool", "Private pool"], d.WaterfrontYN && ["waterfront", "Waterfront"], d.View && ["view", `${esc(d.View)} view`],
+    d.FireplaceYN && ["fireplace", "Fireplace"], d.CentralAir && ["centralAir", "Central air"], d.GatedCommunity && ["gated", "Gated community"],
     // Concrete block and impact glass already show in the Construction section, so they aren't repeated here.
-    d.SolarPanels && "Solar panels", d.ImpactWindows && !hasStructure && "Impact windows & doors",
-    d.CBS && !(hasStructure && constructionType(d.Construction)) && "CBS (concrete block) construction", d.ShortTermRental && "Short-term rentals allowed",
-    d.BoatDock && "Private boat dock", d.OceanAccess && "Ocean access", d.GolfCommunity && "Golf community", d.EVCharging && "EV charging", d.VirtualTour && "Virtual tour available",
-    d.NewConstructionYN && "New construction", d.SeniorCommunityYN && "55+ community",
+    d.SolarPanels && ["solar", "Solar panels"], d.ImpactWindows && !hasStructure && ["impactWindows", "Impact windows & doors"],
+    d.CBS && !(hasStructure && constructionType(d.Construction)) && ["cbs", "CBS (concrete block) construction"], d.ShortTermRental && ["str", "Short-term rentals allowed"],
+    d.BoatDock && ["boatDock", "Private boat dock"], d.OceanAccess && ["oceanAccess", "Ocean access"], d.GolfCommunity && ["golf", "Golf community"], d.EVCharging && ["ev", "EV charging"], d.VirtualTour && ["virtualTour", "Virtual tour available"],
+    d.NewConstructionYN && ["newConstruction", "New construction"], d.SeniorCommunityYN && ["seniorOnly", "55+ community"],
   ].filter(Boolean);
 
   const photos = mls ? (extra?.fields.photos || (l.primaryPhotoUrl ? [{ url: l.primaryPhotoUrl, medium: l.primaryPhotoUrl, thumb: l.primaryPhotoUrl, caption: "" }] : [])) : [];
@@ -1962,6 +1963,7 @@ function renderDetail(l) {
     ${gallery}
     <div class="detail-grid">
       <div>
+        <div id="hlBar" class="hl-bar" hidden></div>
         <div class="badges" style="position:static;margin-bottom:8px">${badgesFor(l)}</div>
         <p class="d-price">${fmt$(l.ListPrice)}${d.PriceReduced ? ` <s style="font-size:16px;color:var(--ink-3);font-weight:500">${fmt$(d.OriginalListPrice)}</s>` : ""}</p>
         <div class="d-facts">${factsHTML(l, "detail")}</div>
@@ -1977,10 +1979,10 @@ function renderDetail(l) {
           ${s && !reviewsOff ? `<span>·</span><a href="#reviews" class="rating-mini" style="text-decoration:none;color:inherit"><span class="star">★</span>${s.avg.toFixed(1)} <span class="n">(${s.count} verified tour${s.count > 1 ? "s" : ""})</span></a>` : ""}
         </div>
         ${sellerSignalsHTML(l)}
-        ${d.OpenHouse ? `<div class="cta-review" style="background:#fff;border:1.5px solid var(--line)"><p><b>Open house</b> · ${weekday(d.OpenHouse.date)}, ${fmtTime(d.OpenHouse.start)}–${fmtTime(addHours(d.OpenHouse.start, d.OpenHouse.durationHrs))} ${est}</p><span class="muted">Tour it, then come back to review it</span></div>` : ""}
+        ${d.OpenHouse ? `<div class="cta-review open-house" data-f="openHouse" style="background:#fff;border:1.5px solid var(--line)"><p><b>Open house</b> · ${weekday(d.OpenHouse.date)}, ${fmtTime(d.OpenHouse.start)}–${fmtTime(addHours(d.OpenHouse.start, d.OpenHouse.durationHrs))} ${est}</p><span class="muted">Tour it, then come back to review it</span></div>` : ""}
         <section class="section" id="keyfacts">
           <h2>Key facts</h2>
-          <div class="keyfacts">${keyFacts.map(([k, v]) => `<div class="kf"><div><small>${k}</small><strong>${v}</strong></div></div>`).join("")}</div>
+          <div class="keyfacts">${keyFacts.map(([k, v]) => `<div class="kf" data-f="${HL_FACT[k] || ""}"><div><small>${k}</small><strong>${v}</strong></div></div>`).join("")}</div>
         </section>
         ${structureHTML(l)}
         ${reviewsSection}
@@ -1995,7 +1997,7 @@ function renderDetail(l) {
         <div id="placesSlot"></div>
         <div id="schoolsSlot"></div>
         <div id="solarSlot"></div>
-        ${features.length ? `<section class="section"><h2>Features ${est}</h2><ul class="feature-list">${features.map((x) => `<li>${x}</li>`).join("")}</ul></section>` : ""}
+        ${features.length ? `<section class="section"><h2>Features ${est}</h2><ul class="feature-list">${features.map(([k, x]) => `<li data-f="${k}">${x}</li>`).join("")}</ul></section>` : ""}
         <section class="section" style="border:0">
           ${mls ? `
           <p class="idx-source">${mlsMark()}<span>Listing information provided by BeachesMLS through IDX. Listing courtesy of <b>${esc(l.ListOfficeName)}</b>. MLS #${esc(l.MlsNumber || "—")}. Last updated ${esc(fmtDateTime(l.ModificationTimestamp))}; feed refreshed <span class="feed-refreshed">${esc(fmtDateTime(S.feed.lastSyncTimestamp))}</span>.</span></p>
@@ -2020,6 +2022,7 @@ function renderDetail(l) {
       <button class="btn" type="button" id="reqTourBar">Request a tour</button></div>`;
   fitRemarks();
   requestAnimationFrame(fitRemarks); // after fonts and layout settle
+  watchHighlights(l);
 
   $("#writeReview")?.addEventListener("click", () => openReviewForm(l));
   $("#sideReview")?.addEventListener("click", () => mine ? $("#reviewList").scrollIntoView({ behavior: "smooth" }) : openReviewForm(l));
@@ -3539,6 +3542,142 @@ document.addEventListener("click", (e) => {
   if (!open) $("#about")?.scrollIntoView({ block: "start" });
 });
 addEventListener("resize", () => fitRemarks());
+
+/* ---------------- listing page: highlight what the search asked for ---------------- */
+// A "Your search" bar at the top of the listing page lists every active filter with ✓ (this home meets it),
+// ✗ (it doesn't) or ? (not known), and the matching parts of the page are tinted; keyword-search words are
+// marked in the text. One switch turns the highlighting off (remembered on the device).
+// Which filter each key fact or construction item answers, by its English label (set before translation).
+const HL_FACT = { "Property type": "types", "Year built": "yearMin", "Lot size": "lotMin", HOA: "hoaMax", Garage: "garageMin",
+  Stories: "stories", "Stories (building)": "stories", "Days on market": "domMax", "Days listed": "domMax", County: "counties",
+  Construction: "cbs", "Storm protection": "impactWindows", Windows: "impactWindows" };
+// Other parts of the page a filter is about.
+const HL_PLACES = { q: ".d-addr", priceMin: ".d-price", payMax: "#calc", priceReduced: ".d-price s, .seller-signals",
+  cutMin: ".d-price s, .seller-signals", belowArea: ".seller-signals", hideOverpriced: ".seller-signals",
+  noFloodZone: "#flood", parkMax: "#places", awayBusy: "#places", schoolGrade: "#schools", reviewedOnly: "#reviews", minRating: "#reviews" };
+// Where marked words are looked for: listing text from the MLS (not tour reviews or the brokerage block).
+const HL_TEXT = "#remarks, .d-addr, .kf strong, .structure-grid > div > div, .feature-list li";
+const HL_KEY = "itoured.highlight";
+const hlOn = () => { try { return localStorage.getItem(HL_KEY) !== "off"; } catch { return true; } };
+const reEsc = (t) => t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+// A search term as a pattern: words may be split by spaces or punctuation, and match as prefixes ("shutter" → "shutters").
+const termRe = (t, flags = "i") => new RegExp(`(?:^|\\b)${String(t).trim().split(/\s+/).map(reEsc).join("[\\s\\-,./]+")}\\w*`, flags);
+function hlWords(key) {
+  const f = S.f;
+  if (key === "keyword") return keywordTerms(f.keyword);
+  if (key === "petsOk" || key === "rentalsOk" || key === "assumable") return PHRASE_FILTERS[key].yes;
+  if (key === "motivated") return MOTIVATED_PHRASES;
+  return [];
+}
+/** Wraps each match of the words in <mark class="hl-m"> inside the elements; returns the marks. */
+function markWords(els, words) {
+  const res = words.filter(Boolean).map((w) => termRe(w, "gi"));
+  const marks = [];
+  for (const el of els) {
+    const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+    const nodes = []; for (let n = walker.nextNode(); n; n = walker.nextNode()) if (!n.parentElement.closest("mark")) nodes.push(n);
+    for (const node of nodes) {
+      const text = node.nodeValue; const spans = [];
+      for (const re of res) { re.lastIndex = 0; for (let m; (m = re.exec(text));) { if (!m[0]) { re.lastIndex++; continue; } spans.push([m.index, m.index + m[0].length]); } }
+      if (!spans.length) continue;
+      spans.sort((a, b) => a[0] - b[0]);
+      const frag = document.createDocumentFragment(); let at = 0;
+      for (const [a, b] of spans) {
+        if (a < at) continue; // overlaps the previous match
+        if (a > at) frag.append(text.slice(at, a));
+        const m = document.createElement("mark"); m.className = "hl-m"; m.textContent = text.slice(a, b);
+        frag.append(m); marks.push(m); at = b;
+      }
+      if (at < text.length) frag.append(text.slice(at));
+      node.replaceWith(frag);
+      if (marks.length > 80) return marks;
+    }
+  }
+  return marks;
+}
+/** For a keyword found only in MLS details the page doesn't list: which detail, and its text. */
+function hiddenMatch(l, words) {
+  const d = l.demo || {};
+  const src = { ...(d.MoreDetails || {}), Style: d.ArchitecturalStyle, View: d.View };
+  for (const w of words) {
+    const re = termRe(w);
+    for (const [k, v] of Object.entries(src)) if (v && re.test(String(v))) return { field: k, text: String(v), word: w };
+  }
+  return null;
+}
+let hlObs = null, hlTimer = 0, hlListing = null, hlTargets = [], hlOpened = null;
+function applyHighlights(l) {
+  const bar = $("#hlBar"); if (!bar) return;
+  const col = bar.parentElement, page = $("#view-detail");
+  // Undo the last pass.
+  page.querySelectorAll(".hl-on").forEach((e) => e.classList.remove("hl-on"));
+  page.querySelectorAll("mark.hl-m").forEach((m) => { const p = m.parentNode; m.replaceWith(...m.childNodes); p.normalize(); });
+  const checks = searchChecks(l, S.f, { summary: S.summaries[l.ListingId], kwKeys: kw.q === S.f.keyword ? kw.keys : null, motivatedKeys: S.f.motivated ? motivated.keys : null });
+  const on = hlOn();
+  hlTargets = [];
+  for (const c of checks) {
+    let first = null;
+    if (on && c.ok !== false) {
+      const els = [...col.querySelectorAll(`[data-f="${c.key}"]`), ...(HL_PLACES[c.key] ? page.querySelectorAll(HL_PLACES[c.key]) : [])];
+      els.forEach((e) => e.classList.add("hl-on"));
+      first = els[0] || null;
+      const words = hlWords(c.key);
+      if (words.length) {
+        const marks = markWords(col.querySelectorAll(HL_TEXT), words);
+        c.count = marks.length;
+        first = marks[0] || first;
+        if (!marks.length && c.key === "keyword" && c.ok) c.hidden = hiddenMatch(l, words) || { field: "" };
+      }
+    }
+    hlTargets.push(first);
+  }
+  // On phones the description is cut short: open it when the first match is in the hidden part (once per home).
+  const rm = $("#remarks"), firstMark = rm?.querySelector("mark.hl-m");
+  if (firstMark && hlOpened !== l.ListingId && !rm.classList.contains("is-open") && $("#remarksMore") && !$("#remarksMore").hidden
+    && firstMark.getBoundingClientRect().bottom > rm.getBoundingClientRect().bottom - 4) {
+    hlOpened = l.ListingId; $("#remarksMore").click();
+  }
+  // The bar (rewritten only when it changes, so the Spanish translation isn't undone).
+  const sig = JSON.stringify([on, checks.map((c) => [c.label, c.ok, c.count || 0, c.hidden?.field || "", !!hlTargets[checks.indexOf(c)]])]);
+  if (!checks.length) { bar.hidden = true; bar.innerHTML = ""; bar.dataset.sig = ""; }
+  else if (bar.dataset.sig !== sig) {
+    bar.dataset.sig = sig; bar.hidden = false;
+    const icon = (ok) => (ok === true ? `<span class="hl-ic" aria-hidden="true">✓</span><span class="sr-only">Yes</span>`
+      : ok === false ? `<span class="hl-ic" aria-hidden="true">✗</span><span class="sr-only">No</span>` : `<span class="hl-ic" aria-hidden="true">?</span><span class="sr-only">Not listed</span>`);
+    const hidden = on && checks.find((c) => c.hidden)?.hidden;
+    bar.innerHTML = `<div class="hl-head"><b>Your search</b>
+        <label class="hl-switch"><input type="checkbox" id="hlToggle" ${on ? "checked" : ""}><span class="hl-track" aria-hidden="true"></span><span>Highlight</span></label></div>
+      ${on ? `<div class="hl-items">${checks.map((c, i) => `<button type="button" class="hl-item ${c.ok === true ? "yes" : c.ok === false ? "no" : "unk"}" data-hl="${i}" ${hlTargets[i] ? "" : "disabled"}>${icon(c.ok)}<span>${esc(c.label)}</span>${c.count > 1 ? `<span class="hl-n">${c.count}×</span>` : ""}</button>`).join("")}</div>
+      ${hidden?.field ? `<p class="hl-hidden"><span>Keyword found in</span> <b>${esc(hidden.field)}</b>: <span translate="no">${esc(hidden.text)}</span></p>`
+        : hidden ? `<p class="hl-hidden">Keyword found in the listing's other MLS details, not shown on this page.</p>` : ""}` : ""}`;
+    if (hidden?.field) markWords(bar.querySelectorAll(".hl-hidden [translate=no]"), [hidden.word]);
+  }
+  hlObs?.takeRecords(); // our own changes don't count as new content
+}
+function watchHighlights(l) {
+  hlListing = l;
+  hlObs?.disconnect();
+  // After the translation pass (it runs on the new content first), then whenever a section fills in later.
+  setTimeout(() => { if (hlListing === l) applyHighlights(l); }, 0);
+  hlObs = new MutationObserver(() => {
+    clearTimeout(hlTimer);
+    hlTimer = setTimeout(() => { if (hlListing === l && $("#hlBar")) applyHighlights(l); }, 150);
+  });
+  hlObs.observe($("#view-detail"), { childList: true, subtree: true, characterData: true });
+}
+document.addEventListener("change", (e) => {
+  if (e.target.id !== "hlToggle") return;
+  try { localStorage.setItem(HL_KEY, e.target.checked ? "on" : "off"); } catch { /* private mode */ }
+  if (hlListing) applyHighlights(hlListing);
+});
+document.addEventListener("click", (e) => {
+  const b = e.target.closest(".hl-item[data-hl]"); if (!b) return;
+  const el = hlTargets[+b.dataset.hl]; if (!el?.isConnected) return;
+  const rm = $("#remarks");
+  if (rm?.contains(el) && !rm.classList.contains("is-open") && $("#remarksMore") && !$("#remarksMore").hidden) $("#remarksMore").click();
+  el.scrollIntoView({ behavior: "smooth", block: "center" });
+  el.classList.remove("hl-flash"); void el.offsetWidth; el.classList.add("hl-flash");
+});
 // The home a review belongs to, for editing from My reviews (the listing if it's still for sale).
 function reviewHome(r) {
   const l = S.byId.get(r.listingId);

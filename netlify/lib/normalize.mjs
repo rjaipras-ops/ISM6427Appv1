@@ -217,6 +217,13 @@ export function normalizeListing(rec, { syncedAt } = {}) {
       ShortTermRental: /short term rentals? allowed/i.test(leasing) && !/short term rentals? prohibited|leasing prohibited$/i.test(leaseLimits),
       FloodZone: null,
       PublicRemarks: rec.PublicRemarks || "",
+      // Other MLS details the keyword search looks through but the listing page doesn't list, so the page can
+      // say where a keyword was found (listing page only; not in the search index).
+      MoreDetails: Object.fromEntries([
+        ["Subdivision", rec.SubdivisionName], ["Waterfront features", list(rec.WaterfrontFeatures)],
+        ["Boat & dock features", list(rec.Boat_sp_and_sp_Dock_sp_Features_co_Boat_sp_and_sp_Dock_sp_Features)],
+        ["Lot features", list(rec.LotFeatures)], ["Parking", list(rec.ParkingFeatures)], ["Security", list(rec.SecurityFeatures)],
+      ].filter(([, v]) => v && String(v).trim())),
     },
   };
 }
@@ -224,6 +231,6 @@ export function normalizeListing(rec, { syncedAt } = {}) {
 /** Compact version for the map/search index: no remarks, no photo list. */
 export function toIndexEntry(listing) {
   const { photos, demo, ...rest } = listing;
-  const { PublicRemarks, ...d } = demo;
+  const { PublicRemarks, MoreDetails, ...d } = demo;
   return { ...rest, demo: d };
 }

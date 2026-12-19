@@ -21,7 +21,8 @@ const mock = createServer((req, res) => {
 let T, A, B;
 before(async () => {
   await new Promise((r) => mock.listen(0, r));
-  Object.assign(process.env, { GEMINI_API_BASE: `http://127.0.0.1:${mock.address().port}`, GEMINI_API_KEY: "g", IDX_CACHE_DIR: mkdtempSync(join(tmpdir(), "team-")) });
+  Object.assign(process.env, { GEMINI_API_BASE: `http://127.0.0.1:${mock.address().port}`, GEMINI_API_KEY: "g", IDX_CACHE_DIR: mkdtempSync(join(tmpdir(), "team-")),
+    TEAM_UNTIL: "2099-01-01T00:00:00Z" }); // the real demo closed Dec 18, 2026; the closing itself is tested below
   A = await import("../scripts/team/agents.mjs");
   B = await import("../scripts/team/build-team.mjs");
   T = await import("../netlify/lib/team.mjs");
@@ -105,10 +106,11 @@ test("the team demo is temporary: pages and chat close after the end date", asyn
   assert.equal(r.status, 410);
   assert.match(await r.text(), /This demo has ended/);
   delete globalThis.Netlify;
+  delete process.env.TEAM_UNTIL; // the built-in closing date
   assert.equal(T.teamOpen(Date.parse("2026-12-18T23:59:00-05:00")), true);
   assert.equal(T.teamOpen(Date.parse("2026-12-19T00:01:00-05:00")), false);
   process.env.TEAM_UNTIL = "2020-01-01T00:00:00Z";
   const closed = await T.askTeam("How are tests run?", "5.5.5.5");
   assert.deepEqual([closed.ok, closed.status], [false, 410]);
-  delete process.env.TEAM_UNTIL;
+  process.env.TEAM_UNTIL = "2099-01-01T00:00:00Z";
 });
