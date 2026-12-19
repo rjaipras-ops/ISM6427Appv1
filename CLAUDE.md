@@ -57,6 +57,10 @@ own phone before a batch goes live.
    that can be Optional are kept), and the chat sees which current features are Optional when refining. Also: the
    "Searching for" line is now translated label by label in Spanish, and the "Simple phrase search" note has Spanish.
    After the deploy, run the AI test set (3 new "nice to have" cases; Gemini isn't available locally).
+4. Fixes from the pre-deploy check of 1-3: "bonus room" and "only if it has a pool" aren't read as "nice to have" (and
+   "if" is no longer searched as a description word); a feature unticked and ticked again is a Must again; Optional
+   ranking groups homes instead of sorting again (faster on phones); the listing page bar no longer says a keyword is
+   in "other MLS details" while the description is still loading.
 
 Not a site change (already active, no deploy needed): the daily site check on GitHub
 (.github/workflows/site-check.yml) runs the smoke test against itoured.com at 11:23 UTC, opens or updates a

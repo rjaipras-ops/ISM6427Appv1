@@ -77,7 +77,7 @@ const SHORT_NAMES = [
 
 const STOP = new Set(("find show me give get see list listings listing homes home houses house properties property places place for sale with and a an the in that have has having i we want need looking look search "
   + "please at least or more of to near around is are which any some all my our us on it this these those something anything be can you would like there who where do does also but only just "
-  + "really nearby close by within miles neighborhood neighbourhood community communities area areas payment payments story stories built bedroom bedrooms bathroom bathrooms nice good great must required requires essential not no without minimum maximum max min under over above below than less up price priced cost costs asking "
+  + "really nearby close by within miles neighborhood neighbourhood community communities area areas payment payments story stories built bedroom bedrooms bathroom bathrooms nice good great if even better must required requires essential not no without minimum maximum max min under over above below than less up price priced cost costs asking "
   // Spanish filler words (the Spanish site sends the same box here)
   + "casa casas hogar vivienda viviendas propiedad propiedades con en de del la el los las un una unos unas para que quiero queremos busco buscamos buscando necesito y o mi mis por venta "
   // never a description keyword: the buyer's own age or situation
@@ -85,7 +85,7 @@ const STOP = new Set(("find show me give get see list listings listing homes hom
 
 // "Nice to have" wording: features in that part of the request become Optional (filters.js OPT_KEYS), so they
 // rank homes instead of removing them. Matched on the cleaned text (apostrophes and accents become spaces).
-const OPT_RE = /\b(?:would be (?:nice|great|good|ideal|a plus|a bonus)|(?:it )?d be nice|nice to have|nice if|ideally|preferably|preferred|i d prefer|if possible|optional(?:ly)?|bonus(?: if| points)?|a plus|plus if|not (?:a )?must|not (?:a )?deal ?breaker|not required|not necessary|maybe|if (?:it )?(?:has|comes with)|opcional(?:es|mente)?|idealmente|de preferencia|preferiblemente|si es posible|ser a (?:bueno|ideal)|no es necesario|no es obligatorio)\b/;
+const OPT_RE = /\b(?:would be (?:nice|great|good|ideal|a plus|a bonus)|(?:it )?d be nice|nice to have|nice if|ideally|preferably|preferred|i d prefer|if possible|optional(?:ly)?|bonus(?! rooms?\b)(?: if| points)?|a plus|plus if|even better(?: if)?|not (?:a )?must|not (?:a )?deal ?breaker|not required|not necessary|maybe|(?<!only )if (?:it )?(?:has|comes with)|opcional(?:es|mente)?|idealmente|de preferencia|preferiblemente|si es posible|ser a (?:bueno|ideal)|no es necesario|no es obligatorio)\b/;
 const MUST_RE = /\b(?:must|need|needs|required|requires|has to|have to|essential|necesito|obligatori)/;
 const prep = (text) => ` ${String(text || "").toLowerCase().replace(/[^a-z0-9 $,./+%\-]/g, " ").replace(/(\d),(?=\d{3})/g, "$1").replace(/,/g, " ").replace(/\s+/g, " ")} `
   .replace(/(?<!\bsq\.? ?)\b(saint|ft|pt|mt)\b\.?/g, (w, a) => CANON[a]);

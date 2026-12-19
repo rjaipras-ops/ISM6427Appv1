@@ -58,6 +58,11 @@ test("Phrase search: 'ideally', 'would be nice', 'nice to have:' mark only those
   assert.equal(p("3 beds pool under 600k in Boca Raton").patch.opt, undefined);
   assert.equal(p("must have a pool").patch.keyword, undefined); // "must" isn't a keyword
   assert.deepEqual(optionalParts("pool, ideally a dock").map((s) => s.trim()), ["a dock"]);
+  // Not "nice to have": "bonus room" is a room; "only if it has" is a must.
+  assert.equal(p("house with a bonus room and a pool").patch.keyword, "bonus room");
+  assert.equal(p("house with a bonus room and a pool").patch.opt, undefined);
+  assert.deepEqual(p("condo only if it has a pool").patch, { types: ["Condo"], pool: true });
+  assert.equal(p("pool, even better if waterfront").patch.opt, "waterfront");
 });
 
 test("AI answer: 'optional' keeps only features that can be Optional and switches them on", () => {
@@ -72,4 +77,25 @@ test("Chat sees the current Optional features in its own form", () => {
   const d = JSON.parse(describeFilters({ ...defaults(), pool: true, boatDock: true, opt: "boatDock,golf" }));
   assert.deepEqual(d.optional, ["boatDock"]); // golf isn't ticked
   assert.equal(d.opt, undefined);
+});
+
+test("The quick Optional check agrees with the filter for every feature", async () => {
+  const { hasOptFeature, setPhraseKeys, OPT_KEYS: KEYS, PHRASE_FILTERS } = await import("../js/filters.js");
+  const fields = ["PoolPrivateYN", "WaterfrontYN", "OceanAccess", "BoatDock", "ImpactWindows", "GolfCommunity", "CBS", "ShortTermRental",
+    "GatedCommunity", "FireplaceYN", "SolarPanels", "EVCharging", "NewConstructionYN", "VirtualTour", "PlacesKnown"];
+  let seed = 7; const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  const homes = [];
+  for (let i = 0; i < 400; i++) {
+    const d = {};
+    for (const x of fields) if (rnd() < 0.5) d[x] = true;
+    d.View = rnd() < 0.5 ? "Water" : "";
+    d.FloodZone = [null, "X", "AE", "VE"][Math.floor(rnd() * 4)];
+    d.BusyRoadM = rnd() < 0.3 ? null : Math.round(rnd() * 400);
+    homes.push({ ...home(d), ListingId: String(i) });
+  }
+  for (const k of Object.keys(PHRASE_FILTERS)) setPhraseKeys(k, new Set(homes.filter(() => rnd() < 0.5).map((h) => h.ListingId)));
+  for (const k of KEYS) {
+    const one = { ...defaults(), statusActive: true, statusContingent: true, statusPending: true, [k]: true };
+    for (const h of homes) assert.equal(hasOptFeature(h, k), matches(h, one, null, null, null), `${k} on home ${h.ListingId}`);
+  }
 });

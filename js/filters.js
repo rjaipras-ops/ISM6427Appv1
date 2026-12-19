@@ -195,15 +195,20 @@ export function optKeys(f) {
   if (!f.opt) return new Set();
   return new Set(String(f.opt).split(",").filter((k) => OPT_KEYS.includes(k) && f[k] === true));
 }
-const singleFilters = new Map();
-const single = (k) => {
-  if (!singleFilters.has(k)) singleFilters.set(k, { ...defaults(), statusActive: true, statusContingent: true, statusPending: true, [k]: true });
-  return singleFilters.get(k);
+// Whether a home has one Optional feature: the same tests as matches() (tests/optional.test.mjs checks they agree),
+// done directly because ranking runs them for every home on each change.
+const HAS = {
+  pool: (d) => d.PoolPrivateYN, waterfront: (d) => d.WaterfrontYN, oceanAccess: (d) => d.OceanAccess, boatDock: (d) => d.BoatDock,
+  impactWindows: (d) => d.ImpactWindows, golf: (d) => d.GolfCommunity, cbs: (d) => d.CBS, str: (d) => d.ShortTermRental,
+  gated: (d) => d.GatedCommunity, view: (d) => d.View, fireplace: (d) => d.FireplaceYN, solar: (d) => d.SolarPanels, ev: (d) => d.EVCharging,
+  noFloodZone: (d) => d.FloodZone === "X", awayBusy: (d) => d.PlacesKnown && !(d.BusyRoadM != null && d.BusyRoadM < BUSY_ROAD_M),
+  newConstruction: (d) => d.NewConstructionYN, virtualTour: (d) => d.VirtualTour,
 };
+export const hasOptFeature = (l, k) => (k in PHRASE_FILTERS ? !!phraseSets[k]?.has(l.ListingId) : !!HAS[k]?.(l.demo || {}));
 /** Optional features a home has: { have, total, keys } (keys: the ones it has). */
 export function optScore(l, f, opt = optKeys(f)) {
   const keys = [];
-  for (const k of opt) if (matches(l, single(k), null, null, null)) keys.push(k);
+  for (const k of opt) if (hasOptFeature(l, k)) keys.push(k);
   return { have: keys.length, total: opt.size, keys };
 }
 

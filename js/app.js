@@ -602,6 +602,7 @@ function noteSearch(text) {
 
 function setFilters(patch, { fromMap = false } = {}) {
   Object.assign(S.f, patch);
+  if (S.f.opt) S.f.opt = [...optKeys(S.f)].join(","); // an unticked feature forgets Optional (ticked again, it's a Must)
   if (!fromMap) { noteSearch(); noteRecent(); }
   const qs = toQuery(S.f);
   history.replaceState(null, "", `${location.pathname}${qs ? "?" + qs : ""}${location.hash}`);
@@ -1736,9 +1737,10 @@ function renderResults({ fitMap = false } = {}) {
   const opt = optKeys(S.f);
   optScores = new Map();
   if (opt.size) {
-    const scored = rows.map((l) => [l, optScore(l, S.f, opt).have]);
-    for (const [l, n] of scored) optScores.set(l.ListingId, n);
-    rows = scored.sort((a, b) => b[1] - a[1]).map((x) => x[0]);
+    // Grouped by how many they have (keeps the order within a group; faster than sorting again).
+    const groups = Array.from({ length: opt.size + 1 }, () => []);
+    for (const l of rows) { const n = optScore(l, S.f, opt).have; optScores.set(l.ListingId, n); groups[opt.size - n].push(l); }
+    rows = groups.flat();
   }
   S.results = rows;
   const cards = $("#cards");
@@ -3656,7 +3658,8 @@ function applyHighlights(l) {
         const marks = markWords(col.querySelectorAll(HL_TEXT), words);
         c.count = marks.length;
         first = marks[0] || first;
-        if (!marks.length && c.key === "keyword" && c.ok) c.hidden = hiddenMatch(l, words) || { field: "" };
+        // Only once the description is in (MLS listings load it after the page opens), so the line isn't wrong meanwhile.
+        if (!marks.length && c.key === "keyword" && c.ok && (!isMls(l) || S.details.get(l.ListingId)?.fields)) c.hidden = hiddenMatch(l, words) || { field: "" };
       }
     }
     hlTargets.push(first);
