@@ -610,9 +610,12 @@ function setFilters(patch, { fromMap = false } = {}) {
   // The map moves only when the place changes (city, ZIP, county, commute area). Adding or removing any other
   // filter keeps the map where the buyer put it.
   const loc = locSig(S.f), fit = !fromMap && !S.f.bounds && loc !== fittedLoc;
+  if (!fromMap && loc !== fittedLoc) S.group = null; // a new place: the map group is gone
   if (!fromMap) fittedLoc = loc;
   renderResults({ fitMap: fit });
 }
+// Back from a map group to every home that matches the filters.
+function clearGroup() { S.group = null; renderResults({ fitMap: false }); }
 const locSig = (f) => JSON.stringify([f.q || "", f.counties || [], f.commuteQ || "", f.commuteQ ? f.commuteMin : 0, f.commuteQ ? f.commuteMode : ""]);
 let fittedLoc = null;
 
@@ -961,13 +964,14 @@ function wireEvents() {
   $("#nlNote").addEventListener("click", (e) => { if (e.target.closest("[data-nlclose]")) hideSearchNote(); });
   $("#sort").addEventListener("change", (e) => setFilters({ sort: e.target.value }));
 
-  const reset = () => { startRecent(); S.f = defaults(); hideSearchNote(); setFilters({}); };
+  const reset = () => { startRecent(); S.f = defaults(); S.group = null; hideSearchNote(); setFilters({}); };
   $("#resetBtn").addEventListener("click", reset);
   $("#drawerReset").addEventListener("click", reset);
   document.addEventListener("click", (e) => { if (e.target.closest("[data-action=reset]")) reset(); });
 
   $("#chips").addEventListener("click", (e) => {
     const c = e.target.closest(".chip"); if (!c) return;
+    if (c.hasAttribute("data-group-clear")) { clearGroup(); return; }
     setFilters(JSON.parse(c.dataset.clear));
   });
 
@@ -1243,8 +1247,8 @@ function initMap() {
   // While a group is fanned out, the other pins fade so the fanned ones stand out. Each fanned pin gets a dot on
   // its home's real spot and a line to it, so the true locations stay visible. Ways back: the "✕ Close group"
   // button at the top of the map, a tap on the map, or Esc.
-  const fanClose = $("#fanClose");
-  let fanSpots = null;
+  const fanBar = $("#fanBar");
+  let fanSpots = null, fanIds = [];
   markerLayer.on?.("spiderfied", (e) => {
     e.markers.forEach((m) => m._icon?.classList.add("is-fanned"));
     fanSpots?.remove();
@@ -1256,15 +1260,29 @@ function initMap() {
       ];
     })).addTo(map);
     $("#map").classList.add("fan-on");
-    if (fanClose) fanClose.hidden = false;
+    // "☰ List N homes": the homes in this group (a building pin holds several), for showing them in the list.
+    const fanned = new Set(e.markers);
+    fanIds = [...markers].filter(([, m]) => fanned.has(m)).map(([id]) => id);
+    $("#fanList").textContent = `☰ List ${fanIds.length} home${fanIds.length === 1 ? "" : "s"}`;
+    if (fanBar) fanBar.hidden = false;
   });
   markerLayer.on?.("unspiderfied", (e) => {
     e.markers.forEach((m) => m._icon?.classList.remove("is-fanned"));
     fanSpots?.remove(); fanSpots = null;
     $("#map").classList.remove("fan-on");
-    if (fanClose) fanClose.hidden = true;
+    if (fanBar) fanBar.hidden = true;
   });
-  fanClose?.addEventListener("click", () => { map.closePopup(); markerLayer.unspiderfy?.(); });
+  $("#fanClose")?.addEventListener("click", () => { map.closePopup(); markerLayer.unspiderfy?.(); });
+  // Only this group's homes in the list (a "Map group" chip shows all again). Not saved with the search.
+  $("#groupFull")?.addEventListener("click", clearGroup);
+  $("#fanList")?.addEventListener("click", () => {
+    if (!fanIds.length) return;
+    S.group = new Set(fanIds);
+    map.closePopup(); markerLayer.unspiderfy?.();
+    renderResults({ fitMap: false });
+    if ($("#view-search").classList.contains("show-map")) $("#mobileMapBtn").click(); // phones: show the list
+    $(".list-wrap")?.scrollTo?.(0, 0); window.scrollTo(0, 0);
+  });
   document.addEventListener("keydown", (e) => { if (e.key === "Escape" && markerLayer._spiderfied) markerLayer.unspiderfy(); });
   const zoomClass = () => $("#map").classList.toggle("zoomed-out", map.getZoom() < 12);
   map.on("zoomend", zoomClass); zoomClass();
@@ -1736,7 +1754,7 @@ function renderResults({ fitMap = false } = {}) {
   const kwKeys = keywordKeys();
   const mk = motivatedKeys();
   const schoolWait = ensureSchoolGrades() || ensureFloodZones() || ensurePlaces() || ensurePhraseKeys();
-  let rows = sortListings(S.listings.filter((l) => matches(l, S.f, S.summaries[l.ListingId], kwKeys, mk)), S.f.sort, S.summaries);
+  let rows = sortListings(S.listings.filter((l) => matches(l, S.f, S.summaries[l.ListingId], kwKeys, mk) && (!S.group || S.group.has(l.ListingId))), S.f.sort, S.summaries);
   const sk = softKeys();
   if (sk?.size) rows = [...rows.filter((l) => sk.has(l.ListingId)), ...rows.filter((l) => !sk.has(l.ListingId))];
   // Optional features: homes with more of them first (the chosen sort stays within each group).
@@ -1764,7 +1782,9 @@ function renderResults({ fitMap = false } = {}) {
     : `${rows.length} home${rows.length === 1 ? "" : "s"}${reviewed ? ` · ${reviewed} with tour reviews` : ""}${S.f.schoolGrade && schools.failed ? " · school data unavailable right now" : ""}${(S.f.parkMax != null || S.f.awayBusy) && places.unavailable ? " · park and traffic data isn't available yet" : ""}`;
   $("#listTitle").textContent = S.f.q ? `${titleCase(S.f.q)} homes for sale`
     : S.f.counties.length === 1 ? `${S.f.counties[0]} County homes for sale` : "South Florida homes for sale";
-  $("#chips").innerHTML = chipsFor(S.f).map((c) =>
+  $("#groupBar").hidden = !S.group;
+  if (S.group) $("#groupBarText").textContent = `Map group: ${rows.length} home${rows.length === 1 ? "" : "s"}`;
+  $("#chips").innerHTML = (S.group ? `<button class="chip chip-group" type="button" data-group-clear aria-label="Show all homes again">Map group (${S.group.size}) <b>✕</b></button>` : "") + chipsFor(S.f).map((c) =>
     `<button class="chip" type="button" data-clear='${esc(JSON.stringify(c.clear))}' aria-label="Remove filter ${esc(c.label)}">${esc(c.label)} <b>✕</b></button>`).join("");
   renderRecentReviews();
   scheduleMarkers(rows, fitMap);
@@ -1773,7 +1793,7 @@ function renderResults({ fitMap = false } = {}) {
 // unfiltered search page only, and hidden until there are real reviews (never sample ones).
 function renderRecentReviews() {
   const el = $("#recentReviews"); if (!el) return;
-  const unfiltered = !S.f.q && !chipsFor(S.f).length;
+  const unfiltered = !S.f.q && !chipsFor(S.f).length && !S.group;
   const seen = new Set(), items = [];
   if (unfiltered) {
     const all = store.getAllReviews().filter((r) => !r.sample && (!r.status || r.status === "published"))

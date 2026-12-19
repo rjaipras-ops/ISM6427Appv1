@@ -305,13 +305,23 @@ code { background: var(--line-2); padding: 1px 5px; border-radius: 4px; font-siz
 .zoomed-out .pin.is-hot.pin-stack b { display: inline; }
 #map.fan-on .leaflet-marker-icon:not(.is-fanned) { opacity: .3 !important; }
 #map.fan-on .leaflet-marker-icon.is-fanned { z-index: 900000 !important; }
+.map-fan-bar { position: absolute; top: 12px; left: 50%; transform: translateX(-50%); z-index: 501; display: flex; gap: 8px; }
+.map-fan-bar[hidden] { display: none; }
+/* Narrow maps: the two buttons sit right of the zoom buttons instead of over them. */
+@media (max-width: 480px) {
+  .map-fan-bar { left: 54px; right: 8px; transform: none; justify-content: center; gap: 6px; }
+  .map-fan-bar .map-fan-close { padding: 8px 11px; font-size: 13px; }
+}
 .map-fan-close {
-  position: absolute; top: 12px; left: 50%; transform: translateX(-50%); z-index: 501;
   background: var(--ink); color: #fff; border: 0; padding: 9px 16px; border-radius: 999px; box-shadow: var(--shadow);
   font: inherit; font-weight: 600; font-size: 14px; cursor: pointer; white-space: nowrap;
 }
-.map-fan-close[hidden] { display: none; }
-.map-wrap:has(.map-fan-close:not([hidden])) .map-toggle { display: none; }
+.map-wrap:has(.map-fan-bar:not([hidden])) .map-toggle { display: none; }
+.chip-group { background: var(--brand-tint); border-color: var(--brand); }
+.group-bar { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 0 0 12px; padding: 10px 12px;
+  background: var(--brand-tint); border: 1px solid var(--brand); border-radius: 12px; font-weight: 600; }
+.group-bar[hidden] { display: none; }
+.group-full { background: var(--brand); color: #fff; border: 0; border-radius: 999px; padding: 8px 14px; font: inherit; font-weight: 700; cursor: pointer; white-space: nowrap; }
 .stack-pop { padding: 10px 10px 8px; }
 .stack-title { margin: 0; font-size: 14px; }
 .stack-sub { margin: 2px 0 8px; font-size: 12px; }

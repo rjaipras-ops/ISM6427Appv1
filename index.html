@@ -206,12 +206,13 @@
     <section class="map-wrap" aria-label="Map">
       <div id="map"></div>
       <label class="map-toggle"><input type="checkbox" id="boundsToggle" /> Search as I move the map</label>
-      <button class="map-fan-close" id="fanClose" type="button" hidden>✕ Close group</button>
+      <div class="map-fan-bar" id="fanBar" hidden><button class="map-fan-close" id="fanClose" type="button">✕ Close group</button><button class="map-fan-close" id="fanList" type="button">☰ List homes</button></div>
     </section>
     <section class="list-wrap" aria-label="Results">
       <div class="feed-banner" id="feedBanner" hidden></div>
       <div class="recent-strip" id="recentStrip" hidden></div>
       <section class="recent-reviews" id="recentReviews" aria-labelledby="recentReviewsTitle" hidden></section>
+      <div class="group-bar" id="groupBar" hidden><span id="groupBarText"></span><button type="button" class="group-full" id="groupFull">← Full list</button></div>
       <div class="list-head">
         <div>
           <h1 class="list-title" id="listTitle">South Florida homes for sale</h1>

@@ -43,6 +43,10 @@ own phone before a batch goes live.
 
 1. The map stays where the buyer put it when a filter is removed or added (it used to zoom back out to all results);
    it moves only when the place changes (city, ZIP, county or commute area).
+2. Map groups: when a group is fanned out, "☰ List N homes" sits next to "✕ Close group" and shows only that group's
+   homes in the list (a "Map group: N homes" bar with "← Full list" and a "Map group (N)" chip bring every home back;
+   not saved with the search; a new place or Reset clears it). On phones both buttons sit right of the zoom buttons.
+   Also: Spanish for the phone "Map" / "List" button.
 
 Not a site change (already active, no deploy needed): the daily site check on GitHub
 (.github/workflows/site-check.yml) runs the smoke test against itoured.com at 11:23 UTC, opens or updates a
