@@ -58,6 +58,10 @@ own phone before a batch goes live.
    counting as foreclosures. Index schema 8: the first sync after the deploy re-pulls every listing (the current
    listings stay up meanwhile, but new listings and price changes wait until it finishes, likely a few hours), and
    until a listing is re-pulled it isn't marked as an auction.
+5. Report a problem: a link in the page footer and on each listing page, a "Report a problem" suggestion in the chat,
+   and a button under the chat reply whenever a visitor describes something broken (the problem type is picked from
+   their words). Reports go to Admin > Site health ("Problem reports from visitors": Mark fixed, Open again,
+   Delete); no email. Up to 10 a day from one visitor, 200 a day in all; the privacy policy says what is sent.
 
 Not a site change (already active, no deploy needed): the daily site check on GitHub
 (.github/workflows/site-check.yml) runs the smoke test against itoured.com at 11:23 UTC, opens or updates a

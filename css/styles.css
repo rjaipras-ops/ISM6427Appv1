@@ -1334,6 +1334,11 @@ body.on-search .globalfoot { display: none; }
 .asst-all { justify-self: start; border: 1.5px solid var(--brand); background: #fff; color: var(--brand); border-radius: 999px; padding: 7px 14px; font: 600 14px Inter, system-ui, sans-serif; cursor: pointer; }
 .asst-chips { display: flex; flex-wrap: wrap; gap: 7px; padding: 0 14px 10px; background: #f5f7f6; }
 .asst-chips button { border: 1px solid var(--brand); background: #fff; color: var(--brand); border-radius: 999px; padding: 6px 11px; font: 500 13.5px Inter, system-ui, sans-serif; cursor: pointer; text-align: left; }
+/* Report a problem: a quieter chip, and the button shown under a reply about something broken */
+.asst-chips .asst-chip-report { border-color: var(--line); color: var(--ink-2); }
+.asst-report { align-self: flex-start; margin: -2px 0 4px; border: 1px solid var(--brand); background: #fff; color: var(--brand); border-radius: 999px;
+  padding: 7px 13px; font: 600 13.5px Inter, system-ui, sans-serif; cursor: pointer; }
+.asst-report:hover, .asst-report:focus-visible { background: var(--brand-tint); }
 .asst-form { display: flex; gap: 8px; padding: 10px 12px; border-top: 1px solid var(--line); }
 .asst-form textarea { flex: 1; resize: none; height: 44px; max-height: 110px; padding: 10px 12px; border: 1px solid #c9d3cf; border-radius: 12px; font: 400 16px Inter, system-ui, sans-serif; }
 .asst-form button { min-width: 64px; border: 0; border-radius: 12px; background: var(--brand); color: #fff; font: 600 15px Inter, system-ui, sans-serif; cursor: pointer; }
@@ -1459,3 +1464,10 @@ aside > .side-card:first-child { box-shadow: 0 -16px 0 var(--bg), var(--shadow);
 .video-frame { position: relative; aspect-ratio: 9 / 16; border-radius: 14px; overflow: hidden; background: #10181d; }
 .video-frame iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
 .video-short figcaption { text-align: center; font-size: 13.5px; color: var(--ink-3); margin-top: 8px; }
+
+/* Admin > Site health: problem reports */
+.health-h { font-size: 18px; margin: 22px 0 10px; }
+.health-report h3 { margin: 0 0 6px; font-size: 16px; }
+.health-report .report-what { white-space: pre-wrap; margin: 0 0 8px; }
+.health-report.is-done { opacity: .7; }
+.report-actions { display: flex; gap: 14px; align-items: center; margin-top: 8px; }

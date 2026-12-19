@@ -169,6 +169,18 @@ export const ES = {
   "The state's statewide parcel data doesn't list this unit separately, so its values and tax estimate aren't shown here. The county's own records for this unit:":
     "Los datos estatales de parcelas no listan esta unidad por separado, así que sus valores y el estimado de impuestos no se muestran aquí. Los registros del condado para esta unidad:",
   "County records are slow right now. Still trying…": "Los registros del condado están lentos ahora mismo. Seguimos intentando…",
+  "Sending…": "Enviando…", "Report a problem": "Reportar un problema", "Send report": "Enviar reporte", "What kind of problem?": "¿Qué tipo de problema?",
+  "Something broken, wrong or confusing on iToured? Tell us and the site owner will look into it.": "¿Algo no funciona, está mal o confunde en iToured? Cuéntenos y el dueño del sitio lo revisará.",
+  "Something isn't working": "Algo no funciona", "Wrong or missing listing information": "Información del anuncio incorrecta o faltante",
+  "Map problem": "Problema con el mapa", "Search or filters": "Búsqueda o filtros", "Something else": "Otra cosa", "What happened?": "¿Qué pasó?",
+  "For example: the Price filter doesn't change the homes shown": "Por ejemplo: el filtro de Precio no cambia las casas que aparecen",
+  "Email (optional, if you'd like a reply)": "Correo electrónico (opcional, si desea respuesta)",
+  "We also receive the page you're on, your browser type and screen size. Please don't include other personal details.": "También recibimos la página en la que está, el tipo de navegador y el tamaño de la pantalla. No incluya otros datos personales.",
+  "Please describe the problem in a few words.": "Describa el problema en pocas palabras.", "That email address doesn't look right.": "Ese correo electrónico no parece correcto.",
+  "Thanks! Your report was sent to the site owner.": "¡Gracias! Su reporte se envió al dueño del sitio.",
+  "You've sent several reports today. Please try again tomorrow.": "Ya envió varios reportes hoy. Intente de nuevo mañana.",
+  "Your report couldn't be sent. Please try again in a minute.": "No se pudo enviar su reporte. Intente de nuevo en un minuto.",
+  "See something wrong on this page?": "¿Ve algo incorrecto en esta página?",
   "Short sales": "Ventas cortas (short sale)", "Type of sale": "Tipo de venta", "Foreclosures / bank owned": "Ejecuciones hipotecarias / del banco",
   "Auctions only": "Solo subastas", "Hide auctions": "Ocultar subastas", "Auctions": "Subastas", "No auctions": "Sin subastas", "Foreclosure": "Ejecución hipotecaria", "55+ communities only": "Solo comunidades 55+", "Not in a FEMA flood zone": "Fuera de zona de inundación de FEMA",
   "From FEMA’s flood maps at the home’s map location (zone X, outside the special flood hazard areas). Miami-Dade, Broward and Palm Beach only.":

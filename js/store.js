@@ -433,6 +433,15 @@ export const adminListReviews = () => api("/api/admin/reviews");
 export const adminAct = (id, action) => api("/api/admin/reviews", { method: "POST", body: JSON.stringify({ id, action }) });
 export const adminGetSettings = () => api("/api/admin/settings");
 export const adminInsights = (days) => api(`/api/admin/insights?days=${encodeURIComponent(days)}`);
+export const adminReports = () => api("/api/admin/reports");
+export const adminReportPost = (body) => api("/api/admin/reports", { method: "POST", body: JSON.stringify(body) });
+/** A visitor's problem report (private, for the site owner). Resolves to true when it was saved. */
+export async function sendReport(body) {
+  const res = await fetch("/api/report", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), credentials: "same-origin", signal: AbortSignal.timeout(15000) });
+  if (res.ok) return true;
+  const d = await res.json().catch(() => ({}));
+  throw new Error(d.error || String(res.status));
+}
 export const adminHealth = (days) => api(`/api/admin/health?days=${encodeURIComponent(days)}`);
 export const adminRecords = (params) => api(`/api/admin/records?${new URLSearchParams(Object.entries(params).filter(([, v]) => v != null && v !== ""))}`);
 export const adminMarket = () => api("/api/admin/market");

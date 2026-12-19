@@ -254,7 +254,7 @@
       <footer class="sitefoot">
         <p id="agentFoot"></p>
         <p>Tour reviews are opinions of signed-in users who certify they toured the home; they are not verified by the listing broker or BeachesMLS.</p>
-        <p class="foot-links"><a href="#" data-install>Get the app</a> · <a href="/about">About</a> · <a href="/how-it-works">How it works</a> · <a href="/faq">FAQ</a> · <a href="/fl">Cities</a> · <a href="#/contact">Contact</a> · <a href="privacy.html">Privacy Policy</a> · <a href="terms.html">Terms of Service</a></p>
+        <p class="foot-links"><a href="#" data-install>Get the app</a> · <a href="/about">About</a> · <a href="/how-it-works">How it works</a> · <a href="/faq">FAQ</a> · <a href="/fl">Cities</a> · <a href="#/contact">Contact</a> · <a href="#" data-problem>Report a problem</a> · <a href="privacy.html">Privacy Policy</a> · <a href="terms.html">Terms of Service</a></p>
       </footer>
     </section>
     <button class="mobile-map-btn" id="mobileMapBtn" type="button">Map</button>
@@ -576,6 +576,31 @@
       <div class="modal-actions">
         <button class="linkbtn" type="button" onclick="this.closest('dialog').close()">Cancel</button>
         <button class="btn" type="submit">Send request</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Report a problem: goes privately to the site owner (Admin > Site health; netlify/lib/reports.mjs). -->
+  <dialog class="modal" id="problemModal" aria-labelledby="problemTitle">
+    <form class="modal-body" id="problemForm" novalidate>
+      <p class="hp-field" aria-hidden="true"><label>Leave this empty <input name="company" tabindex="-1" autocomplete="off" /></label></p>
+      <h2 id="problemTitle">Report a problem</h2>
+      <p class="muted">Something broken, wrong or confusing on iToured? Tell us and the site owner will look into it.</p>
+      <label class="field">What kind of problem?
+        <select name="kind">
+          <option value="broken">Something isn't working</option>
+          <option value="listing">Wrong or missing listing information</option>
+          <option value="map">Map problem</option>
+          <option value="search">Search or filters</option>
+          <option value="other">Something else</option>
+        </select></label>
+      <label class="field">What happened?<textarea name="what" required minlength="5" maxlength="2000" placeholder="For example: the Price filter doesn't change the homes shown"></textarea></label>
+      <label class="field">Email (optional, if you'd like a reply)<input name="email" type="email" maxlength="120" autocomplete="email" /></label>
+      <p class="muted" style="font-size:13px">We also receive the page you're on, your browser type and screen size. Please don't include other personal details. <a href="privacy.html" target="_blank" rel="noopener">Privacy policy</a></p>
+      <p class="muted" id="problemStatus" role="status" style="font-size:13px"></p>
+      <div class="modal-actions">
+        <button class="linkbtn" type="button" onclick="this.closest('dialog').close()">Cancel</button>
+        <button class="btn" type="submit">Send report</button>
       </div>
     </form>
   </dialog>

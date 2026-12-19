@@ -162,6 +162,47 @@ function contactAgent(subject, message, home = "") {
   $("#contactStatus").textContent = "";
   dlg.showModal();
 }
+/* Report a problem (footer, chat, listing pages): private to the site owner, see netlify/lib/reports.mjs. */
+function reportProblem({ from = "footer", kind = "broken", what = "" } = {}) {
+  const dlg = $("#problemModal"), f = $("#problemForm");
+  if (!dlg) return;
+  f.reset();
+  f.kind.value = kind;
+  f.what.value = what;
+  f.dataset.from = from;
+  const u = store.getUser?.();
+  if (u?.email) f.email.value = u.email;
+  $("#problemStatus").textContent = "";
+  f.querySelector("[type=submit]").disabled = false;
+  dlg.showModal();
+  f.what.focus();
+}
+async function submitReport(e) {
+  e.preventDefault();
+  const f = e.target, status = $("#problemStatus"), btn = f.querySelector("[type=submit]");
+  if (f.what.value.trim().length < 5) { status.textContent = "Please describe the problem in a few words."; f.what.focus(); return; }
+  if (f.email.value && !f.email.checkValidity()) { status.textContent = "That email address doesn't look right."; f.email.focus(); return; }
+  btn.disabled = true;
+  status.textContent = "Sending…";
+  const m = (location.hash || "").match(/^#\/home\/([\w-]+)/);
+  try {
+    await store.sendReport({ kind: f.kind.value, what: f.what.value, email: f.email.value.trim(), company: f.company.value,
+      page: location.href, listing: m ? m[1] : null, lang: isEs ? "es" : "en", from: f.dataset.from || "footer",
+      screen: { w: innerWidth, h: innerHeight } });
+    $("#problemModal").close();
+    toast("Thanks! Your report was sent to the site owner.");
+  } catch (err) {
+    btn.disabled = false;
+    status.textContent = err.message === "limit" ? "You've sent several reports today. Please try again tomorrow." : "Your report couldn't be sent. Please try again in a minute.";
+  }
+}
+document.addEventListener("click", (e) => {
+  const a = e.target.closest("[data-problem]"); // ([data-report] is the review Report button)
+  if (!a) return;
+  e.preventDefault();
+  reportProblem({ from: a.dataset.problem === "listing" ? "listing" : "footer", kind: a.dataset.problem === "listing" ? "listing" : "broken" });
+});
+
 async function submitContact(e) {
   e.preventDefault();
   const f = e.target;
@@ -248,7 +289,7 @@ function renderFooter() {
   $("#agentFoot").innerHTML = `<b>${esc(SITE.agentName)}</b>, ${esc(SITE.brokerage)}${SITE.phone ? ` · ${esc(SITE.phone)}` : ""} · Lic. ${esc(SITE.licenseNo)}` +
     (mls ? `<span class="idx-disclaimer">${mlsMark()} ${esc(SITE.mlsDisclaimer())}</span>` : "");
   $("#globalFoot").innerHTML = `<p><b>${esc(SITE.agentName)}</b>, Florida real estate sales associate · License ${esc(SITE.licenseNo)} · ${esc(SITE.brokerage)}${SITE.phone ? ` · ${esc(SITE.phone)}` : ""}</p>
-    <p>${mls ? `${esc(SITE.mlsDisclaimer())} · ` : ""}<a href="/about">About</a> · <a href="/how-it-works">How it works</a> · <a href="/faq">FAQ</a> · <a href="/fl">Cities</a> · <a href="#" data-install>Get the app</a> · <a href="#/contact">Contact</a> · <a href="privacy.html">Privacy</a> · <a href="terms.html">Terms</a></p>`;
+    <p>${mls ? `${esc(SITE.mlsDisclaimer())} · ` : ""}<a href="/about">About</a> · <a href="/how-it-works">How it works</a> · <a href="/faq">FAQ</a> · <a href="/fl">Cities</a> · <a href="#" data-install>Get the app</a> · <a href="#/contact">Contact</a> · <a href="#" data-problem>Report a problem</a> · <a href="privacy.html">Privacy</a> · <a href="terms.html">Terms</a></p>`;
 }
 
 // Keep listings fresh while the page is open, without moving the map or closing anything.
@@ -939,6 +980,7 @@ function wireEvents() {
     } catch (err) { $("#authStatus").textContent = err.message; }
   });
   $("#contactForm").addEventListener("submit", submitContact);
+  $("#problemForm")?.addEventListener("submit", submitReport);
   $("#authModal").addEventListener("close", () => { if (!S.user) authThen = null; });
 }
 
@@ -1958,7 +2000,8 @@ function renderDetail(l) {
           ${mls ? `
           <p class="idx-source">${mlsMark()}<span>Listing information provided by BeachesMLS through IDX. Listing courtesy of <b>${esc(l.ListOfficeName)}</b>. MLS #${esc(l.MlsNumber || "—")}. Last updated ${esc(fmtDateTime(l.ModificationTimestamp))}; feed refreshed <span class="feed-refreshed">${esc(fmtDateTime(S.feed.lastSyncTimestamp))}</span>.</span></p>
           <p class="idx-disclaimer">${esc(SITE.mlsDisclaimer())}</p>
-          <p class="muted" style="font-size:13px">Displayed by ${esc(SITE.agentName)}, ${esc(SITE.brokerage)}. Public records, tax estimates, school zones and grades, flood zones, parks and traffic, satellite imagery and tour reviews on this page are not from BeachesMLS.</p>` : `
+          <p class="muted" style="font-size:13px">Displayed by ${esc(SITE.agentName)}, ${esc(SITE.brokerage)}. Public records, tax estimates, school zones and grades, flood zones, parks and traffic, satellite imagery and tour reviews on this page are not from BeachesMLS.</p>
+          <p class="muted" style="font-size:13px">See something wrong on this page? <a href="#" data-problem="listing">Report a problem</a></p>` : `
           <p class="muted" style="font-size:13px">Listed by <b>${esc(l.ListOfficeName)}</b>. Listing facts retrieved ${fmtDate(l.SourceRetrieved)} from public listing data (<a href="${esc(l.SourceUrl)}" target="_blank" rel="noopener noreferrer">source</a>). Fields marked ${est} are placeholders. Tour reviews are user opinions and are not verified by the listing broker.</p>
           <p class="muted" style="font-size:12px">Demo data — not from an MLS feed.</p>`}
         </section>
@@ -2781,6 +2824,9 @@ $("#reportForm").addEventListener("submit", async (e) => {
    here in the browser, so no listing data is sent to the AI service. */
 const asst = { history: [], busy: false, el: null };
 const ASST_KEY = "itoured.assistant";
+// Words that mean "something on the site is broken" (English and Spanish), so the report button shows even when
+// the AI doesn't flag it.
+const SITE_PROBLEM = /\b(bug|glitch|broken|crash(es|ed|ing)?|error|(isn'?t|is not|not|doesn'?t|does not|won'?t|will not|stopped) (work|working|load|loading|show|showing|open|opening)|can'?t (load|open|see|click|tap)|no (funciona|carga|abre)|se (cae|traba|congela)|falla)\b/i;
 async function initAssistant() {
   let on = false;
   try { on = (await (await fetch("/api/assistant")).json()).enabled; } catch {}
@@ -2790,10 +2836,12 @@ async function initAssistant() {
     ? { open: "Pregúntale a iToured", title: "Asistente de iToured", sub: "IA · puede equivocarse", ph: "Pregunte o describa una casa…", send: "Enviar",
         hi: "¡Hola! Dígame qué casa busca (zona, precio, habitaciones…) y la busco por usted, o pregúnteme sobre cómo comprar en el sur de la Florida.",
         chips: ["Condominio de 2 hab. en Broward por menos de $250K", "Casa con piscina cerca de la playa", "¿Qué es una cuota especial (special assessment)?"],
+        report: "Reportar un problema del sitio", reportBtn: "Reportar un problema",
         note: "No comparta datos personales aquí. Las respuestas las escribe la IA Gemini de Google." }
     : { open: "Ask iToured", title: "iToured assistant", sub: "AI · can make mistakes", ph: "Ask or describe a home…", send: "Send",
         hi: "Hi! Tell me what you're looking for (area, price, bedrooms…) and I'll search for you, or ask me anything about buying a home in South Florida.",
         chips: ["2-bed condo in Broward under $250K", "House with a pool near the beach", "What's a special assessment?"],
+        report: "Report a problem with the site", reportBtn: "Report a problem",
         note: "Please don't share personal details here. Replies are written by Google's Gemini AI." };
   const wrap = document.createElement("div");
   wrap.className = "asst";
@@ -2806,7 +2854,7 @@ async function initAssistant() {
         <div><b>${t.title}</b><small>${t.sub}</small></div>
         <button class="asst-x" type="button" aria-label="${isEs ? "Cerrar" : "Close"}">×</button></header>
       <div class="asst-log" aria-live="polite"></div>
-      <div class="asst-chips" translate="no">${t.chips.map((c) => `<button type="button">${esc(c)}</button>`).join("")}</div>
+      <div class="asst-chips" translate="no">${t.chips.map((c) => `<button type="button">${esc(c)}</button>`).join("")}<button type="button" class="asst-chip-report" data-asst-report>${esc(t.report)}</button></div>
       <form class="asst-form"><label class="sr-only" for="asstInput">${t.ph}</label>
         <textarea id="asstInput" rows="1" maxlength="1000" placeholder="${t.ph}"></textarea>
         <button type="submit">${t.send}</button></form>
@@ -2847,6 +2895,15 @@ async function initAssistant() {
       ${n > 3 ? `<button class="asst-all" type="button">${isEs ? `Ver las ${n.toLocaleString(LOCALE)} casas` : `See all ${n.toLocaleString(LOCALE)} homes`}</button>` : ""}`;
   };
 
+  const addReportBtn = (q) => {
+    const b = document.createElement("button");
+    b.type = "button"; b.className = "asst-report"; b.textContent = t.reportBtn;
+    // The kind of problem guessed from their words; they can change it.
+    const kind = /\b(map|pin|mapa)\b/i.test(q) ? "map" : /\b(filters?|search|filtros?|b[uú]squeda)\b/i.test(q) ? "search"
+      : /\b(listing|photos?|price|address|anuncio|fotos?|precio|direcci[oó]n)\b/i.test(q) ? "listing" : "broken";
+    b.addEventListener("click", () => reportProblem({ from: "chat", what: q, kind }));
+    log.appendChild(b); log.scrollTop = log.scrollHeight;
+  };
   async function ask(q) {
     q = q.trim().slice(0, 1000);
     if (!q || asst.busy) return;
@@ -2867,6 +2924,8 @@ async function initAssistant() {
       asst.history.push({ role: "assistant", content: d.reply });
       save();
       const msg = say("bot", text(d.reply));
+      // Something on the site is broken: a button that opens "Report a problem" with their words filled in.
+      if (d.report || SITE_PROBLEM.test(q)) addReportBtn(q);
       if (d.declined) say("bot asst-warn", isEs ? "iToured no puede buscar según quién vive en una zona ni qué tan segura es. Pruebe con características, precio y ubicación." : "iToured can't search by who lives in an area or by how safe it is. Try home features, price and location instead.");
       if ((d.ideas || []).length) { insight.unmet = d.ideas; if (!d.patch) noteSearch(); }
       if (d.patch) {
@@ -2892,6 +2951,7 @@ async function initAssistant() {
       say("bot asst-err", m === "limit" || m === "busy" || m === "429"
         ? (isEs ? "Hay muchas preguntas ahora mismo. Intente de nuevo en un minuto, o use la búsqueda de arriba." : "Lots of questions right now. Please try again in a minute, or use the search box above.")
         : (isEs ? "El asistente no está disponible ahora. Intente de nuevo." : "The assistant isn't available right now. Please try again."));
+      if (SITE_PROBLEM.test(q)) addReportBtn(q);
     } finally {
       asst.busy = false;
       input.focus();
@@ -2899,7 +2959,11 @@ async function initAssistant() {
   }
   wrap.querySelector(".asst-form").addEventListener("submit", (e) => { e.preventDefault(); ask(input.value); });
   input.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); ask(input.value); } });
-  chips.addEventListener("click", (e) => { const b = e.target.closest("button"); if (b) ask(b.textContent); });
+  chips.addEventListener("click", (e) => {
+    const b = e.target.closest("button"); if (!b) return;
+    if (b.dataset.asstReport != null) { reportProblem({ from: "chat" }); return; }
+    ask(b.textContent);
+  });
 }
 
 /* ---------------- admin (site owner) ---------------- */
@@ -2946,8 +3010,8 @@ async function renderHealth() {
   const el = $("#view-admin");
   const days = admin.healthDays || 7;
   el.innerHTML = `${adminTabs()}<h1>Site health</h1><p class="muted">Loading…</p>`;
-  let d;
-  try { d = await store.adminHealth(days); } catch (err) { el.innerHTML = `${adminTabs()}<h1>Site health</h1><p class="form-error">${esc(err.message)}</p>`; return; }
+  let d, rep;
+  try { [d, rep] = await Promise.all([store.adminHealth(days), store.adminReports().catch(() => null)]); } catch (err) { el.innerHTML = `${adminTabs()}<h1>Site health</h1><p class="form-error">${esc(err.message)}</p>`; return; }
   const e = d.errors, a = d.ai, l = a?.last, f = d.feed;
   const syncAge = f?.lastSyncTimestamp ? Math.round((Date.now() - Date.parse(f.lastSyncTimestamp)) / 60000) : null;
   const feedOk = syncAge != null && syncAge < 6 * 60;
@@ -2959,8 +3023,11 @@ async function renderHealth() {
       <li><span>Listings feed (BeachesMLS)</span>${f?.lastSyncTimestamp ? `${feedOk ? `<b class="ai-ok">Updating</b>` : `<b class="ai-bad">Not updated for ${Math.round(syncAge / 60)} hours</b>`} · last update ${esc(fmtDateTime(f.lastSyncTimestamp))} · ${fmtN(f.activeCount || 0)} active listings` : `<b class="ai-bad">No update yet</b>`}</li>
       <li><span>AI reasoning (second look)</span>${aiState}${a ? ` · used ${a.today} of ${a.dailyLimit} times today` : ""}${l ? ` · last try ${esc(fmtDateTime(l.at))}` : ""}</li>
       <li><span>Visitors' browser errors</span>${e.total ? `<b class="ai-bad">${fmtN(e.total)} in the last ${e.days} days</b> (${e.errors.length} different)` : `<b class="ai-ok">None in the last ${e.days} days</b>`}</li>
+      <li><span>Problem reports from visitors</span>${!rep ? "Couldn't load" : rep.open ? `<b class="ai-bad">${fmtN(rep.open)} open</b>${rep.reports.length > rep.open ? ` · ${fmtN(rep.reports.length - rep.open)} fixed` : ""} · see below` : `<b class="ai-ok">None open</b>${rep.reports.length ? ` · ${fmtN(rep.reports.length)} fixed` : ""}`}</li>
       <li><span>Daily site check</span>Runs every morning on GitHub (repository → Actions → Daily site check). If something breaks, GitHub opens an issue titled “Site check failed” and emails you.</li>
     </ul>
+    ${reportsHTML(rep)}
+    <h2 class="health-h">Visitors' browser errors</h2>
     <div class="seg ins-range">${[1, 7, 14].map((n) => `<button type="button" data-healthdays="${n}" aria-pressed="${n === days}">${n === 1 ? "Today" : `Last ${n} days`}</button>`).join("")}</div>
     ${e.errors.length ? `<div class="health-errors">${e.errors.map((x) => `<section class="ins-card health-err">
       <h2>${esc(x.msg)}</h2>
@@ -2970,6 +3037,36 @@ async function renderHealth() {
     </section>`).join("")}</div>
     <p class="muted">Tell Claude about an error here (copy its message) and it can find and fix the cause.</p>` : `<p class="muted">No errors from visitors' browsers${days === 1 ? " today" : ` in the last ${days} days`}.</p>`}`;
 }
+// Visitors' problem reports (Report a problem): open ones first, newest first.
+const REPORT_KINDS = { broken: "Something isn't working", listing: "Listing information", map: "Map", search: "Search or filters", other: "Something else" };
+const REPORT_FROM = { footer: "page footer", chat: "chat assistant", listing: "listing page" };
+function reportsHTML(rep) {
+  if (!rep?.reports?.length) return `<h2 class="health-h">Problem reports</h2><p class="muted">No reports yet. Visitors can send one from "Report a problem" in the footer, the chat assistant and listing pages.</p>`;
+  const list = [...rep.reports].sort((x, y) => (x.status === "open" ? 0 : 1) - (y.status === "open" ? 0 : 1) || y.at.localeCompare(x.at));
+  return `<h2 class="health-h">Problem reports</h2><div class="health-errors">${list.map((r) => {
+    const home = r.listing && S.byId.get(r.listing);
+    return `<section class="ins-card health-report${r.status === "open" ? "" : " is-done"}">
+      <h3>${esc(REPORT_KINDS[r.kind] || r.kind)}${r.status === "open" ? "" : ` <span class="muted">· fixed</span>`}</h3>
+      <p class="report-what" translate="no">${esc(r.what)}</p>
+      <p class="muted">${esc(fmtDateTime(r.at))} · from the ${esc(REPORT_FROM[r.from] || r.from)} · ${esc(r.browser || "")}${r.screen ? `, ${esc(r.screen)}` : ""}${r.lang === "es" ? " · Spanish" : ""}</p>
+      ${r.page ? `<p>Page: <a href="${esc(r.page)}" target="_blank" rel="noopener"><code>${esc(r.page.length > 90 ? r.page.slice(0, 90) + "…" : r.page)}</code></a></p>` : ""}
+      ${r.listing ? `<p>Listing: ${home ? `<a href="#/home/${esc(r.listing)}">${esc(home.UnparsedAddress)}</a>` : `${esc(r.listing)} <span class="muted">(no longer listed)</span>`}</p>` : ""}
+      ${r.email ? `<p>Reply to: <a href="mailto:${esc(r.email)}">${esc(r.email)}</a>${r.account?.name ? ` (${esc(r.account.name)}, signed in)` : ""}</p>` : r.account?.name ? `<p>Signed in as ${esc(r.account.name)} (no email given)</p>` : ""}
+      <div class="report-actions">${r.status === "open"
+        ? `<button class="btn" type="button" data-report-act="done" data-report-id="${esc(r.id)}">Mark fixed</button>`
+        : `<button class="linkbtn" type="button" data-report-act="reopen" data-report-id="${esc(r.id)}">Open again</button>`}
+        <button class="linkbtn" type="button" data-report-act="delete" data-report-id="${esc(r.id)}">Delete</button></div>
+    </section>`;
+  }).join("")}</div>`;
+}
+document.addEventListener("click", async (ev) => {
+  const b = ev.target.closest("[data-report-act]");
+  if (!b) return;
+  if (b.dataset.reportAct === "delete" && !confirm("Delete this report?")) return;
+  b.disabled = true;
+  try { await store.adminReportPost({ id: b.dataset.reportId, action: b.dataset.reportAct }); renderHealth(); }
+  catch (err) { b.disabled = false; toast(err.message); }
+});
 document.addEventListener("click", (ev) => {
   const b = ev.target.closest("[data-healthdays]");
   if (!b) return;

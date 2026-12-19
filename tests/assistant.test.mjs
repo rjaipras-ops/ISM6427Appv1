@@ -82,3 +82,13 @@ test("busy and broken answers are handled", async () => {
   const r = await ask([{ role: "user", content: "hi" }]);
   assert.ok(r.ok && /can't help/.test(r.reply));
 });
+
+test("a site problem is flagged for the Report a problem button (only a real true counts)", async () => {
+  next = { reply: "Sorry about that! Please tap Report a problem below.", search: null, report: true };
+  let r = await ask([{ role: "user", content: "the map won't load on my phone" }]);
+  assert.equal(r.report, true); assert.equal(r.patch, null);
+  next = { reply: "Hello!", search: null, report: "yes" };
+  r = await ask([{ role: "user", content: "hi again" }]);
+  assert.equal(r.report, false);
+  assert.match(seen.body.systemInstruction.parts[0].text, /"report": true/);
+});

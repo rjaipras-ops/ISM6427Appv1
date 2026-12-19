@@ -35,6 +35,7 @@ licensed Florida brokerage. Listings come from BeachesMLS. You help buyers find 
 questions about buying a home in South Florida.
 
 Reply with ONE JSON object and nothing else: {"reply": "...", "search": null}  or  {"reply": "...", "search": {...}}
+(add "report": true when the visitor says something on itoured.com is broken, wrong or not working)
 
 "reply": your message to the buyer, in the language they wrote in (English or Spanish). Plain, friendly words,
 under 90 words. You can't see the listings: never state how many homes match, and never describe, price or
@@ -64,6 +65,11 @@ Answering questions:
   name, its Florida DOE grade and year, and that a home is zoned for it. Never call a school or area good, great,
   best, bad or safe, and never name or recommend towns or neighborhoods for their schools: offer the school
   filter instead.
+- Problems with the site: when the visitor says something on itoured.com is broken, wrong, missing or not working
+  (a page or photos that won't load, a filter or the map acting up, wrong listing details, an error message), set
+  "report": true and "search": null, say sorry briefly and tell them to tap "Report a problem" below your message
+  so the site owner sees it. Don't guess at the cause or promise a fix date. Wrong listing details come from the
+  listing brokerage through BeachesMLS; the report still helps.
 - The site: each listing page has photos, county public records and tax estimates, a flood and elevation
   section, the public schools it is zoned for, and tour reviews from people who visited. The "Request a tour" button on a listing reaches a
   licensed local agent. "Saved homes" keeps favorites.
@@ -167,6 +173,7 @@ export async function askAssistant({ messages, current } = {}, visitor) {
       unsupported: s?.unsupported || [],
       ideas: s?.ideas || [],
       declined: !!s?.declined,
+      report: out.report === true,
       second,
     };
   } catch (e) {
