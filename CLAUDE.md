@@ -41,12 +41,7 @@ own phone before a batch goes live.
 
 ## Pending for the next deploy
 
-1. Faster first load: /api/idx/starter (netlify/functions/idx-listings.mjs) sends the first ~120 homes of the default
-   search (~10 KB) plus the home a link opened (?id=); index.html requests it at once and the page shows it while the
-   full 4.2 MB file loads behind ("Loading all N homes…"). A listing opened from a link or ad shows from it (1.0 s
-   instead of 7.5 s on a slowed phone over 4G); first homes 1.3 s instead of 9 s; return visits 1.7 s instead of 4.9 s.
-   Searches, the chat, saved homes and other pages wait for the full file (seconds). The copy saved for return visits
-   is written 3 s after loading, not during it. Check after deploy: scripts/qa (smoke) and a live timing run.
+Nothing yet.
 
 Not a site change (already active, no deploy needed): the daily site check on GitHub
 (.github/workflows/site-check.yml) runs the smoke test against itoured.com at 11:23 UTC, opens or updates a
@@ -55,7 +50,9 @@ Not a site change (already active, no deploy needed): the daily site check on Gi
 Held back by the owner (Dec 10): the rental income filter (reported rent and gross yield; must now use index schema 10, since 9 goes out with the floor filters),
 commit 7569754, pending the owner's IDX research. See knowledge/idx-compliance-expert/open-questions.md.
 
-(Last deploy, Dec 20 2026, third: the tour request fix (Netlify registers the "contact" form; backup to Admin > Leads
+(Last deploy, Dec 20 2026, fourth: faster first load (/api/idx/starter sends the first ~120 homes and the linked
+listing while the full file loads behind; the saved copy is written 3 s after loading). Check: live smoke and a live timing run.
+Before that, Dec 20 2026, third: the tour request fix (Netlify registers the "contact" form; backup to Admin > Leads
 when Netlify Forms fails; the daily site check posts a test form), floor filters (index schema 9 re-pull, about 20
 minutes), smarter address search, HOA not given, wrong-map-point listings viewable without a pin, and the
 questionable data check ("Check with the listing agent", Admin > Site health). Run the AI test set after it.
@@ -118,6 +115,7 @@ Deploy log (billing period from Dec 12, 2026):
 - Dec 20 2026 (map keeps its view, map group list and Full list, Admin > Visits)
 - Dec 20 2026, second (map groups only where pins overlap when zoomed in, List N homes fix on phones)
 - Dec 20 2026, third (tour request fix and backup, floor filters, address search, HOA not given, no-pin listings, data check)
+- Dec 20 2026, fourth (faster first load: starter file with the first homes and the linked listing)
 
 Previous period (to Dec 11): Nov 25, Nov 26, Nov 27, Dec 3 (x2), Dec 9 (x2), Dec 10 (x3), Dec 11 (x2).
 
