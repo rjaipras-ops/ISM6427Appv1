@@ -26,6 +26,7 @@
       var key = kind + msg + src + line;
       if (seen[key]) return;
       seen[key] = 1; sent++;
+      window.__touredErrors = (window.__touredErrors || 0) + 1; // for the visit steps (js/journey.js)
       var body = JSON.stringify({ kind: kind, msg: msg, src: src, line: line || 0, page: pageKind(), lang: document.documentElement.lang === "es" ? "es" : "en" });
       queue = queue.then(function () {
         return fetch("/api/errors", { method: "POST", keepalive: true, headers: { "Content-Type": "application/json" }, body: body });

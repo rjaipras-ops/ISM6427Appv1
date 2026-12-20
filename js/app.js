@@ -20,6 +20,8 @@ import { parseSearch } from "./nlsearch.js";
 import { homeKey, homeSlug, reviewHomeKey } from "./homekey.js";
 import { satelliteThumb, satelliteMap, addParcelOutline } from "./imagery.js";
 import { carouselHTML, initCarousel, openLightbox } from "./gallery.js";
+import { startJourney, step, signal, homesShown, optOut } from "./journey.js";
+import { STEPS, SIGNALS, SCREENS, WHY, SOURCES, LOADS } from "./visits.js";
 
 /* ---------------- helpers ---------------- */
 const $ = (s, el = document) => el.querySelector(s);
@@ -107,6 +109,7 @@ init().catch((e) => {
 
 async function init() {
   startTranslating(); // Spanish version: no-op in English
+  startJourney(visitContext); // anonymous visit steps (Admin > Visits); first, so visits that leave while loading count
   // EN | ES switch: the current language is highlighted; tapping the other one switches.
   for (const b of document.querySelectorAll("[data-lang-set]")) {
     const on = (b.dataset.langSet === "es") === isEs;
@@ -128,7 +131,7 @@ async function init() {
   initMap();
   renderAccount();
   renderBrokerage();
-  store.onAuthChange(async (u) => { S.user = u; renderAccount(); route(); await syncSaves(); noteReviewerProgress(); });
+  store.onAuthChange(async (u) => { S.user = u; if (u?.isAdmin) optOut(); renderAccount(); route(); await syncSaves(); noteReviewerProgress(); });
   noteReviewerProgress();
   syncSaves();
   wireEvents();
@@ -137,6 +140,7 @@ async function init() {
   window.addEventListener("hashchange", route);
   window.addEventListener("hashchange", () => $("#account")?.classList.remove("open"));
   route();
+  if (S.user?.isAdmin) optOut();
   initOptionalFeatures();
   initAssistant();
   reapplyAfterUpdate(); // a search that needed the newest version of the page (see resolveAiPatch)
@@ -160,6 +164,7 @@ function contactAgent(subject, message, home = "") {
   const u = store.getUser?.();
   if (u) { f.name.value = u.displayName || ""; f.email.value = u.email || ""; }
   $("#contactStatus").textContent = "";
+  step(home ? "tourOpen" : "contactOpen");
   dlg.showModal();
 }
 /* Report a problem (footer, chat, listing pages): private to the site owner, see netlify/lib/reports.mjs. */
@@ -190,6 +195,7 @@ async function submitReport(e) {
       page: location.href, listing: m ? m[1] : null, lang: isEs ? "es" : "en", from: f.dataset.from || "footer",
       screen: { w: innerWidth, h: innerHeight } });
     $("#problemModal").close();
+    step("report");
     toast("Thanks! Your report was sent to the site owner.");
   } catch (err) {
     btn.disabled = false;
@@ -212,7 +218,7 @@ async function submitContact(e) {
   $("#contactStatus").textContent = "Sending…";
   try {
     // Someone who already has an agent shouldn't be referred to another one.
-    if (f.has_agent.value === "Yes") { $("#agentNote").hidden = false; btn.disabled = false; $("#contactStatus").textContent = ""; return; }
+    if (f.has_agent.value === "Yes") { signal("hasAgent"); $("#agentNote").hidden = false; btn.disabled = false; $("#contactStatus").textContent = ""; return; }
     f.page.value = location.href;
     f.consent_text.value = `${$("#consentText").textContent.trim()} ${$("#feeText").textContent.trim()}`;
     f.consent_version.value = "2026-11-24";
@@ -222,8 +228,10 @@ async function submitContact(e) {
     const res = await fetch("/", { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" }, body: data.toString(), signal: AbortSignal.timeout(15000) });
     if (!res.ok) throw new Error(res.status);
     $("#contactModal").close();
+    step(f.home.value ? "tourSent" : "contactSent");
     toast("Thanks! A local agent will be in touch soon.");
   } catch {
+    if (f.home.value) signal("tourFail");
     $("#contactStatus").textContent = "Sorry, that didn't send. Please try again in a moment.";
   } finally { btn.disabled = false; }
 }
@@ -580,6 +588,7 @@ function toggleSavedSearch(qs) {
   syncSaveSearchBtn();
   if (location.hash === "#/saved") renderSaved();
   toast(on ? "Search saved. Tap the search box to see it." : "Removed from saved searches");
+  if (on) step("saveSearch");
   return on;
 }
 function noteSearch(text) {
@@ -595,6 +604,8 @@ function noteSearch(text) {
     const sig = JSON.stringify(f);
     if (!insight.text && !insight.unmet && (sig === "{}" || sig === insight.last)) return;
     insight.last = sig;
+    step("search");
+    if (insight.unmet?.length) signal("unmet");
     sendInsight({ kind: "search", f, text: insight.text || undefined, unmet: insight.unmet || undefined });
     insight.text = ""; insight.unmet = null;
   }, 4000);
@@ -744,7 +755,7 @@ async function runAiSearch(text, phrase) {
       skipped: (ai.unsupported || []).filter((w) => !softFor || w.toLowerCase() !== softFor.toLowerCase()), dropped: r.dropped, blocked: !!ai.declined || phrase.blocked });
   } catch {
     if (seq !== aiSearch.seq) return;
-    if (phrase.isPrompt) applyPhraseSearch(phrase, { aiFailed: true });
+    if (phrase.isPrompt) { signal("aiFail"); applyPhraseSearch(phrase, { aiFailed: true }); }
     else { hideSearchNote(); setFilters({ q: text, bounds: null }); }
   }
 }
@@ -983,7 +994,7 @@ function wireEvents() {
     // While a map group is open, this button says "Full list" and shows every home (not just a map group).
     if (fanOpen && S.group) { S.group = null; renderResults({ fitMap: false }); }
     const on = $("#view-search").classList.toggle("show-map");
-    if (on) window.scrollTo(0, 0);
+    if (on) { window.scrollTo(0, 0); step("map"); }
     mapBtnLabel();
     setTimeout(() => { if (on) { map?.invalidateSize(); flushMarkers(); if (needsFit) fitToResults(); } }, 50);
   });
@@ -997,7 +1008,7 @@ function wireEvents() {
     $$(`.save-btn[data-id="${b.dataset.id}"]`).forEach((x) => { x.setAttribute("aria-pressed", String(on)); x.setAttribute("aria-label", on ? "Remove from saved" : "Save home"); x.classList.toggle("pop", on); });
     toast(on ? (S.user || !store.savesFollowAccount() ? "Saved to your homes" : "Saved. Sign in to keep it on every device.") : "Removed from saved homes");
     updateSavedBadge();
-    if (on) setTimeout(maybeOfferInstall, 1500);
+    if (on) { step("save"); setTimeout(maybeOfferInstall, 1500); }
     if (location.hash === "#/saved") renderSaved();
   });
   $("#cards").addEventListener("mouseover", (e) => hot(e.target.closest(".card")?.dataset.id));
@@ -1067,6 +1078,7 @@ let authThen = null;
 function requireAuth(then, why = "") {
   if (S.user) return then();
   authThen = then;
+  step("signinOpen");
   $("#authForm").reset();
   $("#authStatus").textContent = "";
   $("#authWhy").textContent = why;
@@ -1079,6 +1091,7 @@ function requireAuth(then, why = "") {
   else if (store.isRemote() && !cfg.devLogin) $("#authStatus").textContent = "Sign-in is being set up and will be available shortly.";
 }
 function signedIn() {
+  step("signedIn");
   $("#authModal").close();
   toast(`Signed in as ${S.user?.displayName || "you"}`);
   if (authThen) { const fn = authThen; authThen = null; fn(); }
@@ -1267,7 +1280,7 @@ function initMap() {
     fanIds = [...markers].filter(([, m]) => fanned.has(m)).map(([id]) => id);
     $("#fanList").textContent = `☰ List ${fanIds.length} home${fanIds.length === 1 ? "" : "s"}`;
     if (fanBar) fanBar.hidden = false;
-    fanOpen = true; mapBtnLabel();
+    fanOpen = true; mapBtnLabel(); step("mapGroup");
   });
   markerLayer.on?.("unspiderfied", (e) => {
     e.markers.forEach((m) => m._icon?.classList.remove("is-fanned"));
@@ -1781,6 +1794,7 @@ function renderResults({ fitMap = false } = {}) {
   }, 0));
   cardsDrawn = true;
   $("#empty").hidden = rows.length > 0 || !!schoolWait;
+  if (S.listings.length && !schoolWait) { homesShown(); if (rows.length) step("results"); else signal("zero"); } // (visit steps)
   const reviewed = rows.filter((l) => S.summaries[l.ListingId]).length;
   $("#resultCount").textContent = schoolWait ? (S.f.schoolGrade && !schoolGradesLoaded() ? "Checking school zones…" : S.f.noFloodZone && !flood.loaded ? "Checking flood zones…" : (S.f.parkMax != null || S.f.awayBusy) && !places.loaded ? "Checking parks and roads…" : "Checking descriptions…")
     : `${rows.length} home${rows.length === 1 ? "" : "s"}${reviewed ? ` · ${reviewed} with tour reviews` : ""}${S.f.schoolGrade && schools.failed ? " · school data unavailable right now" : ""}${(S.f.parkMax != null || S.f.awayBusy) && places.unavailable ? " · park and traffic data isn't available yet" : ""}`;
@@ -1824,6 +1838,22 @@ function renderRecentReviews() {
 const titleCase = (s) => s.replace(/\b\w/g, (m) => m.toUpperCase());
 
 /* ---------------- routing ---------------- */
+// What's on screen, for the end of a visit (js/journey.js): the screen, and what was happening on it.
+// Read from the address, so it's right even before the page has finished opening.
+function visitContext() {
+  const h = location.hash || "";
+  const screen = /^#\/home\//.test(h) || /^\/homes\//.test(location.pathname) ? "listing" : h === "#/saved" ? "saved" : h === "#/my-reviews" ? "reviews"
+    : /^#\/(lookup|mls-search)/.test(h) ? "lookup" : /^#\/(admin|contact)/.test(h) ? "other"
+    : $("#view-search")?.classList.contains("show-map") ? "map" : "search";
+  const open = (id) => !!$(id)?.open;
+  const why = open("#contactModal") ? ($("#contactForm").home.value ? "tourForm" : "contactForm")
+    : open("#authModal") ? "signin" : open("#reviewModal") ? "reviewForm"
+    : !S.listings.length || (screen === "search" || screen === "map") && !cardsDrawn ? "loading"
+    : (screen === "search" || screen === "map") && !S.results?.length && !$("#empty").hidden ? "zero"
+    : $("#installBar") && !$("#installBar").hidden ? "install"
+    : window.__touredErrors ? "error" : "none";
+  return { screen, why };
+}
 function show(id) {
   for (const v of ["view-search", "view-detail", "view-saved", "view-myreviews", "view-mlssearch", "view-admin"]) $("#" + v).hidden = v !== id;
   $(".searchbar").hidden = id !== "view-search";
@@ -1847,7 +1877,7 @@ function route() {
   const m = h.match(/^#\/home\/([\w-]+)/);
   if (m && S.byId.has(m[1])) {
     const l = S.byId.get(m[1]);
-    show("view-detail"); renderDetail(l); window.scrollTo(0, 0);
+    show("view-detail"); renderDetail(l); window.scrollTo(0, 0); step("listing");
     if (insight.lastView !== l.ListingId) { insight.lastView = l.ListingId; sendInsight({ kind: "view", listingId: l.ListingId, city: l.City }); }
     return;
   }
@@ -1858,10 +1888,10 @@ function route() {
     if (hk) { location.href = `/reviews/${homeSlug(hk)}`; return; }
     toast("That home is no longer available.");
   }
-  if (h === "#/saved") { show("view-saved"); renderSaved(); return; }
+  if (h === "#/saved") { show("view-saved"); renderSaved(); step("savedPage"); return; }
   if (h === "#/my-reviews") { show("view-myreviews"); renderMyReviews(); return; }
   if (h === "#/admin") { show("view-admin"); renderAdmin(); return; }
-  if (h === "#/lookup") { show("view-mlssearch"); renderMlsSearch(); return; }
+  if (h === "#/lookup") { show("view-mlssearch"); renderMlsSearch(); step("lookup"); return; }
   if (h === "#/mls-search") {
     // Old links: the Flexmls page is only a backup while the live feed is unavailable.
     if (S.feed.mode === "pending") { show("view-mlssearch"); renderMlsSearch({ withFlexmls: true }); return; }
@@ -2114,7 +2144,7 @@ function renderDetail(l) {
   if (mls) {
     initCarousel($("#galPhotos"), photos, {
       address: l.UnparsedAddress,
-      onOpen: (i) => openLightbox(photos, i, { address: l.UnparsedAddress, compliance: idxAttributionHTML(l, { compact: true }) }),
+      onOpen: (i) => { step("photos"); openLightbox(photos, i, { address: l.UnparsedAddress, compliance: idxAttributionHTML(l, { compact: true }) }) },
     });
   }
 
@@ -2776,6 +2806,7 @@ function renderCalc(l) {
 /* ---------------- review form ---------------- */
 function openReviewForm(l, existing = null) {
   const form = $("#reviewForm");
+  if (!existing) step("reviewOpen");
   const today = new Date().toISOString().slice(0, 10);
   const minDate = new Date(Date.now() - 365 * 864e5).toISOString().slice(0, 10);
   if (!existing && S.user && store.getReviews(l.ListingId).some((r) => r.userId === S.user.id)) { toast("You've already reviewed this home."); (l.onReviewChange || renderDetail)(l); return; }
@@ -2853,6 +2884,7 @@ function openReviewForm(l, existing = null) {
         ? await store.updateReview(existing.id, input, { listing: l, user: S.user })
         : await store.addReview(input, { listing: l, user: S.user });
       $("#reviewModal").close();
+      if (!existing) step("reviewSent");
       S.summaries = store.getReviewSummaries(S.listings);
       if (l.onReviewChange) l.onReviewChange(l);
       else { renderDetail(l); $("#reviewList").scrollIntoView({ behavior: "smooth" }); }
@@ -2946,7 +2978,7 @@ async function initAssistant() {
   };
   const text = (s) => esc(s).replace(/\n/g, "<br>");
   const render = () => { log.innerHTML = ""; say("bot", text(t.hi)); for (const m of asst.history) say(m.role === "user" ? "me" : "bot", text(m.content)); chips.hidden = asst.history.length > 0; };
-  const open = () => { panel.hidden = false; bubble.hidden = true; bubble.setAttribute("aria-expanded", "true"); document.body.classList.add("asst-open"); render(); input.focus(); };
+  const open = () => { step("chatOpen"); panel.hidden = false; bubble.hidden = true; bubble.setAttribute("aria-expanded", "true"); document.body.classList.add("asst-open"); render(); input.focus(); };
   const close = () => { panel.hidden = true; bubble.hidden = false; bubble.setAttribute("aria-expanded", "false"); document.body.classList.remove("asst-open"); };
   bubble.addEventListener("click", open);
   wrap.querySelector(".asst-x").addEventListener("click", close);
@@ -2981,6 +3013,7 @@ async function initAssistant() {
     q = q.trim().slice(0, 1000);
     if (!q || asst.busy) return;
     asst.busy = true;
+    step("chatAsk");
     chips.hidden = true;
     input.value = "";
     asst.history.push({ role: "user", content: q });
@@ -3049,6 +3082,7 @@ async function renderAdmin() {
     return;
   }
   if (admin.tab === "insights") return renderInsights();
+  if (admin.tab === "visits") return renderVisits();
   if (admin.tab === "health") return renderHealth();
   if (admin.tab === "records") return renderRecords();
   if (admin.tab === "leads") return renderLeads();
@@ -3060,7 +3094,7 @@ async function renderAdmin() {
   } catch (err) { el.innerHTML = `<h1>Review moderation</h1><p class="form-error">${esc(err.message)}</p>`; return; }
   drawAdmin();
 }
-const adminTabs = () => `<div class="seg admin-switch">${[["reviews", "Reviews"], ["leads", "Leads"], ["market", "Market report"], ["insights", "Search insights"], ["records", "Record checks"], ["health", "Site health"]].map(([k, t]) =>
+const adminTabs = () => `<div class="seg admin-switch">${[["reviews", "Reviews"], ["leads", "Leads"], ["market", "Market report"], ["insights", "Search insights"], ["visits", "Visits"], ["records", "Record checks"], ["health", "Site health"]].map(([k, t]) =>
   `<button type="button" data-admview="${k}" aria-pressed="${(admin.tab || "reviews") === k}">${t}</button>`).join("")}</div>`;
 document.addEventListener("click", (e) => {
   const b = e.target.closest("[data-admview]");
@@ -3186,6 +3220,50 @@ async function renderInsights() {
       ${table("Bathrooms", d.baths, esc)}
     </div>`;
   el.onclick = (e) => { const b = e.target.closest("[data-insdays]"); if (b) { admin.insightDays = Number(b.dataset.insdays); renderInsights(); } };
+}
+
+/* Visits: how far visits get, what got in the way and where they ended (js/journey.js, netlify/lib/journey.mjs).
+   Anonymous daily totals, site owner only. */
+async function renderVisits() {
+  const el = $("#view-admin");
+  const days = admin.visitDays || 30;
+  el.innerHTML = `${adminTabs()}<h1>Visits</h1><p class="muted">Loading…</p>`;
+  let d;
+  try { d = await store.adminVisits(days); } catch (err) { el.innerHTML = `${adminTabs()}<h1>Visits</h1><p class="form-error">${esc(err.message)}</p>`; return; }
+  const n = (x) => (x || 0).toLocaleString("en-US");
+  const pct = (x, of) => (!of ? "–" : x && x / of < 0.01 ? "<1%" : `${Math.round(((x || 0) / of) * 100)}%`);
+  const V = d.visits.all;
+  const bar = (x, of) => `<span class="ins-bar" style="width:${of ? Math.max(3, Math.round(((x || 0) / of) * 100)) : 0}%"></span>`;
+  const table = (title, rows, note = "", of = V, ofLabel = "of visits") => `<section class="ins-card"><h2>${title}</h2>${note ? `<p class="muted ins-note">${note}</p>` : ""}${rows.length
+    ? `<ol class="ins-list">${rows.map(([label, x]) => `<li>${bar(x, rows[0][1])}<span class="ins-k">${esc(label)}</span><b>${n(x)} <small class="muted">${pct(x, of)}</small></b></li>`).join("")}</ol><p class="muted vis-of">% ${ofLabel}</p>`
+    : `<p class="muted">No data yet.</p>`}</section>`;
+  const tour = d.funnel.find((r) => r.step === "tourSent")?.all || 0;
+  const ended = d.exits.reduce((a, x) => a + x.n, 0);
+  const maxDay = Math.max(1, ...d.byDay.map((x) => x.visits));
+  el.innerHTML = `${adminTabs()}<h1>Visits</h1>
+    <p class="muted">How far visits get on iToured, what got in the way, and where they ended. Anonymous totals: no names, accounts, IP addresses, cookies or typed text are kept. Your own visits on devices where you've signed in as admin, preview copies, browsers that ask not to be tracked and most automated visitors (bots, test browsers) are left out. A visit ends when the page is closed or left and not opened again within 30 minutes. Counts are approximate.</p>
+    <div class="seg ins-range">${[7, 30, 90].map((x) => `<button type="button" data-visdays="${x}" aria-pressed="${x === days}">Last ${x} days</button>`).join("")}</div>
+    <div class="ins-stats"><div><b>${n(V)}</b><span>visits</span></div><div><b>${pct(d.visits.phone, V)}</b><span>on phones</span></div><div><b>${pct(d.funnel.find((r) => r.step === "listing")?.all, V)}</b><span>opened a home</span></div><div><b>${n(tour)}</b><span>visits that sent a tour request</span></div></div>
+    <div class="ins-days" aria-label="Visits per day">${d.byDay.map((x) => `<span title="${x.day}: ${x.visits} visits" style="height:${Math.round((x.visits / maxDay) * 100)}%"></span>`).join("")}</div>
+    <section class="ins-card ins-wide"><h2>How far visits get</h2>
+      <p class="muted ins-note">Each step counts a visit once. "Lost" is the share of visits from the step above that didn't reach this one. Compare it with the Visits column to see where the most visits stop.</p>
+      ${V ? `<div class="vis-scroll"><table class="vis-table vis-funnel"><thead><tr><th>Step</th><th>Visits</th><th>% of visits</th><th>Lost</th><th>Phone</th><th>Computer</th></tr></thead><tbody>
+      ${d.funnel.map((r, i) => { const prev = i ? d.funnel[i - 1] : null;
+        return `<tr><td>${esc(STEPS[r.step])}</td><td><b>${n(r.all)}</b></td><td>${pct(r.all, V)}</td><td>${prev ? (prev.all ? `${Math.max(0, Math.round((1 - r.all / prev.all) * 100))}%` : "–") : ""}</td><td>${n(r.phone)} <small class="muted">${pct(r.phone, d.visits.phone)}</small></td><td>${n(r.computer)} <small class="muted">${pct(r.computer, d.visits.computer)}</small></td></tr>`; }).join("")}
+      </tbody></table></div>` : `<p class="muted">No data yet.</p>`}</section>
+    <section class="ins-card ins-wide"><h2>Where visits ended</h2>
+      <p class="muted ins-note">The screen each visit ended on, and what was open or happening at that moment. "Nothing unusual" means the visitor just left.</p>
+      ${d.exits.length ? `<div class="vis-scroll"><table class="vis-table"><thead><tr><th>Screen</th><th>What was happening</th><th>Visits</th><th>% of ended visits</th></tr></thead><tbody>
+      ${d.exits.map((x) => `<tr${x.why !== "none" ? ` class="vis-flag"` : ""}><td>${esc(SCREENS[x.screen] || x.screen)}</td><td>${esc(WHY[x.why] || x.why)}</td><td><b>${n(x.n)}</b></td><td>${pct(x.n, ended)}</td></tr>`).join("")}
+      </tbody></table></div>` : `<p class="muted">No data yet.</p>`}</section>
+    <div class="ins-grid">
+      ${table("Problems during visits", d.signals.map(([k, x]) => [SIGNALS[k] || k, x]), "Things that went wrong or got in the way, once per visit.")}
+      ${table("Other things people did", d.other.map((r) => [STEPS[r.step] || r.step, r.all]))}
+      ${table("How fast the first homes showed", d.loads.map(([k, x]) => [LOADS[k] || k, x]), "From opening the page to the first homes on screen, once per visit.", d.loads.reduce((a, [, x]) => a + x, 0), "of timed visits")}
+      ${table("How visits started", d.sources.map(([k, x]) => [SOURCES[k] || k, x]), "Only the kind of site a visitor came from is kept, never its address.")}
+      ${table("First screen", d.entries.map(([k, x]) => [SCREENS[k] || k, x]))}
+    </div>`;
+  el.onclick = (e) => { const b = e.target.closest("[data-visdays]"); if (b) { admin.visitDays = Number(b.dataset.visdays); renderVisits(); } };
 }
 
 /* Record checks: the private daily public-record report (netlify/lib/records.mjs). Site owner only. */
@@ -3869,6 +3947,7 @@ function showInstallBar(text, { button = false } = {}) {
   $("#installHave").hidden = button; // only where the browser can't tell us it's installed (iPhones and others)
   $("#installBar").hidden = false;
   document.body.classList.add("has-install-bar");
+  step("installShown");
 }
 function hideInstallBar(remember) {
   $("#installBar").hidden = true;

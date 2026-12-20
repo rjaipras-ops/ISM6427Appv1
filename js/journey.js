@@ -1,0 +1,110 @@
+// Visit steps for the owner's Admin > Visits page: how far visits get (saw homes, opened a home, asked for a
+// tour...), what got in the way, and the screen each visit ended on. Anonymous: no account, name, cookie,
+// IP address, typed text or listing is sent, only names from js/visits.js. What this tab already reported
+// is kept in sessionStorage (this tab only, gone when it closes) so a step is counted once per visit.
+//
+// A visit ends when the page is hidden (closed, another app or tab) and not shown again within 30
+// minutes. Where it ended is sent when the page is hidden; if the visitor comes back, it is replaced
+// the next time the page is hidden, so only the real end stays counted.
+import { STEPS, SIGNALS, SCREENS, WHY, loadBucket, sourceOf } from "./visits.js";
+
+const KEY = "toured.visit", GAP = 30 * 60e3, SLOW_MS = 5000;
+let st = null, ctx = () => ({}), off = false;
+const device = () => (matchMedia("(max-width: 860px)").matches ? "phone" : "computer");
+const standalone = () => matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
+const save = () => { try { sessionStorage.setItem(KEY, JSON.stringify(st)); } catch { /* private mode */ } };
+// steps / signals: not sent yet; sent: already counted. exit / loadSent: what the server has for this visit.
+const fresh = (source, loadDone = false) => ({ hiddenAt: 0, steps: ["arrive"], signals: [], sent: [], exit: null,
+  load: null, loadDone, awayWhileLoading: false, loadSent: null, source, entry: where().screen, entrySent: false });
+
+function optedOut() {
+  // The site owner's own visits, browsers that ask not to be tracked (Global Privacy Control), preview copies
+  // of the site and automated browsers aren't counted. (Tests set toured.statsTest to check the counting
+  // itself: only ever against a local test server, never itoured.com or the preview, which share real data.)
+  if (navigator.globalPrivacyControl === true) return true;
+  try {
+    if (localStorage.getItem("toured.noStats") === "1") return true;
+    if (localStorage.getItem("toured.statsTest") === "1") return false;
+  } catch { /* private mode */ }
+  return !!(off || navigator.webdriver || /--[\w-]+\.netlify\.app$/.test(location.hostname));
+}
+
+/** Starts counting this visit, once the first screen is showing. `context()` says what's on screen:
+ * { screen, why } (keys of SCREENS / WHY). */
+export function startJourney(context) {
+  if (typeof context === "function") ctx = context;
+  if (st) return;
+  if (optedOut()) { off = true; return; }
+  try { st = JSON.parse(sessionStorage.getItem(KEY) || "null"); } catch { st = null; }
+  // A new visit, or a reload / another page in the same one (whose first homes were already timed).
+  if (!st || !st.hiddenAt || Date.now() - st.hiddenAt > GAP) st = fresh(st ? "tab" : sourceOf(document.referrer, location.hostname, standalone()));
+  else st.loadDone = true;
+  save();
+  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") flush(); else back(); });
+  addEventListener("pagehide", flush);
+}
+
+/** Counts a step (a key of STEPS) once per visit. */
+export function step(name) {
+  if (off || !st || !(name in STEPS) || st.sent.includes(name) || st.steps.includes(name)) return;
+  st.steps.push(name); save();
+}
+/** Counts something that got in the way (a key of SIGNALS) once per visit. */
+export function signal(name) {
+  if (off || !st || !(name in SIGNALS) || st.sent.includes("!" + name) || st.signals.includes(name)) return;
+  st.signals.push(name); save();
+}
+/** The first search results are on screen (homes, or "no homes match"): how long that took since the page started opening. */
+export function homesShown() {
+  if (off || !st || st.loadDone) return;
+  st.loadDone = true;
+  const ms = performance.now();
+  if (!st.awayWhileLoading) { st.load = loadBucket(ms); if (ms > SLOW_MS) signal("slow"); }
+  save();
+}
+/** The visitor is the site owner: stop counting, on this device for good. */
+export function optOut() {
+  off = true;
+  try { localStorage.setItem("toured.noStats", "1"); sessionStorage.removeItem(KEY); } catch { /* private mode */ }
+}
+
+function where() {
+  let c = {};
+  try { c = ctx() || {}; } catch { /* never let counting break the page */ }
+  return { screen: c.screen in SCREENS ? c.screen : "other", why: c.why in WHY ? c.why : "none" };
+}
+
+/** The page is being hidden or closed: sends what's new since the last time. */
+function flush() {
+  if (off || !st) return;
+  if (window.__touredErrors) signal("error"); // counted by js/errlog.js
+  const now = where(), ev = { kind: "journey", device: device() };
+  if (st.steps.length) ev.steps = st.steps;
+  if (st.signals.length) ev.signals = st.signals;
+  if (!st.entrySent) { st.entrySent = true; ev.entry = st.entry; ev.source = st.source; }
+  // Load time: "left before homes showed" while they're still loading; nothing if the visitor was away meanwhile.
+  if (!st.loadDone) st.awayWhileLoading = true;
+  const load = st.loadDone ? st.load : "left";
+  if (load !== st.loadSent) { if (load) ev.load = load; if (st.loadSent) ev.undoLoad = st.loadSent; st.loadSent = load; }
+  const exit = `${now.screen}|${now.why}`;
+  if (exit !== st.exit) {
+    ev.exit = now;
+    if (st.exit) { const [screen, why] = st.exit.split("|"); ev.undo = { screen, why }; }
+    st.exit = exit;
+  }
+  st.hiddenAt = Date.now();
+  if (Object.keys(ev).length > 2) {
+    st.sent.push(...st.steps, ...st.signals.map((s) => "!" + s));
+    st.steps = []; st.signals = [];
+    try {
+      fetch("/api/insights", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(ev), keepalive: true }).catch(() => {});
+    } catch { /* ignore */ }
+  }
+  save();
+}
+
+/** Shown again: the same visit within 30 minutes (its end is replaced on the next hide), a new one after. */
+function back() {
+  if (off || !st || !st.hiddenAt) return;
+  if (Date.now() - st.hiddenAt > GAP) { st = fresh("tab", true); save(); }
+}

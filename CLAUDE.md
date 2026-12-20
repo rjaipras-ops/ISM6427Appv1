@@ -48,6 +48,12 @@ own phone before a batch goes live.
    not saved with the search; a new place or Reset clears it). On phones both buttons sit right of the zoom buttons,
    and the floating "List" button says "Full list" while a group is open (so it isn't confused with "List N homes").
    Also: Spanish for the phone "Map" / "List" button.
+3. Admin > Visits: anonymous visit steps (js/journey.js, js/visits.js, netlify/lib/journey.mjs, sent to /api/insights):
+   how far visits get (saw homes, opened a home, opened / sent a tour request, phone vs computer), where visits
+   ended and what was open then (tour form, sign-in, 0 results, still loading...), problems during visits, how fast
+   the first homes showed, how visits started (kind of site only). Owner's admin devices, Global Privacy Control,
+   preview copies and bots aren't counted. Privacy page "Visit steps" bullet (updated Dec 20). Reviewed by the
+   privacy and security reviewers (fixes made: take-backs need a new end, wording).
 
 Not a site change (already active, no deploy needed): the daily site check on GitHub
 (.github/workflows/site-check.yml) runs the smoke test against itoured.com at 11:23 UTC, opens or updates a

@@ -1186,6 +1186,21 @@ body.on-search .globalfoot { display: none; }
 .ins-stats span { color: var(--ink-3); font-size: 13px; }
 .ins-days { display: flex; align-items: flex-end; gap: 2px; height: 56px; background: #fff; border: 1px solid var(--line); border-radius: var(--radius-sm); padding: 6px; margin-bottom: 14px; }
 .ins-days span { flex: 1; background: var(--brand); border-radius: 2px 2px 0 0; min-height: 1px; opacity: .8; }
+.vis-scroll { overflow-x: auto; }
+.vis-table { width: 100%; border-collapse: collapse; font-size: 14px; }
+.vis-table th, .vis-table td { text-align: left; padding: 7px 10px 7px 0; border-bottom: 1px solid var(--line); white-space: nowrap; }
+.vis-table th { color: var(--ink-3); font-weight: 600; font-size: 12px; }
+.vis-table td:first-child { white-space: normal; min-width: 140px; }
+.vis-table tr.vis-flag td:nth-child(2) { color: var(--brand-ink, #0f5f4c); font-weight: 600; }
+.ins-list small, .vis-table small { font-weight: 400; }
+.vis-of { font-size: 12px; margin: 6px 0 0; }
+@media (max-width: 600px) {
+  .ins-range button { flex: 1; padding-left: 4px; padding-right: 4px; white-space: nowrap; font-size: 14px; }
+  .vis-table { font-size: 13px; }
+  .vis-table th, .vis-table td { white-space: normal; padding-right: 8px; }
+  .vis-table td:first-child { min-width: 0; }
+  .vis-funnel th:nth-child(n+5), .vis-funnel td:nth-child(n+5) { display: none; } /* phone / computer split: computers only */
+}
 .ins-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 12px; }
 .ins-card { background: #fff; border: 1px solid var(--line); border-radius: var(--radius-sm); padding: 12px 14px; min-width: 0; }
 .ins-card h2 { font-size: 16px; margin: 0 0 6px; }

@@ -30,3 +30,9 @@ Open items go to `open-questions.md`.
 - No incentive tied to sentiment (16 CFR 465.3): points and levels never look at star ratings or tone.
 - Language and other proxy fields never go in public data (the review's language reaches only its author).
 - Level names don't suggest an industry connection or a real estate title (no "Insider", no "Expert", 465.4).
+
+## Visit steps (Dec 20, 2026)
+- Only names from js/visits.js; never language, ZIP, area, price, listing or typed text.
+- Never used to change what a visitor sees.
+- Any new step or signal must be added to the privacy page's "Visit steps" bullet.
+- Browsers sending Global Privacy Control aren't counted. Counting EU visitors would need an ePrivacy look.

@@ -1,12 +1,16 @@
 // GET /api/admin/insights?days=30 — search insights for the site owner (ADMIN_EMAILS) only.
+// With &part=visits: the visit steps instead (Admin > Visits, lib/journey.mjs).
 import { sessionUser, json } from "../lib/auth.mjs";
 import { isAdmin } from "../lib/moderation.mjs";
 import { summary } from "../lib/insights.mjs";
+import { visitSummary } from "../lib/journey.mjs";
 import { reasonerStatus } from "../lib/reasoner.mjs";
 
 export default async (req) => {
   if (!isAdmin(await sessionUser(req))) return json({ error: "Not allowed" }, { status: 403 });
-  const [s, ai] = await Promise.all([summary(new URL(req.url).searchParams.get("days")), reasonerStatus().catch(() => null)]);
+  const q = new URL(req.url).searchParams;
+  if (q.get("part") === "visits") return json(await visitSummary(q.get("days")));
+  const [s, ai] = await Promise.all([summary(q.get("days")), reasonerStatus().catch(() => null)]);
   return json({ ...s, ai });
 };
 

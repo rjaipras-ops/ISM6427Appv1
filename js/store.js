@@ -433,6 +433,7 @@ export const adminListReviews = () => api("/api/admin/reviews");
 export const adminAct = (id, action) => api("/api/admin/reviews", { method: "POST", body: JSON.stringify({ id, action }) });
 export const adminGetSettings = () => api("/api/admin/settings");
 export const adminInsights = (days) => api(`/api/admin/insights?days=${encodeURIComponent(days)}`);
+export const adminVisits = (days) => api(`/api/admin/insights?part=visits&days=${encodeURIComponent(days)}`);
 export const adminReports = () => api("/api/admin/reports");
 export const adminReportPost = (body) => api("/api/admin/reports", { method: "POST", body: JSON.stringify(body) });
 /** A visitor's problem report (private, for the site owner). Resolves to true when it was saved. */

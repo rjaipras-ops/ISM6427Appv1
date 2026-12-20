@@ -22,3 +22,10 @@
 - Levels and badges are computed only from server-enforced data (published status, server createdAt and helpful
   counts). Known farming paths to watch: many reviews in a day (only 3 a day count toward levels; Admin shows
   accounts with 3+ in 24 hours), throwaway accounts for Helpful votes, and reviews of made-up addresses via Look up.
+
+## Anonymous counters (Dec 20, 2026: visit steps)
+- Counter endpoints (/api/insights, /api/errors): keys only from fixed lists, checked with Object.hasOwn.
+- Never accept a decrement without its matching increment (lib/journey.mjs takes back an end only with a new one).
+- The toured.statsTest switch (counts test browsers) is for a local test server only, never itoured.com or the
+  preview, which share the real data.
+- Open idea: a Netlify rate limit on /api/insights if fake counts or function use ever become a problem.
