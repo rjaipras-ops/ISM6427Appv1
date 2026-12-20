@@ -76,6 +76,7 @@ export function mockRecords() {
           StoriesTotal: stories,
           General_sp_Property_sp_Information_co_Unit_sp_Floor_sp__pound_2: n % 4 === 0 ? stories : ((n * 7) % stories) + 1,
           Unit_sp_Description_co_Unit_sp_Description: n % 3 === 0 ? "Corner/End Unit" : "Interior Hallway",
+          ...(n % 9 === 1 ? { AssociationFee: 0 } : {}), // some condos with no fee given (HOA not given)
         };
       })() : {}),
     };

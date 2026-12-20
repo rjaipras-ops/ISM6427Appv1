@@ -52,6 +52,18 @@ own phone before a batch goes live.
    and 300 a day) and is stored in Admin > Leads with a "No email" tag; the failure message gives the agent's phone.
    The daily site check now posts a test form (company=site-check, dropped by the honeypot) and fails on a 404.
    After the deploy: check the form POST answers 200 and send one real test request.
+3. Smarter address search: pasted addresses match however they're written (Road/Rd, Unit/Apt/#, Florida/FL, ZIP+4,
+   N/North, Ft/Fort, St/Saint); numbers and single letters match whole words; one address zooms the map in close
+   (up to street level 17); an address with no match says "No home for sale at this address".
+4. HOA not given: the second BeachesMLS fee field (Estimated Monthly Assoc Recurring Fee) fills a missing fee; condos
+   (and listings that say there's an association) with no fee show "HOA: Not given", are left out of the HOA and
+   monthly cost filters, the card estimate shows "+/mo" and the calculator says "HOA not included".
+5. Wrong-map-point listings stay viewable: no pin, not in the unfiltered list, found by searching their address or city
+   ("Not on the map" tag); their page has no maps, flood zone, schools or places (NoPin index flag).
+6. Questionable data check (js/datacheck.js): "Check with the listing agent" box on listing pages (no map point, HOA not
+   given, lot size unclear, bedrooms but 0 baths, living area too small, impossible year built) and counts in
+   Admin > Site health ("Questionable listing data"). On the Dec 17 snapshot: 24 too-small living areas, a few
+   impossible years.
 
 Not a site change (already active, no deploy needed): the daily site check on GitHub
 (.github/workflows/site-check.yml) runs the smoke test against itoured.com at 11:23 UTC, opens or updates a

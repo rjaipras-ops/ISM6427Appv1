@@ -7,6 +7,7 @@ import {
   PHRASE_FILTERS, setPhraseKeys, phraseKeysLoaded, searchChecks, keywordTerms, OPT_KEYS, optKeys, optScore, floorInfo,
 } from "./filters.js";
 import { monthlyCost, parseMoney, PAY_DEFAULTS } from "./payment.js";
+import { dataIssues, dataIssueCounts } from "./datacheck.js";
 import { reviewerStats, firstReviews, isFirstToTour, LEVELS, BADGES, POINTS, MAX_HELPFUL_PER_REVIEW, MAX_REVIEWS_PER_DAY, nextStepText } from "./reviewer.js";
 import { taxBillLink, formatPcn, SEARCH_ONLY_TAX_SITES } from "./taxlinks.js";
 import { buildRanges, syncRanges, wireRanges } from "./ranges.js";
@@ -1202,16 +1203,18 @@ function fitToResults() {
   if (!el.offsetWidth || !el.offsetHeight) { needsFit = true; return; }
   needsFit = false;
   map.invalidateSize();
-  if (!S.results.length) return;
+  if (!S.results.some((l) => !l.NoPin)) return;
   // With no place in the search, frame South Florida (Homestead to Port St. Lucie) instead of
   // zooming out to every listing in the state. Homes elsewhere are still there if you pan or search.
-  let rows = S.results;
+  let rows = S.results.filter((l) => !l.NoPin);
   if (!S.f.q && !S.f.counties.length) {
     const [s, w, n, e] = SITE.focusBounds;
     const local = rows.filter((l) => l.Latitude >= s && l.Latitude <= n && l.Longitude >= w && l.Longitude <= e);
     if (local.length) rows = local;
   }
-  map.fitBounds(L.latLngBounds(rows.map((l) => [l.Latitude, l.Longitude])), { padding: [40, 40], maxZoom: 14 });
+  // One address (or a building's few units) zooms in close; anything bigger stops at street level.
+  const close = S.f.q && rows.length <= 5;
+  map.fitBounds(L.latLngBounds(rows.map((l) => [l.Latitude, l.Longitude])), { padding: [40, 40], maxZoom: close ? 17 : 14 });
 }
 let map, markerLayer, markers = new Map(), galleryMaps = [];
 // Grouping distance in screen pixels per zoom (see the cluster layer in initMap).
@@ -1352,7 +1355,7 @@ function flushMarkers() {
   if (!pendingMarkers || !map) return false;
   const [rows, fit] = pendingMarkers;
   pendingMarkers = null;
-  renderMarkers(rows, fit);
+  renderMarkers(rows.filter((l) => !l.NoPin), fit); // a wrong MLS map point gets no pin
   return true;
 }
 const markerCache = new Map(); // ListingId -> { l, key, m }: pins reused while the home is unchanged
@@ -1578,10 +1581,11 @@ function cardHTML(l, { compact = false } = {}) {
       ${compact ? "" : `<button class="save-btn" type="button" data-id="${l.ListingId}" aria-pressed="${saved}" aria-label="${saved ? "Remove from saved" : "Save home"}">${HEART}</button>`}
     </div>
     <div class="card-body">
-      <div class="price">${fmt$(l.ListPrice)}${l.demo.PriceReduced && !compact ? `<s>${fmt$(l.demo.OriginalListPrice)}</s>` : ""}${compact ? "" : `<span class="est-pay" title="Estimated monthly cost: ${S.f.payDown ?? 20}% down, ${S.f.payRate ?? PAY_DEFAULTS.rate}% 30-yr, plus est. taxes, insurance and HOA">Est. ${fmt$(monthlyCost(l, { down: S.f.payDown, rate: S.f.payRate }).total)}/mo</span>`}</div>
+      <div class="price">${fmt$(l.ListPrice)}${l.demo.PriceReduced && !compact ? `<s>${fmt$(l.demo.OriginalListPrice)}</s>` : ""}${compact ? "" : `<span class="est-pay" title="Estimated monthly cost: ${S.f.payDown ?? 20}% down, ${S.f.payRate ?? PAY_DEFAULTS.rate}% 30-yr, plus est. taxes, insurance and HOA${l.demo.HoaMissing ? " (HOA not given in the listing, not included)" : ""}">Est. ${fmt$(monthlyCost(l, { down: S.f.payDown, rate: S.f.payRate }).total)}${l.demo.HoaMissing ? "+" : ""}/mo</span>`}</div>
       <div class="facts">${factsHTML(l, "card")}${compact ? "" : `<span>${l.PropertyType}${l.PropertyType === "Condo" && l.demo.UnitFloor ? `<span class="card-floor" data-f="floorPos"> · floor ${l.demo.UnitFloor}</span>` : ""}</span>`}</div>
       ${!compact && optScores.has(l.ListingId) ? `<span class="opt-tag${optScores.get(l.ListingId) ? "" : " none"}" title="Optional features this home has">${optScores.get(l.ListingId)}/${optKeys(S.f).size} optional</span>` : ""}
       ${!compact && S.f.softQ && soft.q === S.f.softQ && soft.keys?.has(l.ListingId) ? `<span class="mention-tag" title="The listing description mentions it. Check the listing.">Mentions ${esc(S.f.softLabel || "your request")}</span>` : ""}
+      ${l.NoPin && !compact ? `<span class="mention-tag nopin-tag" title="The map location in this listing doesn't match its address">Not on the map</span>` : ""}
       <p class="addr">${esc(l.UnparsedAddress)}</p>
       ${isMls(l) ? `<p class="courtesy">${mlsMark()}<span>Courtesy of ${esc(l.ListOfficeName)}</span></p>` : ""}
       ${compact ? `<div style="margin-top:6px">${rating}</div>`
@@ -1817,6 +1821,11 @@ function renderResults({ fitMap = false } = {}) {
   }, 0));
   cardsDrawn = true;
   $("#empty").hidden = rows.length > 0 || !!schoolWait;
+  if (!rows.length) { // an address with no match gets its own note (the home may be sold, or not listed in the MLS)
+    const addr = /^\d+\s+\S/.test(S.f.q || "");
+    $("#empty h2").textContent = addr ? "No home for sale at this address" : "No homes match these filters";
+    $("#empty p").textContent = addr ? "It may be sold or off the market. Check the spelling, or search the street name only." : "Try widening the price range or removing a feature.";
+  }
   if (S.listings.length && !schoolWait) { homesShown(); if (rows.length) step("results"); else signal("zero"); } // (visit steps)
   const reviewed = rows.filter((l) => S.summaries[l.ListingId]).length;
   $("#resultCount").textContent = schoolWait ? (S.f.schoolGrade && !schoolGradesLoaded() ? "Checking school zones…" : S.f.noFloodZone && !flood.loaded ? "Checking flood zones…" : (S.f.parkMax != null || S.f.awayBusy) && !places.loaded ? "Checking parks and roads…" : "Checking descriptions…")
@@ -2008,7 +2017,7 @@ function renderDetail(l) {
     d.LotSizeSquareFeet ? ["Lot size", lotDetail(d.LotSizeSquareFeet)]
       : d.LotSizeListedAcres != null && ["Lot size", `<span class="lot-unclear">Unclear. The listing says ${fmtN(d.LotSizeListedAcres)} acres, which doesn't fit the price (likely an entry error). Check the county record on this page, or ask the listing agent.</span>`],
     l.PricePerSqFt && ["Price / sqft", fmt$(l.PricePerSqFt)],
-    ["HOA", d.AssociationFee ? `${fmt$(d.AssociationFee)}/mo` : "None listed"],
+    ["HOA", d.AssociationFee ? `${fmt$(d.AssociationFee)}/mo` : d.HoaMissing ? "Not given" : "None listed"],
     ["Garage", d.GarageSpaces ? `${d.GarageSpaces} space${d.GarageSpaces > 1 ? "s" : ""}` : "None listed"],
     d.StoriesTotal && [l.PropertyType === "Condo" ? "Stories (building)" : "Stories", d.StoriesTotal],
     floorFact(l) && ["Unit floor", floorFact(l)],
@@ -2049,8 +2058,9 @@ function renderDetail(l) {
   const gallery = mls ? `
     <div class="gallery">
       <div id="galPhotos">${carouselHTML(photos, { address: l.UnparsedAddress, fallback: houseSVG(l), loading: !extra })}</div>
+      ${l.NoPin ? `<div class="gal-nopin"><p><b>Not on the map</b>The map location in this listing doesn't match its address, so the map, flood zone, schools and nearby places are left off. Open the address in Google Maps, or ask the listing agent.</p></div>` : `
       <div><div class="gal-map" id="galMain" role="img" aria-label="Satellite view of the property"></div><span class="gal-label">Satellite</span></div>
-      <div><div class="gal-map" id="galStreet" role="img" aria-label="Street map"></div><span class="gal-label">Map</span></div>
+      <div><div class="gal-map" id="galStreet" role="img" aria-label="Street map"></div><span class="gal-label">Map</span></div>`}
     </div>` : `
     <div class="gallery">
       <div><div class="gal-map" id="galMain" role="img" aria-label="Satellite view of the property${l.Parcel?.Shape ? " with the county parcel boundary outlined" : ""}"></div>
@@ -2095,7 +2105,7 @@ function renderDetail(l) {
         <p class="d-addr" translate="no">${esc(l.UnparsedAddress)}</p>
         <div class="addr-actions">
           ${l.AddressHidden ? "" : `<button class="linkbtn" type="button" data-copy-addr="${esc(l.UnparsedAddress)}">Copy address</button><span aria-hidden="true">·</span>`}
-          <a class="linkbtn" href="#/map/${esc(l.ListingId)}">View on iToured map</a><span aria-hidden="true">·</span>
+          ${l.NoPin ? "" : `<a class="linkbtn" href="#/map/${esc(l.ListingId)}">View on iToured map</a><span aria-hidden="true">·</span>`}
           <a class="linkbtn" href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(l.AddressHidden ? `${l.City}, FL ${l.PostalCode || ""}` : l.UnparsedAddress)}" target="_blank" rel="noopener noreferrer">Open in Google Maps ↗</a>
         </div>
         <div class="status-line">
@@ -2104,6 +2114,7 @@ function renderDetail(l) {
           ${s && !reviewsOff ? `<span>·</span><a href="#reviews" class="rating-mini" style="text-decoration:none;color:inherit"><span class="star">★</span>${s.avg.toFixed(1)} <span class="n">(${s.count} verified tour${s.count > 1 ? "s" : ""})</span></a>` : ""}
         </div>
         ${sellerSignalsHTML(l)}
+        ${dataCheckHTML(l)}
         ${d.OpenHouse ? `<div class="cta-review open-house" data-f="openHouse" style="background:#fff;border:1.5px solid var(--line)"><p><b>Open house</b> · ${weekday(d.OpenHouse.date)}, ${fmtTime(d.OpenHouse.start)}–${fmtTime(addHours(d.OpenHouse.start, d.OpenHouse.durationHrs))} ${est}</p><span class="muted">Tour it, then come back to review it</span></div>` : ""}
         <section class="section" id="keyfacts">
           <h2>Key facts</h2>
@@ -2118,10 +2129,10 @@ function renderDetail(l) {
           <p id="remarks" class="remarks-clamp" translate="no">${esc(remarks)}</p>
           <button type="button" class="linkbtn remarks-more" id="remarksMore" hidden aria-expanded="false" aria-controls="remarks">Show more</button>
         </section>
-        ${floodHTML(l)}
+        ${l.NoPin ? "" : `${floodHTML(l)}
         <div id="placesSlot"></div>
         <div id="schoolsSlot"></div>
-        <div id="solarSlot"></div>
+        <div id="solarSlot"></div>`}
         ${features.length ? `<section class="section"><h2>Features ${est}</h2><ul class="feature-list">${features.map(([k, x]) => `<li data-f="${k}">${x}</li>`).join("")}</ul></section>` : ""}
         <section class="section" style="border:0">
           ${mls ? `
@@ -2173,7 +2184,7 @@ function renderDetail(l) {
     });
   }
 
-  if (window.L) {
+  if (window.L && !l.NoPin) {
     galleryMaps.forEach((m) => m.remove());
     galleryMaps = mls
       ? [satelliteMap("galMain", l)]
@@ -2186,11 +2197,22 @@ function renderDetail(l) {
   }
 
   if (mls) loadMlsExtras(l);
-  loadElevationFor(l);
-  loadFloodFor(l);
-  loadPlacesFor(l);
-  loadSchoolsFor(l);
-  loadSolarFor(l);
+  if (!l.NoPin) { // nothing that depends on the map point when the listing's point is wrong
+    loadElevationFor(l);
+    loadFloodFor(l);
+    loadPlacesFor(l);
+    loadSchoolsFor(l);
+    loadSolarFor(l);
+  }
+}
+
+// Questionable listing data (js/datacheck.js): what looks wrong or is missing, for the buyer to ask about.
+function dataCheckHTML(l) {
+  const issues = isMls(l) ? dataIssues(l) : [];
+  if (!issues.length) return "";
+  return `<div class="data-check" role="note"><h3>Check with the listing agent</h3>
+    <ul>${issues.map((x) => `<li data-check="${x.key}">${esc(x.note)}</li>`).join("")}</ul>
+    <p class="muted">Listing details are typed in by the listing agent. See something else wrong? <a href="#" data-problem="listing">Report a problem</a></p></div>`;
 }
 
 // Listing firm, MLS #, last-updated and the BeachesMLS mark (IDX rules: firm name plus an email or
@@ -2808,6 +2830,7 @@ function renderCalc(l) {
     $(".total", el).textContent = fmt$(total) + "/mo";
     $(".bar", el).innerHTML = parts.map(([, v, c]) => `<span style="width:${(v / total) * 100}%;background:${c}"></span>`).join("");
     $(".legend", el).innerHTML = parts.map(([k, v, c]) => `<span><i style="background:${c}"></i>${k}: ${fmt$(v)}</span>`).join("");
+    if (l.demo?.HoaMissing) $(".legend", el).insertAdjacentHTML("beforeend", `<span class="hoa-missing">HOA not included: not given in the listing</span>`);
     // Cash needed to buy: the down payment plus closing costs, which Freddie Mac puts at 2%–5% of the price.
     const price = Number(l.ListPrice) || 0, downAmt = price * Math.min(Math.max(st.down, 0), 100) / 100;
     const cLo = price * 0.02, cHi = price * 0.05, r = (v) => Math.round(v / 10) * 10;
@@ -3160,6 +3183,7 @@ async function renderHealth() {
       <li><span>Daily site check</span>Runs every morning on GitHub (repository → Actions → Daily site check). If something breaks, GitHub opens an issue titled “Site check failed” and emails you.</li>
     </ul>
     ${reportsHTML(rep)}
+    ${dataChecksAdminHTML()}
     <h2 class="health-h">Visitors' browser errors</h2>
     <div class="seg ins-range">${[1, 7, 14].map((n) => `<button type="button" data-healthdays="${n}" aria-pressed="${n === days}">${n === 1 ? "Today" : `Last ${n} days`}</button>`).join("")}</div>
     ${e.errors.length ? `<div class="health-errors">${e.errors.map((x) => `<section class="ins-card health-err">
@@ -3169,6 +3193,14 @@ async function renderHealth() {
       <p>Pages: ${list(x.pages)} · Browsers: ${esc(Object.entries(x.browsers || {}).map(([k, n]) => `${k} ${n}`).join(", "))}${x.langs?.es ? ` · Spanish ${x.langs.es}` : ""}</p>
     </section>`).join("")}</div>
     <p class="muted">Tell Claude about an error here (copy its message) and it can find and fix the cause.</p>` : `<p class="muted">No errors from visitors' browsers${days === 1 ? " today" : ` in the last ${days} days`}.</p>`}`;
+}
+// Listings with questionable data (js/datacheck.js), counted over every listing on the site.
+function dataChecksAdminHTML() {
+  const counts = dataIssueCounts(S.listings || []);
+  const total = (S.listings || []).filter((l) => dataIssues(l).length).length;
+  return `<h2 class="health-h">Questionable listing data</h2>
+    <p class="muted">${fmtN(total)} of ${fmtN(S.listings?.length || 0)} listings have something that looks wrong or is missing. Their pages show it under “Check with the listing agent”. Only the listing agent can fix it in the MLS.</p>
+    <ul class="health-list">${counts.map((c) => `<li><span>${esc(c.label)}</span><b>${fmtN(c.n)}</b></li>`).join("")}</ul>`;
 }
 // Visitors' problem reports (Report a problem): open ones first, newest first.
 const REPORT_KINDS = { broken: "Something isn't working", listing: "Listing information", map: "Map", search: "Search or filters", other: "Something else" };

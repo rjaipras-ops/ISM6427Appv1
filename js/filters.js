@@ -186,6 +186,22 @@ export function floorInfo(l) {
   return { floor: d.UnitFloor, of, ground: d.UnitFloor === 1, top: !!of && d.UnitFloor === of };
 }
 
+// Addresses: one spelling for street types and directions ("Road" = "Rd", "North" = "N"), "Florida" = "FL", and
+// no unit words ("Unit 407", "Apt 407" and "#407" all match "... Road 407"), on both the search and the listing.
+const STREET = { road: "rd", street: "st", avenue: "ave", av: "ave", boulevard: "blvd", drive: "dr", court: "ct", lane: "ln", place: "pl",
+  terrace: "ter", circle: "cir", parkway: "pkwy", highway: "hwy", trail: "trl", trace: "trce", point: "pt", square: "sq", plaza: "plz",
+  fort: "ft", saint: "st", mount: "mt", north: "n", south: "s", east: "e", west: "w", northeast: "ne", northwest: "nw", southeast: "se", southwest: "sw", florida: "fl" };
+const UNIT_WORDS = new Set(["unit", "apt", "apartment", "ste", "suite", "no", "usa"]);
+export const addrNorm = (s) => norm(String(s || "").replace(/\b(\d{5})-\d{4}\b/g, "$1")) // ZIP+4: the first five digits
+  .split(" ").filter((w) => !UNIT_WORDS.has(w)).map((w) => STREET[w] || w).join(" ");
+/** Does a listing match the place typed in the search box (address, ZIP, city, neighborhood or county)? */
+export function placeMatches(l, q) {
+  const hay = ` ${addrNorm(`${l.UnparsedAddress} ${l.Neighborhood} ${l.PostalCode} ${l.County} county`)} `;
+  // A single letter (N, W...) must be a whole word; a number must start a word (house number, unit, the start of a
+  // ZIP); other words may match anywhere ("clearw", "palm").
+  return addrNorm(q).split(" ").every((t) => !t || (t.length < 2 ? hay.includes(` ${t} `) : /^\d+$/.test(t) ? hay.includes(` ${t}`) : hay.includes(t)));
+}
+
 /* ---------- commute area (set by the page once /api/commute answers) ---------- */
 let commuteRings = null;
 export const setCommuteArea = (rings) => { commuteRings = rings && rings.length ? rings : null; };
@@ -239,9 +255,11 @@ export function matches(l, f, summary, kwKeys, motivatedKeys) {
   if (status === "Pending" && !f.statusPending) return false;
 
   if (f.q) {
-    const hay = norm(`${l.UnparsedAddress} ${l.Neighborhood} ${l.PostalCode} ${l.County} county`);
-    if (!norm(f.q).split(" ").every((t) => hay.includes(t))) return false;
+    if (!placeMatches(l, f.q)) return false;
   }
+  // Wrong MLS map point (NoPin): found only by searching a place (its address, ZIP or city), and left out of anything
+  // that depends on where it is (map area, commute, schools, flood zone, parks and roads).
+  if (l.NoPin && (!f.q || f.bounds || f.commuteQ || f.schoolGrade || f.noFloodZone || f.parkMax != null || f.awayBusy)) return false;
   if (f.priceMin != null && l.ListPrice < f.priceMin) return false;
   if (f.priceMax != null && l.ListPrice > f.priceMax) return false;
   // Unknown beds/baths (null) aren't excluded: the card says "n/a" so the buyer can check. Land has none.
@@ -259,6 +277,8 @@ export function matches(l, f, summary, kwKeys, motivatedKeys) {
   if (f.lotMax != null && d.LotSizeSquareFeet > f.lotMax) return false;
   if (f.yearMin != null && d.YearBuilt < f.yearMin) return false;
   if (f.yearMax != null && d.YearBuilt > f.yearMax) return false;
+  // HOA not given in the listing: unknown, so left out of HOA and monthly cost searches (it would look cheaper than it is).
+  if ((f.hoaMax != null || f.payMax != null) && d.HoaMissing) return false;
   if (f.hoaMax != null && d.AssociationFee > f.hoaMax) return false;
   if (f.payMax != null && monthlyCost(l, { down: f.payDown, rate: f.payRate }).total > f.payMax) return false;
   if (f.domMax != null && d.DaysOnMarket > f.domMax) return false;
@@ -479,6 +499,7 @@ export function searchChecks(l, f, { summary = null, kwKeys = null, motivatedKey
     if ((key === "parkMax" || key === "awayBusy") && !d.PlacesKnown) ok = null;
     if (key === "keyword" && !ok && !kwKeys) ok = null;
     if (key === "motivated" && !motivatedKeys) ok = null;
+    if ((key === "hoaMax" || key === "payMax") && d.HoaMissing) ok = null; // HOA not given
     if ((key === "floorPos" || key === "floorMin") && l.PropertyType === "Condo" && !d.UnitFloor) ok = null; // floor not given
     out.push({ label: c.label, key: key === "viewKind" ? "view" : key === "floorMin" ? "floorPos" : key, ok });
   }

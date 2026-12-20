@@ -114,6 +114,12 @@ export function bedsBaths(rec, type) {
  * Condo unit floor from the MLS "Unit Floor #" (typed by the listing agent). A number above the building's
  * stories (when that's 2 or more), or above 100, is an entry mistake (often the unit number) and is left out.
  */
+// The HOA fee per month: the listing's fee, or else the "Estimated Monthly Assoc Recurring Fee" BeachesMLS field.
+export function hoaFee(rec) {
+  const est = Number(rec.Financial_sp_Information_co_Estimated_sp_Monthly_sp_Assoc_sp_Recurring_sp_Fee3);
+  return monthlyFee(rec.AssociationFee, rec.AssociationFeeFrequency) || (est > 0 && est < 20000 ? Math.round(est) : null);
+}
+
 export function unitFloor(rec, type) {
   if (type !== "Condo") return null;
   const n = num(rec.General_sp_Property_sp_Information_co_Unit_sp_Floor_sp__pound_2);
@@ -190,7 +196,9 @@ export function normalizeListing(rec, { syncedAt } = {}) {
       NewConstructionYN: yes(rec.NewConstructionYN),
       StoriesTotal: Number(rec.StoriesTotal) || null,
       LotSizeSquareFeet: lot || null,
-      AssociationFee: monthlyFee(rec.AssociationFee, rec.AssociationFeeFrequency),
+      AssociationFee: hoaFee(rec),
+      // Condos always have an association; a townhouse or house whose listing says it has one. No fee given → unknown.
+      HoaMissing: !hoaFee(rec) && (type === "Condo" || yes(rec.AssociationYN)),
       ArchitecturalStyle: list(rec.ArchitecturalStyle) || null,
       OpenHouse: null,
       TaxAnnualAmount: Number(rec.TaxAnnualAmount) || null,

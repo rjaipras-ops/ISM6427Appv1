@@ -131,7 +131,7 @@ export function renderListingPage(appHtml, l, { canonical, reviews = [] }) {
       address: { "@type": "PostalAddress", streetAddress: l.AddressHidden ? undefined : l.StreetAddress, addressLocality: l.City, addressRegion: "FL", postalCode: l.PostalCode, addressCountry: "US" },
       numberOfRooms: l.BedroomsTotal || undefined,
       floorSize: l.LivingArea ? { "@type": "QuantitativeValue", value: l.LivingArea, unitCode: "FTK" } : undefined,
-      geo: { "@type": "GeoCoordinates", latitude: l.Latitude, longitude: l.Longitude },
+      geo: l.NoPin ? undefined : { "@type": "GeoCoordinates", latitude: l.Latitude, longitude: l.Longitude }, // wrong MLS point: left out
       aggregateRating: n ? { "@type": "AggregateRating", ratingValue: Number(avgRating(reviews).toFixed(1)), reviewCount: n, bestRating: 5, worstRating: 1 } : undefined,
       review: n ? reviews.slice(0, 20).map((r) => ({
         "@type": "Review", name: r.title, reviewBody: r.body, datePublished: String(r.createdAt).slice(0, 10),

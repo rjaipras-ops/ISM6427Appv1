@@ -48,3 +48,10 @@
   column) and demo.CornerUnit (index flag), schema 9. Top floor = UnitFloor equals StoriesTotal (js/filters.js floorInfo).
 - AssociationFee is on all 50 sampled condos (41 monthly, 9 quarterly); about 1.3% of all condos have none (326 of 25,098
   on Dec 17). `Financial_sp_Information_co_Estimated_sp_Monthly_sp_Assoc_sp_Recurring_sp_Fee3` is on 36 of 50 (not used yet).
+
+## HOA not given and wrong map points kept (Dec 20, 2026)
+- AssociationYN is in the feed (true on 50 of 50 sampled condos). normalize.mjs hoaFee(): AssociationFee per month, else
+  `Financial_sp_Information_co_Estimated_sp_Monthly_sp_Assoc_sp_Recurring_sp_Fee3`. demo.HoaMissing (index flag): no fee,
+  and a condo or AssociationYN true. Both fields are in RESO_SELECT; they fill in with the schema 9 re-pull.
+- Wrong-map-point listings are no longer removed: the sync sets the NoPin index flag and detail.mjs returns listing.NoPin.
+  The browser keeps them off the map and out of location filters (js/filters.js); a place search finds them.

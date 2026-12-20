@@ -5,10 +5,10 @@
 // also gives the home the wrong flood zone, schools, places and public records.
 //
 // A scheduled function (idx-geocheck-scheduled.mjs) checks listings that sit unusually far from the
-// other listings in their ZIP code, farthest first; the sync then drops the wrong ones from the index. The check finds the county parcel with the listing's own MLS parcel
+// other listings in their ZIP code, farthest first; the sync then marks the wrong ones NoPin in the index. The check finds the county parcel with the listing's own MLS parcel
 // number (Florida DOR statewide layer). When that parcel is in the listing's ZIP area and the MLS
-// point is more than 2 km from it, the MLS point is wrong, and the listing is left off the site,
-// like listings with no usable location. Placing the pin on the county parcel instead would change
+// point is more than 2 km from it, the MLS point is wrong, and the listing is shown without a map pin (NoPin flag),
+// found only by searching its address. Placing the pin on the county parcel instead would change
 // MLS data, which is an open IDX question (knowledge/idx-compliance-expert/open-questions.md).
 
 import { INDEX_FIELDS } from "./index-format.mjs";

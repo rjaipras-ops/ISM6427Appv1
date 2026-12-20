@@ -11,7 +11,7 @@ export const RESO_SELECT = [
   "SubdivisionName", "Latitude", "Longitude",
   "PropertyType", "PropertySubType", "BedroomsTotal", "BathroomsTotalInteger", "BathroomsFull", "BathroomsHalf",
   "LivingArea", "LotSizeAcres", "YearBuilt", "StoriesTotal", "GarageSpaces",
-  "AssociationFee", "AssociationFeeFrequency", "TaxAnnualAmount", "PoolPrivateYN", "WaterfrontYN", "View",
+  "AssociationFee", "AssociationFeeFrequency", "AssociationYN", "Financial_sp_Information_co_Estimated_sp_Monthly_sp_Assoc_sp_Recurring_sp_Fee3", "TaxAnnualAmount", "PoolPrivateYN", "WaterfrontYN", "View",
   "FireplaceYN", "Cooling", "NewConstructionYN", "SeniorCommunityYN", "ArchitecturalStyle",
   "PublicRemarks", "DaysOnMarket", "OnMarketDate", "ListingContractDate",
   "ListOfficeName", "ListOfficePhone", "ListOfficeEmail", "ListAgentFullName",

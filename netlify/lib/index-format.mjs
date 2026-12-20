@@ -23,6 +23,7 @@ export const INDEX_FLAGS = [
   "demo.SolarPanels", "demo.EVCharging",
   "demo.Auction", // added with schema 8
   "demo.CornerUnit", // added with schema 9
+  "demo.HoaMissing", "NoPin", // added with schema 9 (before it went live)
 ];
 export const INDEX_SCHEMA = 9; // 9: condo unit floor and corner units (floor filters)
 // (The held rental income filter, commit 7569754, used 8: if it comes back, it needs 10.)

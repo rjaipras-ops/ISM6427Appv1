@@ -158,9 +158,9 @@ export async function getListingDetail(key) {
   if (!listing) {
     const rec = await fetchRecord(key);
     listing = rec ? normalizeListing(rec, { syncedAt: new Date().toISOString() }) : null;
-    // Its MLS map point was found to be far from the home (geocheck.mjs): not shown, like the search page.
-    const wrongPoint = listing && isWrongPoint(await savedChecks().catch(() => ({})), key, listing.Latitude, listing.Longitude);
-    if (!listing || listing.demo.StandardStatus !== ACTIVE || wrongPoint) {
+    // Its MLS map point was found to be far from the home (geocheck.mjs): shown without a map, like the search page.
+    if (listing && isWrongPoint(await savedChecks().catch(() => ({})), key, listing.Latitude, listing.Longitude)) listing.NoPin = true;
+    if (!listing || listing.demo.StandardStatus !== ACTIVE) {
       await purge(key);
       return { gone: true };
     }

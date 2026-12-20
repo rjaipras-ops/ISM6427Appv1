@@ -17,7 +17,8 @@ import { normalizeListing } from "./normalize.mjs";
 import { INDEX_SCHEMA } from "./index-format.mjs";
 import { RemarksWriter } from "./remarks.mjs";
 import { getState, setState, getIndex, setIndex, getJSON, setJSON, del } from "./store.mjs";
-import { toRow, INDEX_FIELDS } from "./index-format.mjs";
+import { toRow, INDEX_FIELDS, INDEX_FLAGS } from "./index-format.mjs";
+const NOPIN_BIT = 1 << INDEX_FLAGS.indexOf("NoPin");
 import { warmParcels } from "./detail.mjs";
 import { isWrongPoint, CHECKS_KEY } from "./geocheck.mjs";
 
@@ -127,9 +128,10 @@ export async function runSync({ budgetMs, force = false, reason = "scheduled" } 
   const geoChecks = (await getJSON(CHECKS_KEY)) || {}; // MLS map points found to be wrong (geocheck.mjs)
   const remarks = new RemarksWriter(); // searchable descriptions (see remarks.mjs)
   const stats = { fetched: 0, upserted: 0, removed: 0, pages: 0 };
-  // Listings whose MLS map point was found to be wrong (idx-geocheck-scheduled.mjs) come off the site.
+  // Listings whose MLS map point was found to be wrong (idx-geocheck-scheduled.mjs) stay on the site without a map pin
+  // (NoPin flag): found by searching the address, never on the map. The next sync with a fixed point clears it.
   for (const [key, row] of Object.entries(index)) {
-    if (isWrongPoint(geoChecks, key, row[INDEX_LAT], row[INDEX_LNG]) && (await removeListing(index, key, remarks))) stats.removed++;
+    if (isWrongPoint(geoChecks, key, row[INDEX_LAT], row[INDEX_LNG])) row[row.length - 1] |= NOPIN_BIT;
   }
   let seen = state.phase === "reconcile" ? new Set((await getJSON("reconcile-keys")) || []) : null;
   let url = state.next || (
@@ -151,14 +153,15 @@ export async function runSync({ budgetMs, force = false, reason = "scheduled" } 
         if (phase === "reconcile") { if (rec.ListingKey) seen.add(String(rec.ListingKey)); continue; }
         const key = String(rec.ListingKey);
         const l = normalizeListing(rec, { syncedAt });
-        if (l && l.demo.StandardStatus === ACTIVE && !isWrongPoint(geoChecks, key, l.Latitude, l.Longitude)) {
+        if (l && l.demo.StandardStatus === ACTIVE) {
+          if (isWrongPoint(geoChecks, key, l.Latitude, l.Longitude)) l.NoPin = true;
           index[key] = toRow(l);
           await remarks.set(key, searchText(rec));
           stats.upserted++;
           // Drop any cached detail so photos/price changes show on next open.
           if (phase === "delta") await del(`listing/${key}`);
         } else if (await removeListing(index, key, remarks)) {
-          stats.removed++; // off-market (Pending/Closed/Withdrawn/…), no longer displayable, or a wrong map point
+          stats.removed++; // off-market (Pending/Closed/Withdrawn/…) or no longer displayable
         }
       }
       url = next;
