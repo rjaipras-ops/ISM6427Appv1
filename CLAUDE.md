@@ -41,7 +41,10 @@ own phone before a batch goes live.
 
 ## Pending for the next deploy
 
-Nothing yet.
+1. Lower Netlify usage: an open page or a return visit gets the whole listings file (about 4 MB) at most once an hour
+   (before: on every listings change, about every 15 minutes, and on every return visit with a saved copy); the
+   wrong-map-point check runs hourly instead of every 5 minutes (each run read the 20 MB index). Listing pages still load
+   each home's current details.
 
 Not a site change (already active, no deploy needed): the daily site check on GitHub
 (.github/workflows/site-check.yml) runs the smoke test against itoured.com at 11:23 UTC, opens or updates a
@@ -98,9 +101,10 @@ credits, so the real balance is on Netlify (Team settings → Billing / Usage), 
 Before each deploy, if the owner has given a recent balance, subtract 15 per deploy since then and
 warn at 60 or below.
 
-**The billing period resets on the 12th of each month.** Last balance from the owner: 247 credits on Dec 10, 2026
-(previous period). The new period started Dec 12, 2026; no balance given for it yet: ask the owner, then subtract
-15 per deploy since Dec 12.
+**The billing period resets on the 12th of each month.** Owner's usage screen, Dec 20, 2026 at 11:40 (period from Dec 12):
+887.5 credits used: production deploys 210 (14), compute 490.7, bandwidth 124.6, web requests 62.2 (310,959), AI 0.
+Compute is the largest cost (functions: 10 credits per GB-hour). Cut it before adding features that run on the server.
+The plan's monthly allowance isn't known here: ask the owner.
 
 Deploy log (billing period from Dec 12, 2026):
 - Dec 13 2026 (View on map, n/a sqft, faster loading, assumable loan, smarter AI search and chat)
