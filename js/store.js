@@ -653,9 +653,10 @@ export async function loadFeed() {
       const { text, data } = got;
       if (data.mode === "live") {
         try {
-          if ("caches" in window) caches.open(FEED_CACHE)
+          // Saved after the homes are drawn (a 15 MB copy takes a slow phone about half a second).
+          if ("caches" in window) setTimeout(() => caches.open(FEED_CACHE)
             .then((c) => c.put(FEED_URL, new Response(text, { headers: { "Content-Type": "application/json" } })))
-            .then(() => localStorage.setItem(FEED_SAVED_AT, data.lastSyncTimestamp || "")).catch(() => {});
+            .then(() => localStorage.setItem(FEED_SAVED_AT, data.lastSyncTimestamp || "")).catch(() => {}), 3000);
         } catch { /* storage off */ }
       }
       return feedFrom(data);
@@ -665,6 +666,24 @@ export async function loadFeed() {
   if (!res.ok) throw new Error(`Could not load listings (${res.status})`);
   const data = await res.json();
   return { mode: "demo", lastSyncTimestamp: data.generated, version: 0, listings: data.listings };
+}
+
+/** The first homes (and the home a link opened), to show while the full file loads: a feed with `starter: true`, or null. */
+export async function loadStarter() {
+  try {
+    const early = window.__itStart;
+    window.__itStart = null;
+    const res = await (early || fetch(starterUrl()));
+    if (!res.ok || !(res.headers.get("content-type") || "").includes("json")) return null;
+    const data = await res.json();
+    if (data.mode !== "live" && data.mode !== "mock") return null;
+    return { ...feedFrom(data), starter: true, total: data.total || 0 };
+  } catch { return null; }
+}
+/** /api/idx/starter, with the listing a link opened (#/home/<id> or /homes/<id>-<address>). index.html builds the same. */
+export function starterUrl() {
+  const m = location.hash.match(/^#\/home\/([\w-]+)/) || location.pathname.match(/^\/homes\/(\w+)/);
+  return `/api/idx/starter${m ? `?id=${encodeURIComponent(m[1])}` : ""}`;
 }
 
 /** Backwards-compatible: just the listings array. */

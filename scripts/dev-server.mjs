@@ -62,7 +62,7 @@ const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", "
 const BLOCKED = /^\/(netlify|scripts|node_modules|\.idx-cache|\.env|\.git)(\/|$)/;
 
 const routes = [
-  [/^\/api\/idx\/listings(-v2)?$/, listings],
+  [/^\/api\/idx\/(listings(-v2)?|starter)$/, listings],
   [/^\/api\/idx\/listing\/([\w-]+)$/, listing, (m) => ({ key: m[1] })],
   [/^\/api\/idx\/parcel\/([\w-]+)$/, parcel, (m) => ({ key: m[1] })],
   [/^\/api\/idx\/sync-status$/, status],

@@ -1548,3 +1548,5 @@ mark.hl-m { background: var(--hl); color: inherit; border-radius: 3px; padding: 
 .gal-nopin p { margin: 0; font-size: 14px; color: var(--ink-2); }
 .gal-nopin b { display: block; font-size: 16px; color: var(--ink); margin-bottom: 6px; }
 .nopin-tag { background: #eef1f4; color: #47525e; }
+/* Only the first homes are loaded (the full listings file is on its way) */
+.cards-wait { grid-column: 1 / -1; padding: 28px 8px; color: var(--ink-2); font-size: 15px; text-align: center; }

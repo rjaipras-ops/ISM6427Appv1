@@ -33,6 +33,29 @@ export function dictEncode(fields, rows) {
   return { dicts, rows: rows.map((r) => { const o = r.slice(); for (const [i, m] of cols) if (typeof o[i] === "string") o[i] = m.get(o[i]); return o; }) };
 }
 
+// GET /api/idx/starter — the first homes of the default search (about 120, ~10 KB), so the page shows homes at once
+// while the full file loads behind it; ?id=<ListingId> adds that home, so a listing page opened from a link shows
+// without waiting. Same format as listings-v2, with `starter: true` and `total` (the full count).
+const STARTER_N = 120;
+const COL = (n) => INDEX_FIELDS.indexOf(n);
+export function starterRows(rows, { reviewed = new Set(), id = null, n = STARTER_N } = {}) {
+  const st = COL("demo.StandardStatus"), dom = COL("demo.DaysOnMarket"), pt = COL("PropertyType"), pr = COL("ListPrice"), idc = COL("ListingId");
+  const noPin = 1 << INDEX_FLAGS.indexOf("NoPin");
+  // The default search: active and under-contract homes; the same order as the site's "Recommended" sort
+  // (js/filters.js sortListings): reviewed first, listed in the last 30 days, homes before land, then price.
+  const rank = (r) => (reviewed.has(r[idc]) ? 0 : 4) + (r[dom] > 30 ? 2 : 0) + (r[pt] === "Land" ? 1 : 0);
+  const first = rows.filter((r) => (r[st] === "Active" || r[st] === "Active Under Contract") && !(r[r.length - 1] & noPin))
+    .map((r) => [rank(r), Number(r[pr]) || 0, r]).sort((a, b) => a[0] - b[0] || a[1] - b[1]).slice(0, n).map((x) => x[2]);
+  const home = id ? rows.find((r) => r[idc] === id) : null;
+  return home && !first.includes(home) ? [home, ...first] : first;
+}
+const reviewedIds = async () => {
+  try {
+    const { allReviews, statusOf } = await import("../lib/reviews.mjs");
+    return new Set((await allReviews()).filter((r) => statusOf(r) === "published").map((r) => r.listingId));
+  } catch { return new Set(); }
+};
+
 export default async (req) => {
   const cfg = idxConfig();
   // Before the feed is live, the public site shows no listings at all ("pending").
@@ -45,14 +68,15 @@ export default async (req) => {
   if (cfg.mock && (state.mode !== "mock" || !state.lastSyncTimestamp)) state = (await runSync({ force: true, reason: "first request" })).state;
 
   const etag = `"${state.mode}-${state.version || 0}"`;
-  if (req.headers.get("if-none-match") === etag) return new Response(null, { status: 304, headers: { ETag: etag } });
+  if (req.headers.get("if-none-match") === etag && !new URL(req.url).pathname.endsWith("/starter")) return new Response(null, { status: 304, headers: { ETag: etag } });
 
   // Index left over from a different mode (e.g. samples from before the feed key was added):
   // don't show it; the first live sync replaces it within a few minutes.
   const current = state.mode === (cfg.mock ? "mock" : "live");
   const accept = req.headers.get("accept-encoding") || "";
   const gzipOk = /\bgzip\b/.test(accept), brOk = /\bbr\b/.test(accept);
-  const v2 = new URL(req.url).pathname.endsWith("-v2");
+  const url = new URL(req.url);
+  const v2 = url.pathname.endsWith("-v2"), starter = url.pathname.endsWith("/starter");
   const headers = { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-cache", ETag: etag,
     // Netlify's CDN keeps a copy for a few minutes, so most visitors never start this function.
     "Netlify-CDN-Cache-Control": "public, durable, s-maxage=300, stale-while-revalidate=600", Vary: "Accept-Encoding" };
@@ -73,6 +97,14 @@ export default async (req) => {
     }) };
   }
   const m = bodyMemo;
+  if (starter) {
+    const id = (url.searchParams.get("id") || "").replace(/[^\w-]/g, "").slice(0, 40) || null;
+    m.reviewed ||= await reviewedIds();
+    const rows = starterRows(m.rows, { reviewed: m.reviewed, id });
+    const body = Buffer.from(JSON.stringify({ ...m.head, starter: true, total: m.head.count, count: rows.length, ...dictEncode(m.head.fields, rows) }));
+    return new Response(brOk ? brotliCompressSync(body) : gzipOk ? gzipSync(body) : body,
+      { headers: { ...headers, ...(brOk ? { "Content-Encoding": "br" } : gzipOk ? { "Content-Encoding": "gzip" } : {}) } });
+  }
   if (v2) {
     if (!m.v2) {
       const body = Buffer.from(JSON.stringify({ ...m.head, ...dictEncode(m.head.fields, m.rows) }));
@@ -90,4 +122,4 @@ export default async (req) => {
   return new Response(stream(m.v1.json), { headers });
 };
 
-export const config = { path: ["/api/idx/listings", "/api/idx/listings-v2"] };
+export const config = { path: ["/api/idx/listings", "/api/idx/listings-v2", "/api/idx/starter"] };

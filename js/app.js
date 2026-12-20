@@ -117,10 +117,20 @@ async function init() {
     b.setAttribute("aria-pressed", String(on));
     b.addEventListener("click", () => { if (!on) setLang(b.dataset.langSet); });
   }
-  // A returning visitor sees the listings saved by the last visit right away; the current ones load behind.
-  const cached = await store.loadCachedFeed();
-  const fresh = cached ? null : store.loadFeed();
-  const [feed, , rate] = await Promise.all([cached || fresh, store.initBackend(), store.loadRates()]);
+  // The first homes (and the home a link opened) come in a small file and show at once; the full file loads
+  // behind it (a returning visitor's saved copy, else the download index.html started). The saved copy is read
+  // only after the first homes are drawn: decoding it takes a slow phone a second or more.
+  const backend = store.initBackend(), rates = store.loadRates();
+  const starterOk = starterUseful();
+  const starter = starterOk ? await Promise.race([store.loadStarter(), new Promise((r) => setTimeout(() => r(null), 4000))]) : null;
+  const loadFull = async () => { const c = await store.loadCachedFeed(); return { feed: c || await store.loadFeed(), cached: !!c }; };
+  let cached = false, feed;
+  if (starter?.listings.length) {
+    feed = starter;
+    S.partial = true;
+    S.fullReady = new Promise((resolve) => { S.onFull = resolve; });
+  } else ({ feed, cached } = await loadFull());
+  const [, rate] = await Promise.all([backend, rates]);
   // Payment estimates use this week's average 30-year rate (Freddie Mac, via FRED) when available.
   if (rate) { PAY_DEFAULTS.rate = rate.rate30; S.rate = rate; }
   const payRateInput = document.querySelector('input[name="payRate"]');
@@ -147,7 +157,35 @@ async function init() {
   reapplyAfterUpdate(); // a search that needed the newest version of the page (see resolveAiPatch)
   startBackgroundRefresh();
   if (cached) setTimeout(() => checkForUpdates().catch(() => {}), 0); // saved listings shown: get the current ones
+  if (S.partial) requestAnimationFrame(() => setTimeout(async () => { // after the first homes are on screen
+    let full;
+    try { full = await loadFull(); } catch (e) { console.error(e); full = null; }
+    applyFull(full);
+  }, 0));
 }
+// Is the small first-homes file worth showing? Yes for the default search and for a listing link; not when the
+// address already holds a search (its results need every home) or a page that lists saved or reviewed homes.
+function starterUseful() {
+  const h = location.hash || "#/";
+  if (/^#\/home\//.test(h) || /^\/homes\//.test(location.pathname)) return true;
+  if (h !== "#/" && h !== "#") return false;
+  return !filtersActive(S.f);
+}
+function filtersActive(f) { return !!(f.q || chipsFor(f).length || f.sort !== defaults().sort); }
+// The full listings file arrived: every view is redrawn from it.
+function applyFull(full) {
+  if (!S.partial) return;
+  S.partial = false;
+  if (full) applyFeed(full.feed);
+  S.summaries = store.getReviewSummaries(S.listings);
+  buildCountyFilters();
+  syncControls();
+  S.onFull?.();
+  if (routeWhenFull) { routeWhenFull = false; route(); }
+  else refreshViews();
+  if (full?.cached) setTimeout(() => checkForUpdates().catch(() => {}), 0);
+}
+let routeWhenFull = false;
 
 // Agent contact helpers: phone/email are optional in config.js.
 const phoneLink = () => (SITE.phone ? ` · <a href="tel:${esc(SITE.phone.replace(/[^0-9+]/g, ""))}">${esc(SITE.phone)}</a>` : "");
@@ -264,10 +302,10 @@ function renderBrokerage() {
 
 /* ---------------- feed (BeachesMLS IDX) ---------------- */
 function applyFeed(feed) {
-  S.feed = { mode: feed.mode, lastSyncTimestamp: feed.lastSyncTimestamp, version: feed.version };
+  S.feed = { mode: feed.mode, lastSyncTimestamp: feed.lastSyncTimestamp, version: feed.version, total: feed.total || 0 };
   S.listings = feed.listings;
   S.byId = new Map(S.listings.map((l) => [l.ListingId, l]));
-  annotateArea(S.listings); // price per sq ft vs. the area (seller signals)
+  if (!feed.starter) annotateArea(S.listings); // price per sq ft vs. the area (seller signals); needs every home
   renderFeedBanner();
   renderFooter();
 }
@@ -319,6 +357,7 @@ function startBackgroundRefresh() {
   document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") tick(); });
 }
 async function checkForUpdates() {
+  if (S.partial) return; // the full file is still loading
   const st = await store.getSyncStatus();
   if (!st) return;
   if (st.version === S.feed.version && st.mode === S.feed.mode) {
@@ -669,6 +708,7 @@ const aiSearch = { enabled: false, seq: 0 };
 fetch("/api/search/ai").then((r) => r.json()).then((d) => { aiSearch.enabled = !!d.enabled; }).catch(() => {});
 // How many listings a set of filters would return (including the server-side description search).
 async function countMatches(f) {
+  if (S.partial) await S.fullReady; // counts need every home
   const keys = f.keyword && S.feed.mode !== "demo" ? await store.searchDescriptions(f.keyword) : null;
   let n = 0;
   if (f.motivated && !motivated.keys && S.feed.mode !== "demo") { motivatedKeys(f); await motivated.pending; }
@@ -937,10 +977,15 @@ function wireEvents() {
       setFilters({ q: text, bounds: null });
     }, 250);
   });
-  $("#searchForm").addEventListener("submit", (e) => {
+  $("#searchForm").addEventListener("submit", async (e) => {
     e.preventDefault();
     clearTimeout(qTimer);
-    const text = $("#q").value.trim();
+    const text = $("#q").value.trim(); // (read first: the box is refilled when the full file arrives)
+    if (S.partial) { // place names need every home: wait for the full file
+      $("#q").blur(); $("#resultCount").textContent = "Loading all homes…";
+      await S.fullReady;
+      $("#q").value = text;
+    }
     if (text) { noteSearch(text); startRecent(); }
     hideRecent();
     $("#q").blur(); // closes the phone keyboard so the results show (a later tap on the box lists recent searches)
@@ -1794,6 +1839,14 @@ function keywordKeys() {
 
 let cardsDrawn = false, cardsDraw = 0, optScores = new Map();
 function renderResults({ fitMap = false } = {}) {
+  // Only the first homes are here so far: a search waits for the full file (its results need every home).
+  if (S.partial && (filtersActive(S.f) || S.group)) {
+    $("#cards").innerHTML = `<div class="cards-wait"><span class="nl-spin" aria-hidden="true"></span> Loading all homes…</div>`;
+    $("#empty").hidden = true;
+    $("#resultCount").textContent = "Loading all homes…";
+    $("#chips").innerHTML = chipsFor(S.f).map((c) => `<span class="chip">${esc(c.label)}</span>`).join("");
+    return;
+  }
   S.summaries = store.getReviewSummaries(S.listings);
   const kwKeys = keywordKeys();
   const mk = motivatedKeys();
@@ -1830,6 +1883,7 @@ function renderResults({ fitMap = false } = {}) {
   const reviewed = rows.filter((l) => S.summaries[l.ListingId]).length;
   $("#resultCount").textContent = schoolWait ? (S.f.schoolGrade && !schoolGradesLoaded() ? "Checking school zones…" : S.f.noFloodZone && !flood.loaded ? "Checking flood zones…" : (S.f.parkMax != null || S.f.awayBusy) && !places.loaded ? "Checking parks and roads…" : "Checking descriptions…")
     : `${rows.length} home${rows.length === 1 ? "" : "s"}${reviewed ? ` · ${reviewed} with tour reviews` : ""}${S.f.schoolGrade && schools.failed ? " · school data unavailable right now" : ""}${(S.f.parkMax != null || S.f.awayBusy) && places.unavailable ? " · park and traffic data isn't available yet" : ""}`;
+  if (S.partial) $("#resultCount").textContent = S.feed.total ? `Loading all ${fmtN(S.feed.total)} homes…` : "Loading all homes…";
   $("#listTitle").textContent = S.f.q ? `${titleCase(S.f.q)} homes for sale`
     : S.f.counties.length === 1 ? `${S.f.counties[0]} County homes for sale` : "South Florida homes for sale";
   $("#groupBar").hidden = !S.group;
@@ -1907,6 +1961,13 @@ function route() {
   }
   const h = location.hash || "#/";
   const m = h.match(/^#\/home\/([\w-]+)/);
+  // Only the first homes are here so far: other pages (saved homes, reviews, a home not among them) wait.
+  if (S.partial && !(m ? S.byId.has(m[1]) : h === "#/" || h === "#" || h === "")) {
+    routeWhenFull = true;
+    show("view-detail");
+    $("#view-detail").innerHTML = `<div class="cards-wait"><span class="nl-spin" aria-hidden="true"></span> Loading…</div>`;
+    return;
+  }
   if (m && S.byId.has(m[1])) {
     const l = S.byId.get(m[1]);
     show("view-detail"); renderDetail(l); window.scrollTo(0, 0); step("listing");
@@ -3061,6 +3122,7 @@ async function initAssistant() {
     q = q.trim().slice(0, 1000);
     if (!q || asst.busy) return;
     asst.busy = true;
+    if (S.partial) await S.fullReady; // its home counts need every home
     step("chatAsk");
     chips.hidden = true;
     input.value = "";

@@ -41,7 +41,12 @@ own phone before a batch goes live.
 
 ## Pending for the next deploy
 
-Nothing yet.
+1. Faster first load: /api/idx/starter (netlify/functions/idx-listings.mjs) sends the first ~120 homes of the default
+   search (~10 KB) plus the home a link opened (?id=); index.html requests it at once and the page shows it while the
+   full 4.2 MB file loads behind ("Loading all N homes…"). A listing opened from a link or ad shows from it (1.0 s
+   instead of 7.5 s on a slowed phone over 4G); first homes 1.3 s instead of 9 s; return visits 1.7 s instead of 4.9 s.
+   Searches, the chat, saved homes and other pages wait for the full file (seconds). The copy saved for return visits
+   is written 3 s after loading, not during it. Check after deploy: scripts/qa (smoke) and a live timing run.
 
 Not a site change (already active, no deploy needed): the daily site check on GitHub
 (.github/workflows/site-check.yml) runs the smoke test against itoured.com at 11:23 UTC, opens or updates a
