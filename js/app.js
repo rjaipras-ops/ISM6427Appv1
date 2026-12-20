@@ -303,6 +303,7 @@ function renderBrokerage() {
 /* ---------------- feed (BeachesMLS IDX) ---------------- */
 function applyFeed(feed) {
   S.feed = { mode: feed.mode, lastSyncTimestamp: feed.lastSyncTimestamp, version: feed.version, total: feed.total || 0 };
+  S.feedAt = feed.fetchedAt ?? Date.now(); // when this copy came from the server (a saved copy: when it was saved)
   S.listings = feed.listings;
   S.byId = new Map(S.listings.map((l) => [l.ListingId, l]));
   if (!feed.starter) annotateArea(S.listings); // price per sq ft vs. the area (seller signals); needs every home
@@ -350,17 +351,21 @@ function renderFooter() {
 }
 
 // Keep listings fresh while the page is open, without moving the map or closing anything.
+// The whole listings file is about 4 MB, so an open page (or a return visit with a saved copy) gets a new one
+// at most once an hour (SITE.feedRefreshMinutes); a listing page always loads that home's current details.
 function startBackgroundRefresh() {
   if (S.feed.mode === "demo" || S.feed.mode === "pending") return;
   const tick = () => checkForUpdates().catch(() => {});
-  setInterval(tick, (SITE.refreshMinutes || 5) * 60e3);
+  setInterval(tick, 5 * 60e3);
   document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") tick(); });
 }
 async function checkForUpdates() {
   if (S.partial) return; // the full file is still loading
+  if (Date.now() - (S.feedAt || 0) < (SITE.feedRefreshMinutes || 60) * 60e3) return;
   const st = await store.getSyncStatus();
   if (!st) return;
   if (st.version === S.feed.version && st.mode === S.feed.mode) {
+    S.feedAt = Date.now();
     S.feed.lastSyncTimestamp = st.lastSyncTimestamp;
     renderFeedBanner();
     $$(".feed-refreshed").forEach((e) => (e.textContent = fmtDateTime(st.lastSyncTimestamp)));

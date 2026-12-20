@@ -6,7 +6,7 @@
   (INDEX_SCHEMA 6). The search index is a compact subset; full records are fetched when a listing
   page opens and cached for one sync interval.
 - `ParcelNumber` is in the feed (confirmed Nov 2026); listing pages use it for county record links.
-- Sync: every 5 minutes (changes since last run), daily reconcile of active keys.
+- Sync: scheduled every 5 minutes, works every 15 (IDX_SYNC_INTERVAL_MINUTES; changes since last run), daily reconcile of active keys.
 - Rate limit: two full pulls of ~45,000 listings within 20 minutes got HTTP 429 (Nov 24, 2026).
   The daily record check now selects ~30 fields, waits 3 s between pages and honors Retry-After.
 - Optional structure fields (Roof, FoundationDetails, WindowFeatures) are requested with a
@@ -19,7 +19,7 @@
   4x the ZIP's typical distance). Checked against the county parcel with the listing's MLS parcel number: 195 were
   on their parcel (the ZIP was mistyped), 40 were wrong, and 181 couldn't be checked (no parcel in the state layer).
 - Dec 18 lesson: the first version ran in the sync's spare time and never ran live (delta runs use the whole budget).
-  Now netlify/functions/idx-geocheck-scheduled.mjs runs it every 5 minutes (farthest first, 4 at a time), saves results in the
+  Now netlify/functions/idx-geocheck-scheduled.mjs runs it every hour (every 5 minutes until Dec 20, 2026: each run reads the 20 MB index, too much compute) (farthest first, 4 at a time), saves results in the
   "geo-checks" blob keyed by the MLS point, and leaves wrong-point listings off the site. If the agent fixes the point,
   the listing comes back on the next sync. Listings that couldn't be checked are retried after 30 days.
 - The parcel layer is fast by parcel ID (about 1 s) but address LIKE queries take ~55 s and fail: don't use them.

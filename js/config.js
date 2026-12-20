@@ -24,7 +24,8 @@ export const SITE = {
   // Add the listing's ListingKey or MLS number here to hide reviews for it.
   reviewsDisabled: [],
   // How often the open page checks for a newer feed sync (minutes).
-  refreshMinutes: 5,
+  refreshMinutes: 5, // listing details
+  feedRefreshMinutes: 60, // the whole listings file (about 4 MB) on an open page or a return visit
   // Your free Flexmls "IDX Lite" search link (Flexmls → Menu → Preferences → IDX Manager).
   // Must be https so it can be embedded on an https site.
   idxLiteUrl: "https://link.flexmls.com/1zf04nqdby09,15",

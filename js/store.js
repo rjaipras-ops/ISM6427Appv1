@@ -612,7 +612,7 @@ export async function loadSolar(listingId) {
 // index.html reads FEED_SAVED_AT to skip its early download when a fresh copy is saved (same 6 hours).
 // FEED_URL is the smaller listings-v2 format; FEED_URL_V1 is the older one, tried if v2 fails.
 const FEED_URL_V1 = "/api/idx/listings";
-const FEED_CACHE = "itoured-feed", FEED_URL = "/api/idx/listings-v2", FEED_MAX_AGE_MS = 6 * 3600e3, FEED_SAVED_AT = "itoured.feedAt";
+const FEED_CACHE = "itoured-feed", FEED_URL = "/api/idx/listings-v2", FEED_MAX_AGE_MS = 6 * 3600e3, FEED_SAVED_AT = "itoured.feedAt", FEED_PUT_AT = "itoured.feedPutAt";
 const feedFrom = (data) => ({ mode: data.mode, lastSyncTimestamp: data.lastSyncTimestamp, version: data.version,
   // "pending": the BeachesMLS feed isn't live yet; the public site shows no listings.
   listings: data.mode === "pending" ? [] : decodeIndex(data) });
@@ -628,7 +628,9 @@ export async function loadCachedFeed() {
       try { localStorage.removeItem(FEED_SAVED_AT); } catch { /* storage off */ }
       return null;
     }
-    return feedFrom(data);
+    let fetchedAt = 0;
+    try { fetchedAt = Number(localStorage.getItem(FEED_PUT_AT)) || 0; } catch { /* storage off */ }
+    return { ...feedFrom(data), fetchedAt };
   } catch { return null; }
 }
 
@@ -650,16 +652,16 @@ export async function loadFeed() {
     let got = await read(early ? early.catch(() => get(FEED_URL)) : get(FEED_URL));
     if (!got) got = await read(get(FEED_URL_V1)); // the smaller format failed: the older one
     if (got) {
-      const { text, data } = got;
+      const { text, data } = got, fetchedAt = Date.now();
       if (data.mode === "live") {
         try {
           // Saved after the homes are drawn (a 15 MB copy takes a slow phone about half a second).
           if ("caches" in window) setTimeout(() => caches.open(FEED_CACHE)
             .then((c) => c.put(FEED_URL, new Response(text, { headers: { "Content-Type": "application/json" } })))
-            .then(() => localStorage.setItem(FEED_SAVED_AT, data.lastSyncTimestamp || "")).catch(() => {}), 3000);
+            .then(() => { localStorage.setItem(FEED_SAVED_AT, data.lastSyncTimestamp || ""); localStorage.setItem(FEED_PUT_AT, String(fetchedAt)); }).catch(() => {}), 3000);
         } catch { /* storage off */ }
       }
-      return feedFrom(data);
+      return { ...feedFrom(data), fetchedAt };
     }
   } catch { /* fall through to the demo file */ }
   const res = await fetch("data/listings.json");

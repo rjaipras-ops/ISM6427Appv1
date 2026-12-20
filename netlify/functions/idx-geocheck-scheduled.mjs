@@ -1,4 +1,4 @@
-// Scheduled every 5 minutes (2 minutes after the sync): checks listings whose MLS map point is far
+// Scheduled hourly: checks listings whose MLS map point is far
 // from the other listings in their ZIP against their county parcel, farthest first (netlify/lib/geocheck.mjs).
 // Wrong ones are saved in the "geo-checks" blob; the next sync run takes them off the site.
 // Logs counts only.
@@ -17,4 +17,5 @@ export default async () => {
   console.log(`[geocheck] ${r.checked} checked of ${r.due} due, ${r.wrong.length} wrong`);
 };
 
-export const config = { schedule: "2-59/5 * * * *" };
+// Hourly: each run reads the whole listings index (about 20 MB), so every 5 minutes cost real Netlify compute.
+export const config = { schedule: "7 * * * *" };
