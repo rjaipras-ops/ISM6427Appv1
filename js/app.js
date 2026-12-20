@@ -224,15 +224,25 @@ async function submitContact(e) {
     f.consent_version.value = "2026-11-24";
     f.language.value = isEs ? "Spanish" : "English"; // so the agent can answer in the visitor's language
     f.consent_at.value = new Date().toISOString();
-    const data = new URLSearchParams(new FormData(f));
-    const res = await fetch("/", { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" }, body: data.toString(), signal: AbortSignal.timeout(15000) });
-    if (!res.ok) throw new Error(res.status);
+    const fields = new FormData(f);
+    // Netlify Forms emails the request to the agent. If it doesn't take it, the site's own backup stores it
+    // for Admin > Leads (netlify/functions/lead.mjs), so the request isn't lost.
+    let sent = false;
+    try {
+      const res = await fetch("/", { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" }, body: new URLSearchParams(fields).toString(), signal: AbortSignal.timeout(15000) });
+      sent = res.ok;
+    } catch {}
+    if (!sent) {
+      signal("formFail");
+      const res = await fetch("/api/lead", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(Object.fromEntries(fields)), signal: AbortSignal.timeout(15000) });
+      if (!res.ok) throw new Error(res.status);
+    }
     $("#contactModal").close();
     step(f.home.value ? "tourSent" : "contactSent");
     toast("Thanks! A local agent will be in touch soon.");
   } catch {
     if (f.home.value) signal("tourFail");
-    $("#contactStatus").textContent = "Sorry, that didn't send. Please try again in a moment.";
+    $("#contactStatus").innerHTML = `Sorry, that didn't send. Please try again in a moment${SITE.phone ? `, or call or text ${esc(SITE.agentName)} at <a href="tel:${esc(SITE.phone.replace(/[^0-9+]/g, ""))}">${esc(SITE.phone)}</a>` : ""}.`;
   } finally { btn.disabled = false; }
 }
 
@@ -3456,7 +3466,7 @@ async function renderLeads() {
       <button type="button" class="lead-sum" data-leadopen="${esc(r.id)}" aria-expanded="${leadsUi.open === r.id}">
         <span class="lead-pri lead-${esc(r.priority)}">${PRIORITY[r.priority] || ""}</span>
         <span class="lead-main"><b>${esc(r.name)}</b><span class="muted">${esc(r.home || "General message")}${r.county ? ` · ${esc(r.county)}` : ""}</span></span>
-        <span class="lead-meta"><span class="lead-sug lead-sug-${esc(r.suggestion)}">${r.suggestion === "refer" ? "Refer" : "Handle"}</span>${r.language === "Spanish" ? `<span class="lead-lang">ES</span>` : ""}
+        <span class="lead-meta"><span class="lead-sug lead-sug-${esc(r.suggestion)}">${r.suggestion === "refer" ? "Refer" : "Handle"}</span>${r.language === "Spanish" ? `<span class="lead-lang">ES</span>` : ""}${r.via === "backup" ? `<span class="lead-lang" title="Netlify Forms didn't take this request, so no email was sent. Saved by the site's backup.">No email</span>` : ""}
           <span class="muted">${esc(d.statuses[r.status] || r.status)} · ${when(r.at)}</span></span>
       </button><div class="lead-detail" ${leadsUi.open === r.id ? "" : "hidden"}></div></article>`).join("")
       : `<div class="empty"><h2>No requests here</h2><p>New tour requests appear here a few seconds after they're sent.</p></div>`}</div></div>`;

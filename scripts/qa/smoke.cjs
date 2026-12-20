@@ -131,6 +131,14 @@ const errs = (p) => { const e = p.errs.splice(0); return e.length ? e.slice(0, 2
   }
   const e = errs(p); check("[pages] no script errors", !e, e);
   await ctx.close();
+  // Tour requests: Netlify Forms must take the "contact" form (a 404 means form detection is off, and requests
+  // only reach Admin > Leads through the backup, with no email). The honeypot field is filled, so Netlify files
+  // this as spam: no email, no lead. Live site only (the local dev server has no Netlify Forms).
+  if (!/localhost|127\.0\.0\.1/.test(base)) {
+    const r = await fetch(base, { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded", "User-Agent": "itoured-site-check" },
+      body: "form-name=contact&company=site-check&name=Site+check&email=site-check%40example.com&message=Automated+site+check" }).catch(() => null);
+    check("[forms] Netlify Forms takes tour requests", r && r.ok, r ? `status ${r.status}${r.status === 404 ? " (form detection is off: Netlify > Forms)" : ""}` : "no response");
+  }
   await b.close();
   console.log(results.join("\n"));
   const bad = results.filter((r) => r.startsWith("BAD")).length;

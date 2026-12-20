@@ -46,6 +46,12 @@ own phone before a batch goes live.
    the search box, AI search and chat understand "ground floor", "top floor", "no units above", "10th floor or higher",
    "corner unit". New feed fields (Unit Floor #, Unit Description) and index schema 9, so the first sync after the deploy
    re-pulls every listing (about 20 minutes; floors fill in as it runs).
+2. URGENT, tour requests: on the live site Netlify Forms answers 404 for the "contact" form, so Request a tour fails
+   ("Sorry, that didn't send"). Form detection was turned on Dec 20; the deploy registers the form. Backup added: when
+   Netlify Forms fails, the request goes to /api/lead (netlify/functions/lead.mjs, same-origin, honeypot, 8 per visitor
+   and 300 a day) and is stored in Admin > Leads with a "No email" tag; the failure message gives the agent's phone.
+   The daily site check now posts a test form (company=site-check, dropped by the honeypot) and fails on a 404.
+   After the deploy: check the form POST answers 200 and send one real test request.
 
 Not a site change (already active, no deploy needed): the daily site check on GitHub
 (.github/workflows/site-check.yml) runs the smoke test against itoured.com at 11:23 UTC, opens or updates a

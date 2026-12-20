@@ -36,6 +36,7 @@ export const SIGNALS = {
   slow: "Homes took over 5 seconds to show",
   error: "A page error happened",
   tourFail: "A tour request didn't send",
+  formFail: "Netlify Forms didn't take a request (the backup saved it: Admin > Leads)",
   hasAgent: "Has an agent (told to contact them)",
   aiFail: "AI search didn't answer",
 };

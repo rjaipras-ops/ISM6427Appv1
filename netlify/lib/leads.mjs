@@ -206,7 +206,8 @@ export async function saveLeadSettings(patch) {
 }
 
 const indexRow = (l) => ({ id: l.id, at: l.at, status: l.status, name: l.name, home: l.listing?.address || l.home || l.subject,
-  county: l.listing?.county || "", priority: l.triage.priority, suggestion: l.triage.suggestion, language: l.language });
+  county: l.listing?.county || "", priority: l.triage.priority, suggestion: l.triage.suggestion, language: l.language,
+  ...(l.via === "backup" ? { via: "backup" } : {}) }); // came through the site's backup: no email was sent
 
 /** Stores a new lead (idempotent per submission id). `listing` is a listingSnapshot or null. */
 export async function saveLead(lead, listing) {
