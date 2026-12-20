@@ -980,9 +980,11 @@ function wireEvents() {
 
   $("#boundsToggle").addEventListener("change", (e) => setFilters({ bounds: e.target.checked ? boundsArr() : null }, { fromMap: true }));
   $("#mobileMapBtn").addEventListener("click", () => {
+    // While a map group is open, this button says "Full list" and shows every home (not just a map group).
+    if (fanOpen && S.group) { S.group = null; renderResults({ fitMap: false }); }
     const on = $("#view-search").classList.toggle("show-map");
     if (on) window.scrollTo(0, 0);
-    $("#mobileMapBtn").textContent = on ? "List" : "Map";
+    mapBtnLabel();
     setTimeout(() => { if (on) { map?.invalidateSize(); flushMarkers(); if (needsFit) fitToResults(); } }, 50);
   });
 
@@ -1265,12 +1267,14 @@ function initMap() {
     fanIds = [...markers].filter(([, m]) => fanned.has(m)).map(([id]) => id);
     $("#fanList").textContent = `☰ List ${fanIds.length} home${fanIds.length === 1 ? "" : "s"}`;
     if (fanBar) fanBar.hidden = false;
+    fanOpen = true; mapBtnLabel();
   });
   markerLayer.on?.("unspiderfied", (e) => {
     e.markers.forEach((m) => m._icon?.classList.remove("is-fanned"));
     fanSpots?.remove(); fanSpots = null;
     $("#map").classList.remove("fan-on");
     if (fanBar) fanBar.hidden = true;
+    fanOpen = false; mapBtnLabel();
   });
   $("#fanClose")?.addEventListener("click", () => { map.closePopup(); markerLayer.unspiderfy?.(); });
   // Only this group's homes in the list (a "Map group" chip shows all again). Not saved with the search.
@@ -1885,13 +1889,20 @@ function route() {
 // highlighted and its card open. On phones the map view opens. A home outside the current filters
 // gets a temporary pin (removed the next time the pins are drawn).
 let focusPin = null, mapFocusId = null;
+// Phone Map / List button. While a map group is fanned out, the map already has "☰ List N homes",
+// so this one says "Full list" to tell the two apart.
+let fanOpen = false;
+function mapBtnLabel() {
+  const b = $("#mobileMapBtn"); if (!b) return;
+  b.textContent = !$("#view-search")?.classList.contains("show-map") ? "Map" : fanOpen ? "Full list" : "List";
+}
 function showHomeOnMap(l) {
   if (!map) return;
   mapFocusId = l.ListingId;
   const v = $("#view-search");
   if (v && !v.classList.contains("show-map") && matchMedia("(max-width: 860px)").matches) {
     v.classList.add("show-map");
-    $("#mobileMapBtn").textContent = "List";
+    mapBtnLabel();
     window.scrollTo(0, 0);
   }
   needsFit = false;

@@ -45,7 +45,8 @@ own phone before a batch goes live.
    it moves only when the place changes (city, ZIP, county or commute area).
 2. Map groups: when a group is fanned out, "☰ List N homes" sits next to "✕ Close group" and shows only that group's
    homes in the list (a "Map group: N homes" bar with "← Full list" and a "Map group (N)" chip bring every home back;
-   not saved with the search; a new place or Reset clears it). On phones both buttons sit right of the zoom buttons.
+   not saved with the search; a new place or Reset clears it). On phones both buttons sit right of the zoom buttons,
+   and the floating "List" button says "Full list" while a group is open (so it isn't confused with "List N homes").
    Also: Spanish for the phone "Map" / "List" button.
 
 Not a site change (already active, no deploy needed): the daily site check on GitHub

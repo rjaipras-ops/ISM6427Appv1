@@ -77,7 +77,7 @@ export const ES = {
   "Typical travel times without traffic; rush hour can take much longer. Routing by OpenRouteService.": "Tiempos típicos sin tráfico; en hora pico puede tardar mucho más. Rutas de OpenRouteService.",
   "Filters": "Filtros", "Has tour reviews": "Con reseñas de visitas", "Only show homes with tour reviews": "Mostrar solo casas con reseñas de visitas",
   "Reset": "Restablecer", "Reset all": "Restablecer todo", "See homes": "Ver casas", "Close filters": "Cerrar filtros",
-  "Search as I move the map": "Buscar al mover el mapa", "✕ Close group": "✕ Cerrar grupo", "Map": "Mapa", "List": "Lista", "← Full list": "← Lista completa", "Show all homes again": "Ver todas las casas otra vez", "Results": "Resultados", "Map": "Mapa",
+  "Search as I move the map": "Buscar al mover el mapa", "✕ Close group": "✕ Cerrar grupo", "Map": "Mapa", "List": "Lista", "← Full list": "← Lista completa", "Full list": "Lista completa", "Show all homes again": "Ver todas las casas otra vez", "Results": "Resultados", "Map": "Mapa",
   "No min": "Sin mínimo", "No max": "Sin máximo", "Any": "Cualquiera",
   "Monthly payment": "Pago mensual", "Down": "Inicial", "Rate": "Tasa",
   "30-yr loan · includes est. taxes, insurance & HOA": "Préstamo a 30 años · incluye impuestos, seguro y HOA estimados",
