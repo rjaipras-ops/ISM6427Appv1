@@ -41,29 +41,7 @@ own phone before a batch goes live.
 
 ## Pending for the next deploy
 
-1. Floor filters (Filters > Unit floor): Ground floor, No units above (top-floor condos, and all townhouses and villas),
-   Floor range (condos) and Corner / end unit; "Unit floor 3 of 8" and "Unit" on listing pages, "floor 3" on condo cards;
-   the search box, AI search and chat understand "ground floor", "top floor", "no units above", "10th floor or higher",
-   "corner unit". New feed fields (Unit Floor #, Unit Description) and index schema 9, so the first sync after the deploy
-   re-pulls every listing (about 20 minutes; floors fill in as it runs).
-2. URGENT, tour requests: on the live site Netlify Forms answers 404 for the "contact" form, so Request a tour fails
-   ("Sorry, that didn't send"). Form detection was turned on Dec 20; the deploy registers the form. Backup added: when
-   Netlify Forms fails, the request goes to /api/lead (netlify/functions/lead.mjs, same-origin, honeypot, 8 per visitor
-   and 300 a day) and is stored in Admin > Leads with a "No email" tag; the failure message gives the agent's phone.
-   The daily site check now posts a test form (company=site-check, dropped by the honeypot) and fails on a 404.
-   After the deploy: check the form POST answers 200 and send one real test request.
-3. Smarter address search: pasted addresses match however they're written (Road/Rd, Unit/Apt/#, Florida/FL, ZIP+4,
-   N/North, Ft/Fort, St/Saint); numbers and single letters match whole words; one address zooms the map in close
-   (up to street level 17); an address with no match says "No home for sale at this address".
-4. HOA not given: the second BeachesMLS fee field (Estimated Monthly Assoc Recurring Fee) fills a missing fee; condos
-   (and listings that say there's an association) with no fee show "HOA: Not given", are left out of the HOA and
-   monthly cost filters, the card estimate shows "+/mo" and the calculator says "HOA not included".
-5. Wrong-map-point listings stay viewable: no pin, not in the unfiltered list, found by searching their address or city
-   ("Not on the map" tag); their page has no maps, flood zone, schools or places (NoPin index flag).
-6. Questionable data check (js/datacheck.js): "Check with the listing agent" box on listing pages (no map point, HOA not
-   given, lot size unclear, bedrooms but 0 baths, living area too small, impossible year built) and counts in
-   Admin > Site health ("Questionable listing data"). On the Dec 17 snapshot: 24 too-small living areas, a few
-   impossible years.
+Nothing yet.
 
 Not a site change (already active, no deploy needed): the daily site check on GitHub
 (.github/workflows/site-check.yml) runs the smoke test against itoured.com at 11:23 UTC, opens or updates a
@@ -72,7 +50,11 @@ Not a site change (already active, no deploy needed): the daily site check on Gi
 Held back by the owner (Dec 10): the rental income filter (reported rent and gross yield; must now use index schema 10, since 9 goes out with the floor filters),
 commit 7569754, pending the owner's IDX research. See knowledge/idx-compliance-expert/open-questions.md.
 
-(Last deploy, Dec 20 2026, second: map groups only where pins overlap when zoomed in (grouping distance 50 px at zoom
+(Last deploy, Dec 20 2026, third: the tour request fix (Netlify registers the "contact" form; backup to Admin > Leads
+when Netlify Forms fails; the daily site check posts a test form), floor filters (index schema 9 re-pull, about 20
+minutes), smarter address search, HOA not given, wrong-map-point listings viewable without a pin, and the
+questionable data check ("Check with the listing agent", Admin > Site health). Run the AI test set after it.
+Before that, Dec 20 2026, second: map groups only where pins overlap when zoomed in (grouping distance 50 px at zoom
 12 and below, 36 at 13, 24 at 14, 18 from 15 in), and the phone fix for "☰ List N homes" (it showed every home).
 Before that, Dec 20 2026: the map keeps its view when filters change, map groups "☰ List N homes" with "← Full list"
 and a "Full list" floating button while a group is open (Spanish Map / List), and Admin > Visits (anonymous visit steps,
@@ -130,6 +112,7 @@ Deploy log (billing period from Dec 12, 2026):
 - Dec 19 2026, second (listing page highlights, Must / Optional features, "nice to have" in search and chat)
 - Dec 20 2026 (map keeps its view, map group list and Full list, Admin > Visits)
 - Dec 20 2026, second (map groups only where pins overlap when zoomed in, List N homes fix on phones)
+- Dec 20 2026, third (tour request fix and backup, floor filters, address search, HOA not given, no-pin listings, data check)
 
 Previous period (to Dec 11): Nov 25, Nov 26, Nov 27, Dec 3 (x2), Dec 9 (x2), Dec 10 (x3), Dec 11 (x2).
 
