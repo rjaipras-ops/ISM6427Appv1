@@ -13,6 +13,10 @@ on:
         description: "Listings to sample: income (multi-family) or condo"
         required: false
         default: "income"
+      values:
+        description: "Fields to total the values of (comma list; pick-list fields only)"
+        required: false
+        default: ""
 
 permissions:
   contents: read
@@ -32,3 +36,4 @@ jobs:
           SPARK_API_BEARER_TOKEN: ${{ secrets.SPARK_API_BEARER_TOKEN }}
           MATCH: ${{ github.event.inputs.match }}
           KIND: ${{ github.event.inputs.kind }}
+          VALUES: ${{ github.event.inputs.values }}
