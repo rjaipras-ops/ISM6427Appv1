@@ -41,12 +41,7 @@ own phone before a batch goes live.
 
 ## Pending for the next deploy
 
-1. Lower Netlify usage: an open page or a return visit gets the whole listings file (about 4 MB) at most once an hour
-   (before: on every listings change, about every 15 minutes, and on every return visit with a saved copy); the
-   wrong-map-point check runs hourly instead of every 5 minutes (each run read the 20 MB index). Listing pages still load
-   each home's current details.
-2. Search box keeps spaces while typing (each pause ran the search, which rewrote the box with the text trimmed, so
-   "9671 " lost its space). The smoke test now types an address slowly; on the old code it read "100EMainSt".
+Nothing yet.
 
 Not a site change (already active, no deploy needed): the daily site check on GitHub
 (.github/workflows/site-check.yml) runs the smoke test against itoured.com at 11:23 UTC, opens or updates a
@@ -55,7 +50,10 @@ Not a site change (already active, no deploy needed): the daily site check on Gi
 Held back by the owner (Dec 10): the rental income filter (reported rent and gross yield; must now use index schema 10, since 9 goes out with the floor filters),
 commit 7569754, pending the owner's IDX research. See knowledge/idx-compliance-expert/open-questions.md.
 
-(Last deploy, Dec 20 2026, fourth: faster first load (/api/idx/starter sends the first ~120 homes and the linked
+(Last deploy, Dec 20 2026, fifth: search box keeps spaces while typing (smoke test types an address slowly), listings file
+at most hourly per open page or return visit, wrong-map-point check hourly instead of every 5 minutes. Still open: a bot
+opening a /homes/ page every 6 seconds (about 14,400 a day, half of daily compute); waiting for its user agent.
+Before that, Dec 20 2026, fourth: faster first load (/api/idx/starter sends the first ~120 homes and the linked
 listing while the full file loads behind; the saved copy is written 3 s after loading). Live after deploy (iPhone 13, CPU 4x, 4G): first homes 3.4-4.2 s
 (was 9-9.5), return visits 2.2-2.4 s (was 4.9), listing from a link 2.4 s (was 7.5-8.1); live smoke passed.
 Before that, Dec 20 2026, third: the tour request fix (Netlify registers the "contact" form; backup to Admin > Leads
@@ -123,6 +121,7 @@ Deploy log (billing period from Dec 12, 2026):
 - Dec 20 2026, second (map groups only where pins overlap when zoomed in, List N homes fix on phones)
 - Dec 20 2026, third (tour request fix and backup, floor filters, address search, HOA not given, no-pin listings, data check)
 - Dec 20 2026, fourth (faster first load: starter file with the first homes and the linked listing)
+- Dec 20 2026, fifth (search box spaces fix, listings file hourly, map-point check hourly)
 
 Previous period (to Dec 11): Nov 25, Nov 26, Nov 27, Dec 3 (x2), Dec 9 (x2), Dec 10 (x3), Dec 11 (x2).
 
