@@ -45,6 +45,8 @@ const errs = (p) => { const e = p.errs.splice(0); return e.length ? e.slice(0, 2
     try {
       // Search page
       await p.goto(base, { waitUntil: "load" }); await p.waitForTimeout(3000);
+      // The first homes show from a small starter file; wait until every home has loaded
+      await p.waitForFunction(() => !/Loading/.test(document.querySelector("#resultCount")?.textContent || "Loading"), null, { timeout: 30000 }).catch(() => {});
       const count = await p.locator("#resultCount").textContent();
       check(T("search page loads listings"), /\d[\d,]* homes?/.test(count) && (await p.locator(".card").count()) > 0, count);
       check(T("search page: no sideways scroll"), (await overflow(p)) <= 1, `overflow ${await overflow(p)}px`);
