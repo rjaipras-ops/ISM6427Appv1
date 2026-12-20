@@ -41,11 +41,7 @@ own phone before a batch goes live.
 
 ## Pending for the next deploy
 
-1. Fix (live bug from the Dec 20 deploy): on phones "☰ List N homes" showed every home instead of the group (the
-   floating button, which says "Full list" while a group is open, cleared the group as it switched to the list).
-2. Map groups only where pins overlap when zoomed in: grouping distance 50 px far out (zoom 12 and below, as before),
-   36 at 13, 24 at 14, 18 from 15 in (was 50, then 34 from 15). Neighborhoods show each home's price; towers and
-   next-door houses still group. Same-building homes keep one building pin at every zoom.
+Nothing yet.
 
 Not a site change (already active, no deploy needed): the daily site check on GitHub
 (.github/workflows/site-check.yml) runs the smoke test against itoured.com at 11:23 UTC, opens or updates a
@@ -54,7 +50,9 @@ Not a site change (already active, no deploy needed): the daily site check on Gi
 Held back by the owner (Dec 10): the rental income filter (reported rent and gross yield; must now use index schema 9, since 8 went out with the auction flag),
 commit 7569754, pending the owner's IDX research. See knowledge/idx-compliance-expert/open-questions.md.
 
-(Last deploy, Dec 20 2026: the map keeps its view when filters change, map groups "☰ List N homes" with "← Full list"
+(Last deploy, Dec 20 2026, second: map groups only where pins overlap when zoomed in (grouping distance 50 px at zoom
+12 and below, 36 at 13, 24 at 14, 18 from 15 in), and the phone fix for "☰ List N homes" (it showed every home).
+Before that, Dec 20 2026: the map keeps its view when filters change, map groups "☰ List N homes" with "← Full list"
 and a "Full list" floating button while a group is open (Spanish Map / List), and Admin > Visits (anonymous visit steps,
 where visits end and what was open, problems, load speed, how visits started; privacy page "Visit steps").
 Before that, Dec 19 2026, second: listing page "Your search" highlights with a Highlight switch (MoreDetails in listing
@@ -109,6 +107,7 @@ Deploy log (billing period from Dec 12, 2026):
 - Dec 19 2026 (geocheck schedule fix, faster loading, saved searches on phones, type of sale filter, report a problem)
 - Dec 19 2026, second (listing page highlights, Must / Optional features, "nice to have" in search and chat)
 - Dec 20 2026 (map keeps its view, map group list and Full list, Admin > Visits)
+- Dec 20 2026, second (map groups only where pins overlap when zoomed in, List N homes fix on phones)
 
 Previous period (to Dec 11): Nov 25, Nov 26, Nov 27, Dec 3 (x2), Dec 9 (x2), Dec 10 (x3), Dec 11 (x2).
 
