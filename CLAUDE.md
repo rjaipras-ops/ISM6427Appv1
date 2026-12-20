@@ -41,19 +41,7 @@ own phone before a batch goes live.
 
 ## Pending for the next deploy
 
-1. The map stays where the buyer put it when a filter is removed or added (it used to zoom back out to all results);
-   it moves only when the place changes (city, ZIP, county or commute area).
-2. Map groups: when a group is fanned out, "☰ List N homes" sits next to "✕ Close group" and shows only that group's
-   homes in the list (a "Map group: N homes" bar with "← Full list" and a "Map group (N)" chip bring every home back;
-   not saved with the search; a new place or Reset clears it). On phones both buttons sit right of the zoom buttons,
-   and the floating "List" button says "Full list" while a group is open (so it isn't confused with "List N homes").
-   Also: Spanish for the phone "Map" / "List" button.
-3. Admin > Visits: anonymous visit steps (js/journey.js, js/visits.js, netlify/lib/journey.mjs, sent to /api/insights):
-   how far visits get (saw homes, opened a home, opened / sent a tour request, phone vs computer), where visits
-   ended and what was open then (tour form, sign-in, 0 results, still loading...), problems during visits, how fast
-   the first homes showed, how visits started (kind of site only). Owner's admin devices, Global Privacy Control,
-   preview copies and bots aren't counted. Privacy page "Visit steps" bullet (updated Dec 20). Reviewed by the
-   privacy and security reviewers (fixes made: take-backs need a new end, wording).
+Nothing yet.
 
 Not a site change (already active, no deploy needed): the daily site check on GitHub
 (.github/workflows/site-check.yml) runs the smoke test against itoured.com at 11:23 UTC, opens or updates a
@@ -62,7 +50,10 @@ Not a site change (already active, no deploy needed): the daily site check on Gi
 Held back by the owner (Dec 10): the rental income filter (reported rent and gross yield; must now use index schema 9, since 8 went out with the auction flag),
 commit 7569754, pending the owner's IDX research. See knowledge/idx-compliance-expert/open-questions.md.
 
-(Last deploy, Dec 19 2026, second: listing page "Your search" highlights with a Highlight switch (MoreDetails in listing
+(Last deploy, Dec 20 2026: the map keeps its view when filters change, map groups "☰ List N homes" with "← Full list"
+and a "Full list" floating button while a group is open (Spanish Map / List), and Admin > Visits (anonymous visit steps,
+where visits end and what was open, problems, load speed, how visits started; privacy page "Visit steps").
+Before that, Dec 19 2026, second: listing page "Your search" highlights with a Highlight switch (MoreDetails in listing
 details for "Keyword found in …"), Must / Optional features in Filters, and the search box, AI search and chat reading
 "nice to have" as Optional, plus the pre-deploy fixes (bonus room wording, re-ticked feature is a Must, faster Optional
 ranking, no wrong keyword line while loading). Run the AI test set after it (3 new "nice to have" cases).
@@ -113,6 +104,7 @@ Deploy log (billing period from Dec 12, 2026):
 - Dec 18 2026 (reviewer levels and badges, iToured video, wrong MLS map points hidden)
 - Dec 19 2026 (geocheck schedule fix, faster loading, saved searches on phones, type of sale filter, report a problem)
 - Dec 19 2026, second (listing page highlights, Must / Optional features, "nice to have" in search and chat)
+- Dec 20 2026 (map keeps its view, map group list and Full list, Admin > Visits)
 
 Previous period (to Dec 11): Nov 25, Nov 26, Nov 27, Dec 3 (x2), Dec 9 (x2), Dec 10 (x3), Dec 11 (x2).
 
