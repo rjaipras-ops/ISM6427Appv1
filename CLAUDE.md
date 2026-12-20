@@ -41,7 +41,11 @@ own phone before a batch goes live.
 
 ## Pending for the next deploy
 
-Nothing yet.
+1. Fix (live bug from the Dec 20 deploy): on phones "☰ List N homes" showed every home instead of the group (the
+   floating button, which says "Full list" while a group is open, cleared the group as it switched to the list).
+2. Map groups only where pins overlap when zoomed in: grouping distance 50 px far out (zoom 12 and below, as before),
+   36 at 13, 24 at 14, 18 from 15 in (was 50, then 34 from 15). Neighborhoods show each home's price; towers and
+   next-door houses still group. Same-building homes keep one building pin at every zoom.
 
 Not a site change (already active, no deploy needed): the daily site check on GitHub
 (.github/workflows/site-check.yml) runs the smoke test against itoured.com at 11:23 UTC, opens or updates a

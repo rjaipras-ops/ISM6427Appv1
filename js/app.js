@@ -1204,6 +1204,8 @@ function fitToResults() {
   map.fitBounds(L.latLngBounds(rows.map((l) => [l.Latitude, l.Longitude])), { padding: [40, 40], maxZoom: 14 });
 }
 let map, markerLayer, markers = new Map(), galleryMaps = [];
+// Grouping distance in screen pixels per zoom (see the cluster layer in initMap).
+const clusterRadius = (z) => (z <= 12 ? 50 : z === 13 ? 36 : z === 14 ? 24 : 18);
 function initMap() {
   if (!window.L) { // map library failed to load: keep search usable without it
     $("#map").innerHTML = `<p class="muted" style="padding:20px">Map unavailable.</p>`;
@@ -1238,11 +1240,13 @@ function initMap() {
     };
     L.MarkerCluster.prototype._fanOrdered = true;
   }
-  // Cluster nearby pins so tens of thousands of listings stay fast. Zoomed in, only pins that would cover each
-  // other are grouped (a smaller radius), so no pin hides under another.
+  // Cluster nearby pins so tens of thousands of listings stay fast. Far out (a city or more on screen) nearby
+  // pins are grouped; from neighborhood zoom in, only pins that would sit on top of each other are (about a
+  // price pin's height apart), so the map shows each home and groups mean "these overlap". Homes at the same
+  // spot (units of one building) share one building pin at every zoom.
   markerLayer = (L.markerClusterGroup
     ? L.markerClusterGroup({
-        chunkedLoading: true, maxClusterRadius: (z) => (z >= 15 ? 34 : 50), showCoverageOnHover: false,
+        chunkedLoading: true, maxClusterRadius: clusterRadius, showCoverageOnHover: false,
         chunkProgress: (processed, total) => { if (processed >= total && total === markersExpect && markersDone) { const f = markersDone; markersDone = null; f(); } },
         spiderfyOnMaxZoom: true, zoomToBoundsOnClick: false, spiderfyDistanceMultiplier: 2.2,
         spiderLegPolylineOptions: { weight: 0, opacity: 0 }, // replaced by lines from each home's real spot
@@ -1296,6 +1300,7 @@ function initMap() {
     if (!fanIds.length) return;
     S.group = new Set(fanIds);
     map.closePopup(); markerLayer.unspiderfy?.();
+    fanOpen = false; mapBtnLabel(); // the group closes with an animation: don't let the phone button read it as "Full list"
     renderResults({ fitMap: false });
     if ($("#view-search").classList.contains("show-map")) $("#mobileMapBtn").click(); // phones: show the list
     $(".list-wrap")?.scrollTo?.(0, 0); window.scrollTo(0, 0);
