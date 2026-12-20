@@ -51,7 +51,8 @@ Held back by the owner (Dec 10): the rental income filter (reported rent and gro
 commit 7569754, pending the owner's IDX research. See knowledge/idx-compliance-expert/open-questions.md.
 
 (Last deploy, Dec 20 2026, fourth: faster first load (/api/idx/starter sends the first ~120 homes and the linked
-listing while the full file loads behind; the saved copy is written 3 s after loading). Check: live smoke and a live timing run.
+listing while the full file loads behind; the saved copy is written 3 s after loading). Live after deploy (iPhone 13, CPU 4x, 4G): first homes 3.4-4.2 s
+(was 9-9.5), return visits 2.2-2.4 s (was 4.9), listing from a link 2.4 s (was 7.5-8.1); live smoke passed.
 Before that, Dec 20 2026, third: the tour request fix (Netlify registers the "contact" form; backup to Admin > Leads
 when Netlify Forms fails; the daily site check posts a test form), floor filters (index schema 9 re-pull, about 20
 minutes), smarter address search, HOA not given, wrong-map-point listings viewable without a pin, and the
