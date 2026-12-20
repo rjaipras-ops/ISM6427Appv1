@@ -41,13 +41,17 @@ own phone before a batch goes live.
 
 ## Pending for the next deploy
 
-Nothing yet.
+1. Floor filters (Filters > Unit floor): Ground floor, No units above (top-floor condos, and all townhouses and villas),
+   Floor range (condos) and Corner / end unit; "Unit floor 3 of 8" and "Unit" on listing pages, "floor 3" on condo cards;
+   the search box, AI search and chat understand "ground floor", "top floor", "no units above", "10th floor or higher",
+   "corner unit". New feed fields (Unit Floor #, Unit Description) and index schema 9, so the first sync after the deploy
+   re-pulls every listing (about 20 minutes; floors fill in as it runs).
 
 Not a site change (already active, no deploy needed): the daily site check on GitHub
 (.github/workflows/site-check.yml) runs the smoke test against itoured.com at 11:23 UTC, opens or updates a
 "Site check failed" issue (mentioning the owner) when anything fails and closes it when the site passes again.
 
-Held back by the owner (Dec 10): the rental income filter (reported rent and gross yield; must now use index schema 9, since 8 went out with the auction flag),
+Held back by the owner (Dec 10): the rental income filter (reported rent and gross yield; must now use index schema 10, since 9 goes out with the floor filters),
 commit 7569754, pending the owner's IDX research. See knowledge/idx-compliance-expert/open-questions.md.
 
 (Last deploy, Dec 20 2026, second: map groups only where pins overlap when zoomed in (grouping distance 50 px at zoom

@@ -4,7 +4,7 @@ import {
   PRICE_STEPS, SQFT_STEPS, LOT_STEPS, LOT_LABELS, HOME_TYPES, SEGMENTS, DRAWER_KEYS,
   defaults, matches, sortListings, toQuery, fromQuery, chipsFor, shortMoney, cutPct, annotateArea, MOTIVATED_PHRASES,
   setCommuteArea, commuteArea, COMMUTE_MODES, setSchoolGrades, schoolGradesLoaded, SCHOOL_COUNTIES,
-  PHRASE_FILTERS, setPhraseKeys, phraseKeysLoaded, searchChecks, keywordTerms, OPT_KEYS, optKeys, optScore,
+  PHRASE_FILTERS, setPhraseKeys, phraseKeysLoaded, searchChecks, keywordTerms, OPT_KEYS, optKeys, optScore, floorInfo,
 } from "./filters.js";
 import { monthlyCost, parseMoney, PAY_DEFAULTS } from "./payment.js";
 import { reviewerStats, firstReviews, isFirstToTour, LEVELS, BADGES, POINTS, MAX_HELPFUL_PER_REVIEW, MAX_REVIEWS_PER_DAY, nextStepText } from "./reviewer.js";
@@ -908,7 +908,7 @@ function wireEvents() {
       const b = e.target.closest("button"); if (!b) return;
       const key = seg.dataset.seg;
       const v = b.dataset.v;
-      setFilters({ [key]: key === "stories" ? v : v === "" ? null : Number(v) });
+      setFilters({ [key]: key === "stories" || key === "floorPos" ? v : v === "" ? null : Number(v) });
     });
   }
 
@@ -1549,6 +1549,14 @@ function factsHTML(l, where) {
   return `${units}<span data-f="bedsMin">${n(l.BedroomsTotal)} ${b[0]}${total}</span><span data-f="bathsMin">${n(l.BathroomsTotalInteger)} ${b[1]}${total}</span><span data-f="sqftMin">${l.LivingArea ? `<b>${fmtN(l.LivingArea)}</b>` : n(null)} sqft</span>`;
 }
 
+// Condo unit floor: "3 of 8", with "top floor" / "ground floor" (listing page); "floor 3" on cards.
+function floorFact(l) {
+  const fl = floorInfo(l);
+  if (!fl?.floor) return "";
+  const where = fl.ground ? (isEs ? "planta baja" : "ground floor") : fl.top ? (isEs ? "último piso" : "top floor") : "";
+  return `${fl.floor}${fl.of ? ` ${isEs ? "de" : "of"} ${fl.of}` : ""}${where ? ` <span class="muted">· ${where}</span>` : ""}`;
+}
+
 function cardHTML(l, { compact = false } = {}) {
   const s = S.summaries[l.ListingId];
   const saved = S.saved.has(l.ListingId);
@@ -1561,7 +1569,7 @@ function cardHTML(l, { compact = false } = {}) {
     </div>
     <div class="card-body">
       <div class="price">${fmt$(l.ListPrice)}${l.demo.PriceReduced && !compact ? `<s>${fmt$(l.demo.OriginalListPrice)}</s>` : ""}${compact ? "" : `<span class="est-pay" title="Estimated monthly cost: ${S.f.payDown ?? 20}% down, ${S.f.payRate ?? PAY_DEFAULTS.rate}% 30-yr, plus est. taxes, insurance and HOA">Est. ${fmt$(monthlyCost(l, { down: S.f.payDown, rate: S.f.payRate }).total)}/mo</span>`}</div>
-      <div class="facts">${factsHTML(l, "card")}${compact ? "" : `<span>${l.PropertyType}</span>`}</div>
+      <div class="facts">${factsHTML(l, "card")}${compact ? "" : `<span>${l.PropertyType}${l.PropertyType === "Condo" && l.demo.UnitFloor ? `<span class="card-floor" data-f="floorPos"> · floor ${l.demo.UnitFloor}</span>` : ""}</span>`}</div>
       ${!compact && optScores.has(l.ListingId) ? `<span class="opt-tag${optScores.get(l.ListingId) ? "" : " none"}" title="Optional features this home has">${optScores.get(l.ListingId)}/${optKeys(S.f).size} optional</span>` : ""}
       ${!compact && S.f.softQ && soft.q === S.f.softQ && soft.keys?.has(l.ListingId) ? `<span class="mention-tag" title="The listing description mentions it. Check the listing.">Mentions ${esc(S.f.softLabel || "your request")}</span>` : ""}
       <p class="addr">${esc(l.UnparsedAddress)}</p>
@@ -1992,7 +2000,9 @@ function renderDetail(l) {
     l.PricePerSqFt && ["Price / sqft", fmt$(l.PricePerSqFt)],
     ["HOA", d.AssociationFee ? `${fmt$(d.AssociationFee)}/mo` : "None listed"],
     ["Garage", d.GarageSpaces ? `${d.GarageSpaces} space${d.GarageSpaces > 1 ? "s" : ""}` : "None listed"],
-    d.StoriesTotal && ["Stories", d.StoriesTotal],
+    d.StoriesTotal && [l.PropertyType === "Condo" ? "Stories (building)" : "Stories", d.StoriesTotal],
+    floorFact(l) && ["Unit floor", floorFact(l)],
+    d.UnitDescription && ["Unit", esc(d.UnitDescription)],
     d.DaysOnMarket != null && ["Days on market", d.DaysOnMarket],
     ["County", l.County],
     d.TaxAnnualAmount && ["Annual taxes (per listing)", fmt$(d.TaxAnnualAmount)],
@@ -3114,7 +3124,8 @@ const FEATURE_LABELS = { pool: "Pool", waterfront: "Waterfront", view: "View", f
   priceReduced: "Price reduced", openHouse: "Open house", foreclosure: "Foreclosure", virtualTour: "Virtual tour", hideSenior: "Hide 55+ communities",
   shortSale: "Short sale", auction: "Auctions only", hideAuction: "Hide auctions", seniorOnly: "55+ communities only", noPool: "No pool", petsOk: "Pets allowed (description)", rentalsOk: "Rentals allowed (description)", assumable: "Assumable loan (description)",
   schoolA: "Zoned for A-rated schools", schoolB: "Zoned for A/B-rated schools", view_ocean: "Ocean view", view_water: "Water view", view_golf: "Golf view", view_city: "City view", commute: "Commute time",
-  reviewedOnly: "Has tour reviews", noHoa: "No HOA", belowArea: "Priced below area", motivated: "Motivated seller wording", hideOverpriced: "Hide likely overpriced" };
+  reviewedOnly: "Has tour reviews", noHoa: "No HOA", belowArea: "Priced below area", motivated: "Motivated seller wording", hideOverpriced: "Hide likely overpriced",
+  floor_ground: "Ground floor", floor_top: "No units above", floorRange: "Floor range", corner: "Corner unit" };
 /* Site health: visitors' browser errors (js/errlog.js -> netlify/lib/errors.mjs), the AI second look and the
    MLS feed, in one place for the site owner. The daily site check's results are on GitHub (Actions tab). */
 const PAGE_NAMES = { search: "Search", listing: "Listing page", saved: "Saved homes", reviews: "My reviews", lookup: "Look up", admin: "Admin", map: "View on iToured map", page: "Other page", other: "Other" };
@@ -3701,7 +3712,7 @@ addEventListener("resize", () => fitRemarks());
 // ✗ (it doesn't) or ? (not known), and the matching parts of the page are tinted; keyword-search words are
 // marked in the text. One switch turns the highlighting off (remembered on the device).
 // Which filter each key fact or construction item answers, by its English label (set before translation).
-const HL_FACT = { "Property type": "types", "Year built": "yearMin", "Lot size": "lotMin", HOA: "hoaMax", Garage: "garageMin",
+const HL_FACT = { "Unit floor": "floorPos", Unit: "corner", "Property type": "types", "Year built": "yearMin", "Lot size": "lotMin", HOA: "hoaMax", Garage: "garageMin",
   Stories: "stories", "Stories (building)": "stories", "Days on market": "domMax", "Days listed": "domMax", County: "counties",
   Construction: "cbs", "Storm protection": "impactWindows", Windows: "impactWindows" };
 // Other parts of the page a filter is about.

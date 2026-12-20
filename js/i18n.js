@@ -82,7 +82,10 @@ export const ES = {
   "Monthly payment": "Pago mensual", "Down": "Inicial", "Rate": "Tasa",
   "30-yr loan · includes est. taxes, insurance & HOA": "Préstamo a 30 años · incluye impuestos, seguro y HOA estimados",
   "Home size (sq ft)": "Tamaño de la casa (pies²)", "Lot size": "Tamaño del terreno", "Home age (year built)": "Antigüedad (año de construcción)",
-  "Max HOA fee / month": "Cuota máxima de HOA al mes", "Days on market": "Días en el mercado", "Stories": "Pisos", "Garage spaces": "Espacios de garaje",  "Minimum photos": "Mínimo de fotos",
+  "Max HOA fee / month": "Cuota máxima de HOA al mes", "Days on market": "Días en el mercado", "Stories": "Pisos", "Garage spaces": "Espacios de garaje", "Unit floor": "Piso de la unidad", "Unit": "Unidad", "Floor": "Piso", "Ground floor": "Planta baja", "No units above": "Sin unidades arriba",
+  "Corner / end unit": "Unidad de esquina / extremo", "Corner unit": "Unidad de esquina",
+  "Condos: from the unit floor and building stories in the listing. Townhouses and villas count as no units above (one-story ones as ground floor too). Floor range is for condos. Agents type these in: confirm before you make an offer.":
+    "Condominios: según el piso de la unidad y los pisos del edificio que indica el anuncio. Los townhouses y villas cuentan como sin unidades arriba (los de un piso, también como planta baja). El rango de pisos es solo para condominios. Los agentes escriben estos datos: confírmelos antes de hacer una oferta.",  "Minimum photos": "Mínimo de fotos",
   "Why review a home you toured: 30 seconds.": "Por qué reseñar una vivienda que visitó (video en inglés, 30 segundos).",
   "Visitor": "Visitante", "Scout": "Explorador", "Contributor": "Colaborador", "Top Reviewer": "Reseñador destacado",
   "1 published tour review": "1 reseña de visita publicada", "5 published tour reviews": "5 reseñas de visitas publicadas",
@@ -424,6 +427,8 @@ export const PATTERNS = [
   [/^Seller signals \((\d+)\)$/, "Señales del vendedor ($1)"],
   [/^Home type \((\d+)\)$/, "Tipo de vivienda ($1)"],
   [/^(\d+) counties$/, "$1 condados"],
+  [/^· floor (\d+)$/, "· piso $1"], [/^Floor (\d+)\+$/, "Piso $1+"], [/^Floor (\d+) or lower$/, "Piso $1 o más bajo"],
+  [/^Floor (\d+)–(\d+)$/, "Piso $1–$2"], [/^Floor (\d+)$/, "Piso $1"],
   [/^(.+) County$/, "Condado de $1"],
 ];
 

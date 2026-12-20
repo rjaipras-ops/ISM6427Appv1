@@ -15,6 +15,7 @@ export const SEGMENTS = {
   bathsMin: [["", "Any"], ["1", "1+"], ["2", "2+"], ["3", "3+"], ["4", "4+"]],
   domMax: [["", "Any"], ["1", "New (24h)"], ["7", "7 days"], ["14", "14 days"], ["30", "30 days"]],
   stories: [["", "Any"], ["single", "Single story"], ["multi", "Multi-story"]],
+  floorPos: [["", "Any"], ["ground", "Ground floor"], ["top", "No units above"]],
   garageMin: [["", "Any"], ["1", "1+"], ["2", "2+"], ["3", "3+"]],
   photosMin: [["", "Any"], ["5", "5+"], ["10", "10+"], ["20", "20+"], ["30", "30+"]],
   cutMin: [["", "Any"], ["5", "5%+"], ["10", "10%+"], ["15", "15%+"], ["20", "20%+"]],
@@ -120,16 +121,16 @@ const BOOL_KEYS = [
   "pool", "waterfront", "view", "fireplace", "centralAir", "basement", "gated", "solar", "ev",
   "impactWindows", "boatDock", "oceanAccess", "golf", "noFloodZone", "cbs", "str",
   "belowArea", "motivated", "hideOverpriced", "seniorOnly", "shortSale", "noPool", "petsOk", "rentalsOk", "assumable", "awayBusy",
-  "auction", "hideAuction",
+  "auction", "hideAuction", "corner",
 ];
-const NUM_KEYS = ["parkMax", "commuteMin", "cutMin", "priceMin", "priceMax", "bedsMin", "bathsMin", "sqftMin", "sqftMax", "lotMin", "lotMax", "yearMin", "yearMax", "hoaMax", "domMax", "garageMin", "photosMin", "minRating", "payMax", "payDown", "payRate"];
+const NUM_KEYS = ["floorMin", "floorMax", "parkMax", "commuteMin", "cutMin", "priceMin", "priceMax", "bedsMin", "bathsMin", "sqftMin", "sqftMax", "lotMin", "lotMax", "yearMin", "yearMax", "hoaMax", "domMax", "garageMin", "photosMin", "minRating", "payMax", "payDown", "payRate"];
 
 export function defaults() {
   return {
     q: "", keyword: "", sort: "relevant", types: [], counties: [], stories: "",
     priceMin: null, priceMax: null, bedsMin: null, bathsMin: null,
     sqftMin: null, sqftMax: null, lotMin: null, lotMax: null, yearMin: null, yearMax: null,
-    hoaMax: null, domMax: null, garageMin: null, photosMin: null, minRating: null, payMax: null, payDown: null, payRate: null,
+    hoaMax: null, domMax: null, garageMin: null, floorPos: "", floorMin: null, floorMax: null, corner: false, photosMin: null, minRating: null, payMax: null, payDown: null, payRate: null,
     statusActive: true, statusContingent: true, statusPending: false,
     reviewedOnly: false, openHouse: false, priceReduced: false, newConstruction: false,
     foreclosure: false, shortSale: false, auction: false, hideAuction: false, virtualTour: false, hideSenior: false, seniorOnly: false,
@@ -163,7 +164,7 @@ export const DRAWER_KEYS = [
   "pool", "waterfront", "view", "fireplace", "centralAir", "basement", "gated", "solar", "ev", "minRating", "keyword",
   "impactWindows", "boatDock", "oceanAccess", "golf", "noFloodZone", "cbs", "str", "schoolGrade",
   "shortSale", "seniorOnly", "noPool", "viewKind", "petsOk", "rentalsOk", "assumable", "parkMax", "awayBusy",
-  "auction", "hideAuction",
+  "auction", "hideAuction", "floorPos", "floorMin", "floorMax", "corner",
 ];
 
 // One spelling for common abbreviations, applied to both the search and the listing ("ft lauderdale",
@@ -171,6 +172,19 @@ export const DRAWER_KEYS = [
 const CANON = { saint: "st", ft: "fort", pt: "port", mt: "mount" };
 const norm = (s) => String(s || "").toLowerCase().replace(/[^a-z0-9 ]/g, " ").replace(/\s+/g, " ").trim()
   .split(" ").map((w) => CANON[w] || w).join(" ");
+
+/* ---------- unit floor ---------- */
+// Condos: the unit's floor (MLS "Unit Floor #", checked when the listings are pulled) and the building's
+// stories: floor 1 is the ground floor, the top floor has no unit above it. Townhouses and villas have no
+// unit above them; a one-story one is also on the ground floor. Other homes (and condos with no floor
+// given) are null, so a floor filter leaves them out.
+export function floorInfo(l) {
+  const d = l.demo || {};
+  if (l.PropertyType === "Townhouse") return { floor: null, of: null, ground: d.StoriesTotal === 1, top: true };
+  if (l.PropertyType !== "Condo" || !d.UnitFloor) return null;
+  const of = d.StoriesTotal || null;
+  return { floor: d.UnitFloor, of, ground: d.UnitFloor === 1, top: !!of && d.UnitFloor === of };
+}
 
 /* ---------- commute area (set by the page once /api/commute answers) ---------- */
 let commuteRings = null;
@@ -251,6 +265,15 @@ export function matches(l, f, summary, kwKeys, motivatedKeys) {
   if (f.stories === "single" && d.StoriesTotal !== 1) return false;
   if (f.stories === "multi" && d.StoriesTotal < 2) return false;
   if (f.garageMin != null && d.GarageSpaces < f.garageMin) return false;
+  if (f.floorPos || f.floorMin != null || f.floorMax != null) {
+    const fl = floorInfo(l);
+    if (!fl) return false;
+    if (f.floorPos === "ground" && !fl.ground) return false;
+    if (f.floorPos === "top" && !fl.top) return false;
+    if (f.floorMin != null && !(fl.floor >= f.floorMin)) return false;
+    if (f.floorMax != null && !(fl.floor <= f.floorMax)) return false;
+  }
+  if (f.corner && !d.CornerUnit) return false;
   if (f.photosMin != null && !((l.photoCount || 0) >= f.photosMin)) return false; // photo count from the MLS feed
 
   if (f.openHouse && !d.OpenHouse) return false;
@@ -365,6 +388,7 @@ export function fromQuery(qs) {
   }
   if (!["A", "B"].includes(f.schoolGrade)) f.schoolGrade = "";
   if (!(f.viewKind in VIEW_KINDS)) f.viewKind = "";
+  if (!["ground", "top"].includes(f.floorPos)) f.floorPos = "";
   f.softQ = String(f.softQ || "").slice(0, 300); f.softLabel = String(f.softLabel || "").slice(0, 40);
   if (!(f.schoolLevel in SCHOOL_LEVELS)) f.schoolLevel = "";
   f.opt = String(f.opt || "").split(",").filter((k) => OPT_KEYS.includes(k)).join(",");
@@ -404,6 +428,9 @@ export function chipsFor(f) {
   if (f.domMax != null) add(f.domMax === 1 ? "New listings" : `≤ ${f.domMax} days listed`, { domMax: null });
   if (f.stories) add(f.stories === "single" ? "Single story" : "Multi-story", { stories: "" });
   if (f.garageMin != null) add(`${f.garageMin}+ garage`, { garageMin: null });
+  if (f.floorPos) add(f.floorPos === "ground" ? "Ground floor" : "No units above", { floorPos: "" });
+  if (f.floorMin != null || f.floorMax != null)
+    add(f.floorMax == null ? `Floor ${f.floorMin}+` : f.floorMin == null ? `Floor ${f.floorMax} or lower` : f.floorMin === f.floorMax ? `Floor ${f.floorMin}` : `Floor ${f.floorMin}–${f.floorMax}`, { floorMin: null, floorMax: null });
   if (f.photosMin != null) add(`${f.photosMin}+ photos`, { photosMin: null });
   const flags = {
     openHouse: "Open house", priceReduced: "Price reduced", newConstruction: "New construction",
@@ -412,7 +439,7 @@ export function chipsFor(f) {
     pool: "Pool", waterfront: "Waterfront", view: "View", fireplace: "Fireplace", centralAir: "Central air",
     basement: "Basement", gated: "Gated", solar: "Solar", ev: "EV charging", reviewedOnly: "Has tour reviews",
     impactWindows: "Impact windows", boatDock: "Boat dock", oceanAccess: "Ocean access", golf: "Golf community", noFloodZone: "Outside flood zone",
-    cbs: "CBS", str: "STR allowed",
+    cbs: "CBS", str: "STR allowed", corner: "Corner unit",
   };
   for (const [k, label] of Object.entries(flags)) if (f[k]) add(opt.has(k) ? `${label} (optional)` : label, { [k]: false });
   if (f.viewKind && VIEW_KINDS[f.viewKind]) add(VIEW_KINDS[f.viewKind][1], { viewKind: "" });
@@ -452,7 +479,8 @@ export function searchChecks(l, f, { summary = null, kwKeys = null, motivatedKey
     if ((key === "parkMax" || key === "awayBusy") && !d.PlacesKnown) ok = null;
     if (key === "keyword" && !ok && !kwKeys) ok = null;
     if (key === "motivated" && !motivatedKeys) ok = null;
-    out.push({ label: c.label, key: key === "viewKind" ? "view" : key, ok });
+    if ((key === "floorPos" || key === "floorMin") && l.PropertyType === "Condo" && !d.UnitFloor) ok = null; // floor not given
+    out.push({ label: c.label, key: key === "viewKind" ? "view" : key === "floorMin" ? "floorPos" : key, ok });
   }
   // "Any of" filters (counties, home types, types of sale): show the ones the home meets, or all of them if none.
   const group = (k) => (k === "foreclosure" || k === "shortSale" || k === "auction" ? "sale" : k === "counties" || k === "types" ? k : null);

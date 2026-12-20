@@ -69,6 +69,15 @@ export function mockRecords() {
       ModificationTimestamp: now, PhotosChangeTimestamp: now, PhotosCount: 3,
       InternetEntireListingDisplayYN: true, InternetAddressDisplayYN: true,
       Media: sampleMedia(l),
+      // Condos: a building height, a unit floor and some corner units, so the floor filters can be tried.
+      ...(l.PropertyType === "Condo" ? (() => {
+        const stories = [3, 4, 8, 12, 25][n % 5];
+        return {
+          StoriesTotal: stories,
+          General_sp_Property_sp_Information_co_Unit_sp_Floor_sp__pound_2: n % 4 === 0 ? stories : ((n * 7) % stories) + 1,
+          Unit_sp_Description_co_Unit_sp_Description: n % 3 === 0 ? "Corner/End Unit" : "Interior Hallway",
+        };
+      })() : {}),
     };
   });
 }

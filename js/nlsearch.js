@@ -216,6 +216,28 @@ export function parseSearch(text, { cities = [], counties = [] } = {}) {
   if (take(/\b(single|one|1)[- ]stor(y|ey)\b|\branch( style)?\b/)) hit({ stories: "single" }, "Single story");
   else if (take(/\b(two|2|three|3|multi)[- ]stor(y|ey)\b/)) hit({ stories: "multi" }, "Multi-story");
 
+  // ----- unit floor (condos by their floor; townhouses and villas count as no units above) -----
+  // "First floor master" is a bedroom, not a ground-floor unit.
+  const ORD = { first: 1, second: 2, third: 3, fourth: 4, fifth: 5, sixth: 6, seventh: 7, eighth: 8, ninth: 9, tenth: 10 };
+  const FL = String.raw`(\d{1,2}|first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth)(?:st|nd|rd|th)?`;
+  const flNum = (s) => ORD[s] ?? +s;
+  if ((m = take(new RegExp(String.raw`\b(?:on )?(?:the )?${FL} (?:floor|fl|level) (?:or |and )(?:higher|above|up)\b|\b(?:floor|level) (\d{1,2})\s?(?:\+|or higher|or above|and up)`)))) {
+    const n = flNum(m[1] ?? m[2]); if (n >= 1 && n <= 100) hit({ floorMin: n }, `Floor ${n}+`);
+  } else if ((m = take(new RegExp(String.raw`\babove the ${FL} (?:floor|level)\b`)))) {
+    const n = flNum(m[1]) + 1; if (n <= 100) hit({ floorMin: n }, `Floor ${n}+`);
+  }
+  if ((m = take(new RegExp(String.raw`\b(?:on )?(?:the )?${FL} (?:floor|fl|level) (?:or |and )(?:lower|below|down)\b`)))) {
+    const n = flNum(m[1]); if (n >= 1) hit({ floorMax: n }, `Floor ${n} or lower`);
+  } else if ((m = take(new RegExp(String.raw`\bbelow the ${FL} (?:floor|level)\b`)))) {
+    const n = flNum(m[1]) - 1; if (n >= 1) hit({ floorMax: n }, `Floor ${n} or lower`);
+  }
+  const TOP_RE = /\b(top|highest|uppermost) (floor|level)( units?)?\b|\bno (units?|one|body|neighbou?rs?|apartments?|condos?) (above|upstairs|over ?head)\b|\bnobody (above|upstairs)\b|\bsin (unidades|vecinos) arriba\b|\bu?ltimo piso\b/;
+  let top = false;
+  while (take(TOP_RE)) top = true; // "top floor, no units above" is one wish
+  if (top) hit({ floorPos: "top" }, "No units above");
+  else if (take(/\b(ground|first|1st|bottom)[- ](floor|level)\b(?! (master|primary|owner|bed|bedroom|suite|bath|guest|office|den|laundry))( units?)?|\bplanta baja\b|\bprimer piso\b/)) hit({ floorPos: "ground" }, "Ground floor");
+  if (take(/\b(corner|end)[- ]units?\b|\bunidad (de )?esquina\b/)) hit({ corner: true }, "Corner unit");
+
   // ----- price -----
   const P = { assumeThousands: true };
   if ((m = take(new RegExp(String.raw`\b(?:between|from)\s?${MONEY}\s?(?:and|to|-)\s?${MONEY}`))) || (m = take(new RegExp(String.raw`${MONEY}\s?(?:to|-)\s?${MONEY}`)))) {

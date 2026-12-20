@@ -110,6 +110,18 @@ export function bedsBaths(rec, type) {
   return { beds, baths, units: type === "Multi-Family" ? units : null };
 }
 
+/**
+ * Condo unit floor from the MLS "Unit Floor #" (typed by the listing agent). A number above the building's
+ * stories (when that's 2 or more), or above 100, is an entry mistake (often the unit number) and is left out.
+ */
+export function unitFloor(rec, type) {
+  if (type !== "Condo") return null;
+  const n = num(rec.General_sp_Property_sp_Information_co_Unit_sp_Floor_sp__pound_2);
+  if (!Number.isInteger(n) || n < 1 || n > 100) return null;
+  const stories = Number(rec.StoriesTotal) || 0;
+  return stories >= 2 && n > stories ? null : n;
+}
+
 /** Full listing (for the detail view). Returns null if the listing may not be displayed. */
 export function normalizeListing(rec, { syncedAt } = {}) {
   if (rec.InternetEntireListingDisplayYN === false) return null; // seller opted out of internet display
@@ -189,6 +201,10 @@ export function normalizeListing(rec, { syncedAt } = {}) {
       CentralAir: /central/i.test(cooling),
       GarageSpaces: Number(rec.GarageSpaces) || 0,
       Units: bb.units,
+      // Condos: floor of the unit, and corner / end unit (MLS unit description). See unitFloor.
+      UnitFloor: unitFloor(rec, type),
+      CornerUnit: /corner|end unit/i.test(list(rec.Unit_sp_Description_co_Unit_sp_Description)),
+      UnitDescription: list(rec.Unit_sp_Description_co_Unit_sp_Description) || null,
       Basement: false,
       SeniorCommunityYN: yes(rec.SeniorCommunityYN) || yes(rec.General_sp_Property_sp_Information_co_Senior_sp_Community_sp_YN),
       // MLS "special listing conditions". An auction is its own type of sale; a bank-owned home sold at

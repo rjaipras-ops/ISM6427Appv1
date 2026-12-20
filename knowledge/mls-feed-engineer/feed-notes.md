@@ -36,4 +36,15 @@
 - demo.Auction (index flag, schema 8) from SpecialListingConditions /auction/. Foreclosure no longer counts auctions
   and now also matches "Real Estate Owned". Before the change 34 of the 71 live descriptions that mention "auction"
   were flagged Foreclosure (107 foreclosure-flagged in all).
-- The held rental income filter (commit 7569754) also used schema 8: bring it back as 9.
+- The held rental income filter (commit 7569754) also used schema 8: bring it back as 10 (9 is the floor filters).
+
+## Unit floor (Dec 20, 2026)
+- Feed field check (.github/workflows/feed-fields.yml, condo, 50 active condos; `values` input totals pick-list values):
+  `General_sp_Property_sp_Information_co_Unit_sp_Floor_sp__pound_2` (Unit Floor #) on 50 of 50; floors 1 to 40, plus one
+  "1211" (the unit number typed in). `Unit_sp_Description_co_Unit_sp_Description` on 30 (Corner/End Unit 9, Interior
+  Hallway 8, High Rise 8, Exterior Catwalk 4, Studio 3, Garden Apartment 2). EntryLevel / EntryLocation on about 20
+  (mixed values). No CommonWalls field ("no units above / below") in the feed.
+- normalize.mjs unitFloor(): condos only; 1 to 100, and not above StoriesTotal when that is 2 or more. demo.UnitFloor (index
+  column) and demo.CornerUnit (index flag), schema 9. Top floor = UnitFloor equals StoriesTotal (js/filters.js floorInfo).
+- AssociationFee is on all 50 sampled condos (41 monthly, 9 quarterly); about 1.3% of all condos have none (326 of 25,098
+  on Dec 17). `Financial_sp_Information_co_Estimated_sp_Monthly_sp_Assoc_sp_Recurring_sp_Fee3` is on 36 of 50 (not used yet).

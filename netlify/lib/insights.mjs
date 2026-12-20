@@ -12,7 +12,7 @@ const MAX_KEYS = 300; // per table per day
 const BOOLS = ["pool", "waterfront", "view", "fireplace", "centralAir", "basement", "gated", "solar", "ev", "impactWindows",
   "boatDock", "oceanAccess", "golf", "noFloodZone", "cbs", "str", "newConstruction", "priceReduced", "openHouse",
   "foreclosure", "virtualTour", "hideSenior", "reviewedOnly", "belowArea", "motivated", "hideOverpriced",
-  "shortSale", "seniorOnly", "noPool", "petsOk", "rentalsOk", "auction", "hideAuction"];
+  "shortSale", "seniorOnly", "noPool", "petsOk", "rentalsOk", "auction", "hideAuction", "corner"];
 const TYPES = ["Single Family", "Condo", "Townhouse", "Multi-Family", "Mobile/Manufactured", "Land"];
 const PRICE_BUCKETS = [[300e3, "Under $300K"], [500e3, "$300K–$500K"], [750e3, "$500K–$750K"], [1e6, "$750K–$1M"], [2e6, "$1M–$2M"], [Infinity, "$2M+"]];
 // Automated visitors (search engines, link previews, scripts) aren't counted.
@@ -54,6 +54,8 @@ export async function record(ev, { userAgent = "" } = {}) {
     if (["ocean", "water", "golf", "city"].includes(f.viewKind)) bump(d.features, `view_${f.viewKind}`);
     if (typeof f.commuteQ === "string" && f.commuteQ) bump(d.features, "commute");
     if (f.hoaMax === 0) bump(d.features, "noHoa");
+    if (f.floorPos === "ground" || f.floorPos === "top") bump(d.features, `floor_${f.floorPos}`);
+    if (Number(f.floorMin) > 0 || Number(f.floorMax) > 0) bump(d.features, "floorRange");
     const kw = clip(f.keyword, 40).toLowerCase();
     if (kw && !looksPersonal(kw)) bump(d.keywords, kw);
     // Requests the site couldn't turn into a filter ("near the beach"), for the owner's to-do list: only

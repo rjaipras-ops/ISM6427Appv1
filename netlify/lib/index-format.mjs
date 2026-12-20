@@ -10,6 +10,7 @@ export const INDEX_FIELDS = [
   "demo.StandardStatus", "demo.OriginalListPrice", "demo.DaysOnMarket", "demo.YearBuilt", "demo.LotSizeSquareFeet",
   "demo.AssociationFee", "demo.GarageSpaces", "demo.StoriesTotal", "demo.View", "demo.ArchitecturalStyle",
   "demo.Units", // added with schema 7
+  "demo.UnitFloor", // added with schema 9
 ];
 
 // Boolean fields packed into one integer per listing.
@@ -21,9 +22,11 @@ export const INDEX_FLAGS = [
   "demo.Foreclosure", "demo.ShortSale", "demo.CBS", "demo.ShortTermRental",
   "demo.SolarPanels", "demo.EVCharging",
   "demo.Auction", // added with schema 8
+  "demo.CornerUnit", // added with schema 9
 ];
-export const INDEX_SCHEMA = 8; // 8: auctions get their own flag (they were counted as foreclosures)
-// (The held rental income filter, commit 7569754, also used 8: if it comes back, it needs 9.)
+export const INDEX_SCHEMA = 9; // 9: condo unit floor and corner units (floor filters)
+// (The held rental income filter, commit 7569754, used 8: if it comes back, it needs 10.)
+// 8: auctions get their own flag (they were counted as foreclosures)
 // 7: multi-family beds/baths from the per-unit fields; unknown beds/baths are null
 // 6: adds Residential Income, Land and Farm listings
 // // 5: statewide (all Florida counties) // 4: also builds the description search shards
