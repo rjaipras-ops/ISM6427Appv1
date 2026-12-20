@@ -473,7 +473,10 @@ function drawHistogram() {
 // Push state -> controls.
 function syncControls() {
   const f = S.f;
-  $("#q").value = f.q;
+  // While the buyer is typing, leave the box alone when it already says the same thing: rewriting it would
+  // drop a space they just typed ("9671 " -> "9671") and move the cursor to the end.
+  const qBox = $("#q");
+  if (!(document.activeElement === qBox && qBox.value.trim() === String(f.q || "").trim())) qBox.value = f.q;
   $("#sort").value = f.sort;
   for (const el of $$("#filterbar [name], #moreForm [name]")) {
     if (el.name === "type") el.checked = f.types.includes(el.value);

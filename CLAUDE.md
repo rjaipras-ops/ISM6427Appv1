@@ -45,6 +45,8 @@ own phone before a batch goes live.
    (before: on every listings change, about every 15 minutes, and on every return visit with a saved copy); the
    wrong-map-point check runs hourly instead of every 5 minutes (each run read the 20 MB index). Listing pages still load
    each home's current details.
+2. Search box keeps spaces while typing (each pause ran the search, which rewrote the box with the text trimmed, so
+   "9671 " lost its space). The smoke test now types an address slowly; on the old code it read "100EMainSt".
 
 Not a site change (already active, no deploy needed): the daily site check on GitHub
 (.github/workflows/site-check.yml) runs the smoke test against itoured.com at 11:23 UTC, opens or updates a

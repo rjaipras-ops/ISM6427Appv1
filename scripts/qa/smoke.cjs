@@ -50,6 +50,12 @@ const errs = (p) => { const e = p.errs.splice(0); return e.length ? e.slice(0, 2
       const count = await p.locator("#resultCount").textContent();
       check(T("search page loads listings"), /\d[\d,]* homes?/.test(count) && (await p.locator(".card").count()) > 0, count);
       check(T("search page: no sideways scroll"), (await overflow(p)) <= 1, `overflow ${await overflow(p)}px`);
+      // Typing slowly (a pause after each key lets the search run) must keep every space: "4174 Inverrary Dr"
+      if (phone) await p.tap("#q"); else await p.click("#q");
+      await p.locator("#q").pressSequentially("100 E Main St", { delay: 350 });
+      const typed = await p.inputValue("#q");
+      check(T("search box keeps spaces while typing"), typed === "100 E Main St", `"${typed}"`);
+      await p.fill("#q", ""); await p.locator("#q").dispatchEvent("input"); await p.keyboard.press("Escape"); await p.waitForTimeout(600);
       // Beds filter
       if (phone) { await p.click("#moreBtn"); await p.waitForTimeout(400); await p.locator('#drawer [data-seg="bedsMin"] button[data-v="2"]').click(); await p.locator("#drawer .drawer-foot .btn").first().click(); }
       else { await p.click('[data-dd="beds"] > .pill'); await p.locator('[data-dd="beds"] [data-seg="bedsMin"] button[data-v="2"]').click(); await p.keyboard.press("Escape"); await p.mouse.click(5, 300); }
