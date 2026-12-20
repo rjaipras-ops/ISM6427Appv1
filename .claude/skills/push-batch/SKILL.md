@@ -19,6 +19,10 @@ only when the owner asks. Never deploy on your own initiative.
 5. **Deploy.** Commit without `[skip netlify]` (the message starts with "Deploy:"), push to the
    production branch `claude/admiring-hypatia-xexmgo`, then fast-forward and push `main`.
 6. **Verify.** After a few minutes, confirm the new code is live (fetch a changed file from
-   itoured.com and look for the change) and try one changed feature on the live site.
+   itoured.com and look for the change) and try one changed feature on the live site. Then run the
+   smoke test against the live site (`node scripts/qa/smoke.cjs https://itoured.com/`): its `[forms]`
+   check posts a test tour request (dropped as spam), and it must pass. A failing form check is an
+   emergency: tell the owner right away (Dec 20, 2026: tour requests failed with a 404 for an unknown
+   time because Netlify wasn't handling the form, and nobody noticed until the owner tried one).
 7. **Report.** Tell the owner what went live, the credit estimate, and anything to re-check later
    (for example the AI test set, `scripts/qa/ai-eval.mjs`, the next day).
