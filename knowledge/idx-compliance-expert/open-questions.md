@@ -65,4 +65,6 @@ worth confirming the placement with BeachesMLS.
     also hides them while the home is listed. Questions for BeachesMLS: (a) May tour reviews of an opted-out home be
     shown on a separate page keyed by address that shows no MLS data and is not linked from or shown next to the
     listing (like the /reviews/<home> pages used after a home leaves the market)? (b) May "Look up a home" (public
-    records only) show them? (c) Is the field set by the seller on the listing input form, and what is its default?
+    records only) show them? (c) Is the field set by the seller on the listing input form, and what is its default? (d) May reviews of an
+    opted-out home be collected while it is listed (shown nowhere) and published only after it leaves the market? The
+    rule's wording turns off the feature that "allows third-parties to write" reviews, not only their display.
