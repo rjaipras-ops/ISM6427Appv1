@@ -28,7 +28,9 @@ const VIEW_KINDS = ["ocean", "water", "golf", "city"];
 const COMMUTE_MODES = ["drive", "bike", "walk"];
 const NUMS = { priceMin: [1000, 5e8], priceMax: [1000, 5e8], payMax: [200, 5e5], bedsMin: [1, 10], bathsMin: [1, 10],
   sqftMin: [100, 1e5], sqftMax: [100, 1e5], lotMin: [100, 5e7], lotMax: [100, 5e7], yearMin: [1850, 2100], yearMax: [1850, 2100],
-  hoaMax: [0, 1e5], garageMin: [1, 10], floorMin: [1, 100], floorMax: [1, 100], domMax: [1, 365], cutMin: [1, 80], parkMax: [100, 5000] };
+  hoaMax: [0, 1e5], garageMin: [1, 10], floorMin: [1, 100], floorMax: [1, 100], domMax: [1, 365], cutMin: [1, 80], parkMax: [100, 5000],
+  soldFrom: [1900, 2100], soldTo: [1900, 2100], photosMin: [1, 100], payDown: [0, 100] };
+const YEAR = new Date().getFullYear();
 const SORTS = ["relevant", "newest", "cutPct", "priceAsc", "priceDesc", "ppsf", "sqft", "lot", "rating", "reviews"];
 
 export const aiSearchEnabled = () => Boolean(process.env.GEMINI_API_KEY);
@@ -50,7 +52,12 @@ Allowed keys (omit any that the request doesn't mention; never guess):
 - "stories": "single" or "multi".
 - "floorPos": "ground" ("ground floor", "first floor unit", "bottom floor", "planta baja") or "top" ("top floor", "no units above", "nobody upstairs", "no neighbors above"). Condos by their unit floor; townhouses and villas count as no units above. "First floor master/bedroom" is a room, not a ground-floor unit: don't set floorPos for it.
 - "floorMin", "floorMax": condo unit floor numbers, only when the buyer gives a number ("10th floor or higher" -> floorMin 10; "below the 5th floor" -> floorMax 4).
-- "domMax": listed within this many days (1, 7, 14 or 30).
+- "domMax": listed within this many days (1, 7, 14 or 30; another number of days if the buyer gives one).
+- "soldFrom", "soldTo", "soldMode": the home's LAST recorded sale (county records), as years (this year is ${YEAR}). soldMode "only" (the default: show only homes last sold in that range) or "hide" (leave out homes last sold in that range). "sold in 2022" or "bought in 2022" -> soldFrom 2022, soldTo 2022; "last sold between 2010 and 2015" -> 2010, 2015; "sold since 2020" -> soldFrom 2020; "last sold before 2015" -> soldTo 2014; "owned for 10+ years" or "same owner for 10 years" -> soldTo ${YEAR - 10}; "not sold in the last 2 years", "no recent flips", "don't show homes bought in the last 2 years" -> soldFrom ${YEAR - 1}, soldMode "hide"; "not bought in 2020-2021" -> 2020, 2021, "hide". Not for "year built" (that's yearMin/yearMax) and not for the listing date (domMax).
+- "minRating": minimum average tour review rating: 3, 4 or 4.5 ("4+ star reviews", "rated 4.5 stars").
+- "photosMin": minimum number of listing photos.
+- "payDown": down payment in percent for the monthly payment ("with 10% down" -> 10). "payRate": interest rate in percent ("at a 6% rate" -> 6).
+- "noContingent": true for "active only" or "no contingent / under contract listings".
 - true/false features, set to true only when the buyer asks for them: ${BOOLS.join(", ")}.
   Seller signals: cutMin = minimum price cut from the original list price, in percent ("price dropped 10%" -> 10; "biggest price drops" -> cutMin 1 and sort "cutPct"); belowArea = price per sq ft at least 10% below similar homes in the ZIP ("below market", "good deal", "underpriced"); motivated = description has motivated-seller wording ("motivated seller", "bring offers", "must sell"); hideOverpriced = hide homes well above the area that have sat 60+ days without a cut ("no overpriced", "realistic sellers", "sellers who actually want to sell").
   Meanings: hideSenior = exclude 55+ communities; seniorOnly = only 55+ communities ("55+ community", "senior/retirement community"), set only when the buyer asks for an age-restricted community, never because of the buyer's own age ("I'm 60", "I'm retired"); noFloodZone = not in a high-risk FEMA flood zone ("not in a flood zone", "outside the flood zone"); cbs = concrete block construction; str = short-term/vacation rentals allowed (Airbnb, VRBO); rentalsOk = the description says rentals/leasing are allowed ("can I rent it out", "investor", "rent right away"); assumable = the description says the seller's mortgage is assumable ("assumable loan", "assumable FHA/VA", "take over the seller's low rate", "hipoteca asumible"); petsOk = the description says pets are allowed ("pet friendly", "allows dogs", "acepta mascotas"); service, assistance or emotional support animals are not pets: never set petsOk for them (associations generally must consider them as a reasonable accommodation even with no-pet rules; suggest asking the association); noPool = no private pool; shortSale = short sales; foreclosure = foreclosures/bank owned; auction = only homes sold at auction; hideAuction = leave auctions out ("no auctions"); ev = EV charging; corner = corner or end unit ("corner unit", "end unit"; a "corner lot" is not this, use keyword "corner lot"); view = has some view; reviewedOnly = has tour reviews; statusPending = include pending listings.
@@ -87,6 +94,13 @@ export function sanitize(raw) {
   if (Array.isArray(raw.types)) { const t = raw.types.filter((x) => HOME_TYPES.includes(x)); if (t.length) patch.types = [...new Set(t)]; }
   if (Array.isArray(raw.counties)) { const c = raw.counties.map((x) => clean(x, 30).replace(/ county$/i, "")).filter(Boolean).slice(0, 5); if (c.length) patch.counties = c; }
   if (raw.stories === "single" || raw.stories === "multi") patch.stories = raw.stories;
+  if ((patch.soldFrom || patch.soldTo) && raw.soldMode === "hide") patch.soldMode = "hide";
+  if (patch.soldFrom && patch.soldTo && patch.soldFrom > patch.soldTo) [patch.soldFrom, patch.soldTo] = [patch.soldTo, patch.soldFrom];
+  const r = Number(raw.minRating);
+  if (raw.minRating != null && raw.minRating !== "" && r >= 3) patch.minRating = r >= 4.5 ? 4.5 : r >= 4 ? 4 : 3;
+  const rate = Number(raw.payRate);
+  if (raw.payRate != null && raw.payRate !== "" && rate > 0 && rate < 20) patch.payRate = Math.round(rate * 1000) / 1000;
+  if (raw.noContingent === true || raw.statusContingent === false) patch.statusContingent = false;
   if (raw.floorPos === "ground" || raw.floorPos === "top") patch.floorPos = raw.floorPos;
   if (patch.floorMin && patch.floorMax && patch.floorMin > patch.floorMax) [patch.floorMin, patch.floorMax] = [patch.floorMax, patch.floorMin];
   if (VIEW_KINDS.includes(raw.viewKind)) patch.viewKind = raw.viewKind;

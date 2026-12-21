@@ -710,6 +710,14 @@ async function applyPhraseSearch(r, { aiFailed = false } = {}) {
     const { commuteQ, commuteMin, commuteMode, ...rest } = r.patch;
     r = { ...r, patch: rest, understood: r.understood.filter((u) => !u.startsWith("Within ")), skipped: [...r.skipped, `within ${commuteMin} min of ${commuteQ} (that place wasn't found)`] };
   }
+  // Last sold: if the sale dates aren't gathered yet, say so instead of showing no homes.
+  if (r.patch.soldFrom != null || r.patch.soldTo != null) {
+    await ensureLastSale({ ...defaults(), ...r.patch });
+    if (!soldDataReady()) {
+      const { soldFrom, soldTo, soldMode, ...rest } = r.patch;
+      r = { ...r, patch: rest, understood: r.understood.filter((u) => !/last sold/i.test(u)), skipped: [...r.skipped, "last sold date (sale dates are still being gathered)"] };
+    }
+  }
   if (r.skipped.length) insight.unmet = r.skipped.map((s) => ({ w: s.replace(/ \(.*$/, "") }));
   if (r.understood.length) { S.f = { ...defaults(), ...r.patch }; setFilters({ bounds: null }); }
   else { $("#q").value = S.f.q; if (insight.unmet) noteSearch(); }
@@ -765,6 +773,10 @@ async function resolveAiPatch(rawPatch) {
       if (patch.awayBusy) dropped.push("away from busy roads (traffic data not available yet)");
       delete patch.parkMax; delete patch.awayBusy;
     }
+  }
+  if (patch.soldFrom != null || patch.soldTo != null) {
+    await ensureLastSale({ ...defaults(), ...patch });
+    if (!soldDataReady()) { dropped.push("last sold date (sale dates are still being gathered)"); delete patch.soldFrom; delete patch.soldTo; delete patch.soldMode; }
   }
   let f = { ...defaults(), ...patch };
   const label = (k) => chipsFor({ ...defaults(), [k]: f[k] }).map((c) => c.label)[0] || k;
@@ -1838,6 +1850,7 @@ function ensurePlaces(f = S.f) {
 // Fills in demo.LastSale ("YYYY-MM", "~YYYY-MM" or "" = no priced sale on record) on the current listings,
 // again whenever the listings file is replaced.
 const lastSale = { pending: null, sales: null, appliedTo: null };
+const soldDataReady = () => !!lastSale.sales && Object.values(lastSale.sales).some(Boolean);
 function ensureLastSale(f = S.f) {
   if ((f.soldFrom == null && f.soldTo == null) || S.feed.mode === "demo") return null;
   if (lastSale.sales) {

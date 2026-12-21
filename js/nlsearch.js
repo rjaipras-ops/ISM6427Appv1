@@ -2,10 +2,10 @@
 // Boca Raton" into the site's normal filters. This is pattern matching, not AI: it recognises
 // common phrases and reports back exactly what it understood and what it skipped.
 
-import { OPT_KEYS } from "./filters.js";
+import { OPT_KEYS, soldRange } from "./filters.js";
 
 const SQFT_PER_ACRE = 43560;
-const WORD_NUM = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, a: 1, single: 1 };
+const WORD_NUM = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, twenty: 20, a: 1, an: 1, single: 1, dos: 2, tres: 3, cinco: 5, diez: 10 };
 // One spelling for common abbreviations, applied to both the search and the listing ("ft lauderdale",
 // "port saint lucie", "pt st lucie" all match the feed's "Fort Lauderdale" / "Port St. Lucie").
 const CANON = { saint: "st", ft: "fort", pt: "port", mt: "mount" };
@@ -75,12 +75,25 @@ const SHORT_NAMES = [
   [/\bvero\b/, "Vero Beach"], [/\bboca\b/, "Boca Raton"], [/\bpembroke\b/, "Pembroke Pines"], [/\bpalm beach gardens\b/, "Palm Beach Gardens"],
 ];
 
+const ES_PHRASES = [
+  [/\b(\d+|una|un|dos|tres|cuatro|cinco|seis) (?:habitaciones|habitaci n|habitacion|cuartos?|rec maras?|recamaras?|dormitorios?)\b/g, (m, n) => `${n} beds`],
+  [/\b(\d+|un|uno|dos|tres|cuatro) (?:ba os|banos|ba o|bano)\b/g, (m, n) => `${n} baths`],
+  [/\bpiscina\b/g, "pool"], [/\bgaraje\b/g, "garage"], [/\bsin (?:hoa|cuota(?:s)?(?: de (?:hoa|mantenimiento|asociaci n))?)\b/g, "no hoa"],
+  [/\bfrente al (?:agua|canal|lago)\b/g, "waterfront"], [/\b(?:frente al mar|vista al (?:mar|oc ano|oceano))\b/g, "ocean view"], [/\bvista al agua\b/g, "water view"],
+  [/\bmenos de\b/g, "under"], [/\b(?:m s de|mas de|al menos)\b/g, "over"], [/\bhasta\b(?= ?\$?\d)/g, "under"],
+  [/\b(?:condominios?|apartamentos?)\b/g, "condo"], [/\bcasas? unifamiliar(?:es)?\b/g, "single family"], [/\badosad[ao]s?\b/g, "townhouse"],
+  [/\b(?:comunidad )?cerrada\b/g, "gated"], [/\b(?:muelle|embarcadero)\b/g, "dock"], [/\bventanas de impacto\b/g, "impact windows"],
+  [/\bconstrucci n nueva|construccion nueva|nueva construcci n\b/g, "new construction"], [/\bjuec?ejuicios?\b|\bejecuci n hipotecaria\b/g, "foreclosure"],
+  [/\bventas? corta?s?\b/g, "short sale"], [/\buna planta\b|\bun piso\b(?! [0-9])/g, "single story"],
+];
+
 const STOP = new Set(("find show me give get see list listings listing homes home houses house properties property places place for sale with and a an the in that have has having i we want need looking look search "
   + "please at least or more of to near around is are which any some all my our us on it this these those something anything be can you would like there who where do does also but only just "
   + "really nearby close by within miles neighborhood neighbourhood community communities area areas payment payments story stories built bedroom bedrooms bathroom bathrooms nice good great if even better must required requires essential not no without minimum maximum max min under over above below than less up price priced cost costs asking "
   // Spanish filler words (the Spanish site sends the same box here)
   + "casa casas hogar vivienda viviendas propiedad propiedades con en de del la el los las un una unos unas para que quiero queremos busco buscamos buscando necesito y o mi mis por venta "
   // never a description keyword: the buyer's own age or situation
+  + "owner owners seller sellers they were was been got "
   + "am im senior seniors retired retiree retirees elderly older old young age").split(" "));
 
 // "Nice to have" wording: features in that part of the request become Optional (filters.js OPT_KEYS), so they
@@ -112,11 +125,15 @@ export function optionalParts(text) {
  * @param {{cities?: string[], counties?: string[]}} places  names present in the listings
  * @returns {{patch: object, understood: string[], skipped: string[], blocked: boolean, isPrompt: boolean}}
  */
-export function parseSearch(text, { cities = [], counties = [] } = {}) {
+export function parseSearch(text, { cities = [], counties = [], now = new Date() } = {}) {
+  const YEAR = now.getFullYear();
   // Keep $ , . / + - (they matter for "$3,000/mo" and "55+"); everything else becomes a space.
   // Same abbreviations as the listings; "w palm beach" / "n miami" style directions spelled out.
   let t = prep(text)
     .replace(/\b(w|n|s|e)\.? (?=(palm|miami|lauderdale|fort|boca|hollywood|delray|jupiter|naples|palm beach))/g, (m, d) => ({ w: "west ", n: "north ", s: "south ", e: "east " })[d]);
+  // Common Spanish requests (the Spanish site uses the same box), read as their English versions. Accented
+  // letters are already spaces here ("baños" -> "ba os", "más" -> "m s").
+  for (const [re, en] of ES_PHRASES) t = t.replace(re, en);
   // A place name as typed; not part of a longer hyphenated name ("Miami" in "Miami-Dade") and not a county.
   const placeRe = (name, tail = "") => new RegExp(`\\b${norm(name).split(" ").join("[ .\\-]+")}\\.?${tail}(?![a-z0-9-])${tail ? "" : "(?!\\s+county)"}`);
   const patch = {}, understood = [], skipped = [];
@@ -176,12 +193,99 @@ export function parseSearch(text, { cities = [], counties = [] } = {}) {
     }
   }
 
+  // ----- last sold (county sale records): "sold in 2022", "bought 2020-2021", "not sold in the last 2 years" -----
+  // Before year built and price, which would read "since 2020" / "from 2020" as theirs.
+  const NUMW = String.raw`(\d{1,2}|one|two|three|four|five|six|seven|eight|nine|ten|twenty|dos|tres|cinco|diez)`;
+  const nw = (x) => WORD_NUM[x] ?? Number(x);
+  const YR = String.raw`((?:19|20)\d{2})`;
+  const YRS = String.raw`(?:years?|yrs?|a os|anos)`;
+  {
+    // ("venta" alone is "for sale": only "ultima venta" counts.)
+    const SOLD = String.raw`(?:(?:last |u?ltima )?(?:sold|bought|purchased|resold|changed hands|traded hands|vendid[ao]s?|comprad[ao]s?)|u?ltima venta)`;
+    const FILL = String.raw`(?:\s+(?:homes?|houses?|properties|condos?|townhouses?|ones?|listings?|anything|any|that|which|were|was|have|has|had|been|got|me|to|see|show|want|i|recently|ever|casas?|que|se|hayan|han|fueron|sido))*`;
+    const NEG = String.raw`(?:not|never|don t want|don t show|do not want|no|nothing|none|hide|exclude|excluding|skip|without|haven t|hasn t|wasn t|weren t|didn t|nada|ninguna|sin)`;
+    const RANGES = [
+      // between 2020 and 2021 / 2020-2021 / from 2020 to 2021
+      [String.raw`(?:in |en |between |entre |from |de )?${YR} ?(?:and|to|-|or|through|thru|y|o|a|hasta) ?${YR}`, (m) => [+m[1], +m[2]]],
+      // in the last 2 years / past year / en los ultimos 2 anos
+      [String.raw`(?:in |within |en |durante )?(?:the |los |el )?(?:last|past|u?ltimos?|ltimos?) ${NUMW}? ?${YRS}`, (m) => [YEAR - (m[1] ? nw(m[1]) : 1) + 1, null]],
+      // in the 1990s / 90s
+      [String.raw`(?:in |en )?(?:the |los )?(19|20)?(\d)0 ?s\b`, (m) => { const d = +(m[1] || (+m[2] <= 3 ? 20 : 19)) * 100 + +m[2] * 10; return [d, d + 9]; }],
+      [String.raw`(?:in |en )?${YR} (?:or|and|o) (later|after|since|newer|up|despu s|earlier|before|prior|older|antes)\b`, (m) => (/earlier|before|prior|older|antes/.test(m[2]) ? [null, +m[1]] : [+m[1], null])],
+      [String.raw`(?:since|after|in or after|from|desde|despu s de) ${YR}`, (m, w) => [/after|despu/.test(w) && !/in or/.test(w) ? +m[1] + 1 : +m[1], null]],
+      [String.raw`(?:before|prior to|antes de) ${YR}`, (m) => [null, +m[1] - 1]],
+      [String.raw`(?:in |en |during )?${YR}`, (m) => [+m[1], +m[1]]],
+    ];
+    let done = false;
+    for (const [rx, fn] of RANGES) {
+      const re = new RegExp(String.raw`\b(${NEG}${FILL}\s+)?${SOLD}${FILL} ` + rx, "");
+      const sm = t.match(re);
+      if (!sm) continue;
+      const neg = !!sm[1];
+      const [from, to] = fn(sm.slice(1), sm[0]);
+      if ((from != null && (from < 1900 || from > YEAR + 1)) || (to != null && (to < 1900 || to > YEAR + 1))) continue;
+      take(re);
+      const o = { soldFrom: from, soldTo: to, soldMode: neg ? "hide" : "" };
+      hit({ ...(from != null ? { soldFrom: from } : {}), ...(to != null ? { soldTo: to } : {}), ...(neg ? { soldMode: "hide" } : {}) }, `${neg ? "Not last sold" : "Last sold"} ${soldRange(o)}`);
+      done = true; break;
+    }
+    // "owned for 10+ years", "same owner for 10 years" = last sold at least that long ago
+    if (!done && (m = take(new RegExp(String.raw`\b(?:same |one )?owners? (?:for |since )?(?:at least |over |more than )?${NUMW}\+? ?${YRS}|\bowned (?:for )?(?:at least |over |more than )?${NUMW}\+? ?${YRS}`)))) {
+      const n = nw(m[1] ?? m[2]); if (n >= 1 && n <= 80) hit({ soldTo: YEAR - n }, `Last sold ${YEAR - n} or earlier`);
+    }
+  }
+  // Year built: "built between 1990 and 2005", "built in 2020", "built in the 90s", "built in the last 10 years",
+  // "less than 10 years old" (before the single-sided "built after/before" below).
+  if ((m = take(new RegExp(String.raw`\b(?:built|constructed|year built)(?: in| from| between)? ${YR} ?(?:and|to|-|through|thru) ?${YR}`)))) {
+    const [a, b] = [+m[1], +m[2]].sort((x, y) => x - y); hit({ yearMin: a, yearMax: b }, `Built ${a}–${b}`);
+  } else if ((m = take(new RegExp(String.raw`\b(?:built|constructed|year built) in (?:the )?(19|20)?(\d)0 ?s\b`)))) {
+    const d = +(m[1] || (+m[2] <= 3 ? 20 : 19)) * 100 + +m[2] * 10; hit({ yearMin: d, yearMax: d + 9 }, `Built ${d}–${d + 9}`);
+  } else if ((m = take(new RegExp(String.raw`\b(?:built|constructed) (?:in |within )?(?:the )?(?:last|past) ${NUMW}? ?${YRS}|\b(?:less than|under|newer than|no older than|at most) ${NUMW} ${YRS} old\b`)))) {
+    const n = nw(m[1] ?? m[2] ?? "1"); if (n >= 1 && n <= 100) hit({ yearMin: YEAR - n }, `Built ${YEAR - n} or later`);
+  } else if ((m = take(new RegExp(String.raw`\b(?:built |constructed |year built )?(?:in )?${YR} (?:or|and) (later|newer|after|up|earlier|older|before)\b`)))) {
+    if (/earlier|older|before/.test(m[2])) hit({ yearMax: +m[1] }, `Built ${m[1]} or earlier`); else hit({ yearMin: +m[1] }, `Built ${m[1]} or later`);
+  } else if ((m = take(new RegExp(String.raw`\b(?:built|constructed|year built) (?:in )?${YR}\b(?! ?(?:or|and) (?:later|newer|after|earlier|older|before))`)))) {
+    hit({ yearMin: +m[1], yearMax: +m[1] }, `Built in ${m[1]}`);
+  }
+  // Lot size given in square feet or as a maximum, and size ranges (before "N sq ft" is read as the home's size).
+  {
+    const SQL = String.raw`(?:sq\.? ?ft\.?|sqft|square (?:feet|foot)|sf)`;
+    const AC = String.raw`(half|quarter|\d+(?:\.\d+)?|an|a|one|two|three|four|five|ten)\s?(?:an |a )?acres?`;
+    const acres = (x) => x === "half" ? 0.5 : x === "quarter" ? 0.25 : nw(x);
+    const lotLabel = (sq) => sq >= 10890 ? `${+(sq / SQFT_PER_ACRE).toFixed(2)} acre${sq === SQFT_PER_ACRE ? "" : "s"}` : `${sq.toLocaleString("en-US")} sq ft`;
+    if ((m = take(new RegExp(String.raw`\b(?:lots? (?:size )?(?:of )?)?(?:between |from )?(\d+(?:\.\d+)?|half|quarter|one|two|three|five|ten) ?(?:acres? )?(?:and|to|-) ?(\d+(?:\.\d+)?|one|two|three|five|ten|twenty) acres?\b`)))) {
+      const [a, b] = [acres(m[1]), acres(m[2])].sort((x, y) => x - y);
+      if (a > 0 && b > a) hit({ lotMin: Math.round(a * SQFT_PER_ACRE), lotMax: Math.round(b * SQFT_PER_ACRE) }, `Lot ${a}–${b} acres`);
+    }
+    if ((m = take(new RegExp(String.raw`\blots? (?:size )?(?:under|below|less than|smaller than|up to|no more than|max(?:imum)?(?: of)?) (?:(\d[\d,]{2,})\s?${SQL}|${AC})`)))
+      || (m = take(new RegExp(String.raw`\b(?:under|below|less than|smaller than|up to|no more than) (?:(\d[\d,]{2,})\s?${SQL}|${AC}) (?:lots?|yards?|of land)\b`)))
+      || (m = take(new RegExp(String.raw`\b(?:under|below|less than|smaller than|no more than) ()${AC}\b`)))) {
+      const sq = m[1] ? +m[1].replace(/,/g, "") : Math.round(acres(m[2]) * SQFT_PER_ACRE);
+      if (sq >= 500) hit({ lotMax: sq }, `Lot under ${lotLabel(sq)}`);
+    }
+    if ((m = take(new RegExp(String.raw`\blots? (?:size )?(?:of |over |above |at least |more than |min(?:imum)? (?:of )?)?(\d[\d,]{2,})\s?\+?\s?${SQL}\+?|\b(?:over |above |at least |more than )?(\d[\d,]{2,})\s?\+?\s?${SQL}\+? (?:lots?|yards?)\b`)))) {
+      const sq = +(m[1] ?? m[2]).replace(/,/g, ""); if (sq >= 500) hit({ lotMin: sq }, `Lot ${lotLabel(sq)}+`);
+    }
+    if ((m = take(new RegExp(String.raw`\b(?:between |from )?(\d[\d,]{2,}) ?(?:${SQL} )?(?:and|to|-) ?(\d[\d,]{2,})\s?${SQL}`)))) {
+      const [a, b] = [+m[1].replace(/,/g, ""), +m[2].replace(/,/g, "")].sort((x, y) => x - y);
+      if (a >= 100 && b > a) hit({ sqftMin: a, sqftMax: b }, `${a.toLocaleString("en-US")}–${b.toLocaleString("en-US")} sq ft`);
+    }
+  }
+
   // ----- HOA (before the monthly payment, so "HOA under 400 a month" isn't read as a payment) -----
   const PER_MONTH = String.raw`(?:\s?(?:\/|per |a |each )\s?(?:mo|month)\b)?`;
   if (take(/\b(no|without|zero|w o)( an| any| monthly)? (hoa|h o a|association|condo|maintenance)( fees?| dues)?\b|\bhoa free\b|\bno fees?\b/)) hit({ hoaMax: 0 }, "No HOA fee");
   else if ((m = take(new RegExp(String.raw`\b(?:low |cheap )?(?:hoa|association|condo fees?|maintenance)(?: fees?| dues)?\s?(?:is |of )?(?:under|below|less than|up to|max(?:imum)?(?: of)?|no more than)\s?${MONEY}${PER_MONTH}`)))) {
     const n = toMoney(m[1], m[2]); if (n != null) hit({ hoaMax: n }, `HOA up to ${money(n)}/mo`);
   } else if (take(/\blow (hoa|association|condo|maintenance)( fees?| dues)?\b/)) hit({ hoaMax: 300 }, "HOA up to $300/mo");
+
+  // ----- down payment and rate for the monthly payment ("with 10% down", "at a 6.5% rate") -----
+  if ((m = take(/\b(?:with |putting |put |pay )?(\d{1,2}(?:\.\d)?) ?(?:%|percent) (?:down|down payment)\b|\bdown payment (?:of )?(\d{1,2}(?:\.\d)?) ?(?:%|percent)/))) {
+    const n = Number(m[1] ?? m[2]); if (n >= 0 && n <= 100) hit({ payDown: n }, `${n}% down`);
+  }
+  if ((m = take(/\b(?:at |with )?(?:an? )?(\d(?:\.\d{1,3})?) ?(?:%|percent) (?:interest |mortgage )?rate\b|\b(?:interest |mortgage )?rate (?:of |at )?(\d(?:\.\d{1,3})?) ?(?:%|percent)/))) {
+    const n = Number(m[1] ?? m[2]); if (n > 0 && n < 20) hit({ payRate: n }, `${n}% rate`);
+  }
 
   // ----- monthly payment -----
   if ((m = take(new RegExp(String.raw`(?:payment|monthly)?\s?(?:under|below|less than|up to|max(?:imum)?(?: of)?|no more than)?\s?${MONEY}\s?(?:\/|per |a |each )?\s?(?:mo|month|monthly)\b(?: payment)?`)))
@@ -199,16 +303,17 @@ export function parseSearch(text, { cities = [], counties = [] } = {}) {
 
   // ----- size, lot, year, garage, stories -----
   const SQ = String.raw`(?:sq\.? ?ft\.?|sqft|square (?:feet|foot)|sf)`;
-  if ((m = take(new RegExp(String.raw`\b(under|below|less than|up to|max(?:imum)?)\s?(\d[\d,]{2,})\s?${SQ}`)))) { const n = +m[2].replace(/,/g, ""); hit({ sqftMax: n }, `Up to ${n.toLocaleString("en-US")} sq ft`); }
+  if (patch.sqftMin != null) { /* range already read */ }
+  else if ((m = take(new RegExp(String.raw`\b(under|below|less than|up to|max(?:imum)?)\s?(\d[\d,]{2,})\s?${SQ}`)))) { const n = +m[2].replace(/,/g, ""); hit({ sqftMax: n }, `Up to ${n.toLocaleString("en-US")} sq ft`); }
   else if ((m = take(new RegExp(String.raw`\b(?:over|above|more than|at least|min(?:imum)?)?\s?(\d[\d,]{2,})\s?\+?\s?${SQ}`)))) { const n = +m[1].replace(/,/g, ""); hit({ sqftMin: n }, `${n.toLocaleString("en-US")}+ sq ft`); }
-  if ((m = take(/\b(half|quarter|\d+(?:\.\d+)?|one|two|three|four|five)\s?\+?\s?(an )?acres?( lots?| parcels?| of land| property| properties)?\b/))) {
+  if (patch.lotMin == null && patch.lotMax == null && (m = take(/\b(half|quarter|\d+(?:\.\d+)?|one|two|three|four|five|ten)\s?\+?\s?(an )?acres?( lots?| parcels?| of land| property| properties)?\b/))) {
     const a = m[1] === "half" ? 0.5 : m[1] === "quarter" ? 0.25 : num(m[1]);
     if (a > 0) hit({ lotMin: Math.round(a * SQFT_PER_ACRE) }, `Lot ${a}+ acre${a > 1 ? "s" : ""}`);
   }
-  if (patch.lotMin == null && take(/\b(on |with |some |large |lots of )?(acreage|acres)\b/)) hit({ lotMin: SQFT_PER_ACRE }, "Lot 1+ acre");
+  if (patch.lotMin == null && patch.lotMax == null && take(/\b(on |with |some |large |lots of )?(acreage|acres)\b/)) hit({ lotMin: SQFT_PER_ACRE }, "Lot 1+ acre");
   if (patch.lotMin == null && take(/\b(big|large|huge|oversized|deep|spacious) (lot|yard|back ?yard|property)\b/)) hit({ lotMin: 10890 }, "Lot ¼+ acre");
-  if ((m = take(/\b(?:built|constructed)?\s?(after|since|newer than|in or after|from)\s((?:19|20)\d{2})\b/))) hit({ yearMin: +m[2] }, `Built ${m[2]} or later`);
-  if ((m = take(/\b(?:built|constructed)?\s?(before|older than|prior to)\s((?:19|20)\d{2})\b/))) hit({ yearMax: +m[2] }, `Built ${m[2]} or earlier`);
+  if (patch.yearMin == null && (m = take(/\b(?:built|constructed)?\s?(after|since|newer than|in or after|from)\s((?:19|20)\d{2})\b/))) hit({ yearMin: +m[2] }, `Built ${m[2]} or later`);
+  if (patch.yearMax == null && (m = take(/\b(?:built|constructed)?\s?(before|older than|prior to)\s((?:19|20)\d{2})\b/))) hit({ yearMax: +m[2] }, `Built ${m[2]} or earlier`);
   if ((m = take(new RegExp(String.raw`\b${NUM}\s?\+?[- ]?car garage\b`)))) { const n = Math.floor(num(m[1])); hit({ garageMin: n }, `${n}+ car garage`); }
   else if (take(/\bno garage\b/)) skipped.push("no garage");
   else if (take(/\bgarage\b/)) hit({ garageMin: 1 }, "Garage");
@@ -263,11 +368,23 @@ export function parseSearch(text, { cities = [], counties = [] } = {}) {
   if (take(/\b(across( the street)? from|next to|by|on|walk(ing distance)? to|steps (from|to))( a| the)? park\b/)) hit({ parkMax: 400 }, "Within ¼ mi of a park");
   else if (take(/\b(near|close to|close by|nearby|near by)( a| the)? parks?\b|\bparks? (nearby|near by|close by)\b|\bcerca de(l| un)? parque\b/)) hit({ parkMax: 800 }, "Within ½ mi of a park");
   if (take(/\bquiet (street|road|block|cul ?de ?sac)\b|\b(not|isn ?t|never) on a (busy|main|major) (street|road)\b|\baway from (traffic|busy roads?|main roads?|major roads?|the highway)\b|\bno (traffic|road) noise\b|\bcalle tranquila\b/)) hit({ awayBusy: true }, "Away from busy roads");
+  // Needs "+", "rated" or a review word, so "5 star resort amenities" isn't a rating filter.
+  if ((m = take(/\b(\d(?:\.5)?) ?\+ ?stars?\b(?: tour)?(?: (?:reviews?|ratings?|tours?))?|\b(?:rated |reviews? (?:of )?|rating (?:of )?)(\d(?:\.5)?) ?stars?\b(?: (?:and up|or (?:more|better|higher|above)))?|\b(\d(?:\.5)?) ?stars? (?:and up|or (?:more|better|higher|above)|reviews?|ratings?|rated|tours?)\b/))) {
+    m[1] = m[1] ?? m[2] ?? m[3];
+    const n = Number(m[1]), v = n >= 4.5 ? 4.5 : n >= 4 ? 4 : n >= 3 ? 3 : null;
+    if (v) hit({ minRating: v }, `${v}+ star tour reviews`);
+  }
   if (take(/\b(with|has|have|having)( tour)? reviews?\b|\breviewed\b|\btour reviews?\b/)) hit({ reviewedOnly: true }, "Has tour reviews");
+  if ((m = take(new RegExp(String.raw`\b(?:listed|on (?:the )?market|new)(?: for)?(?: in| within)? (?:the )?(?:last|past|less than|under|within|fewer than) ${NUMW} (days?|weeks?|months?)\b|\b(?:last|past) ${NUMW} (days?|weeks?)\b`)))) {
+    const n = nw(m[1] ?? m[3]), unit = m[2] ?? m[4], d = n * (/week/.test(unit) ? 7 : /month/.test(unit) ? 30 : 1);
+    if (d >= 1 && d <= 365) hit({ domMax: d }, `Listed in the last ${d} day${d > 1 ? "s" : ""}`);
+  } else if (take(/\b(last|past) (two|2) weeks\b/)) hit({ domMax: 14 }, "Listed in the last 14 days");
   if (take(/\b(listed|new) today\b|\blast 24 hours\b/)) hit({ domMax: 1 }, "Listed in the last day");
   else if (take(/\b(new listings?|newly listed|just listed|this week|last (7|seven) days|past week)\b/)) hit({ domMax: 7 }, "Listed in the last 7 days");
   else if (take(/\b(last|past) (30 days|month)\b|\bthis month\b/)) hit({ domMax: 30 }, "Listed in the last 30 days");
-  if (take(/\b(pending|under contract)\b/)) hit({ statusPending: true }, "Include pending");
+  if (take(/\b(?:no|not|exclude|excluding|without|hide|skip)(?: any)? (?:contingent|under contract|active under contract)(?: listings| offers?| homes)?\b|\b(?:only active|active only|active listings only|just active)\b/)) hit({ statusContingent: false }, "No contingent listings");
+  if (take(/\b(?:no|not|exclude|excluding|without|hide|skip)(?: any)? pending(?: listings| homes)?\b/)) hit({ statusPending: false }, "Pending listings left out");
+  else if (take(/\b(pending|under contract)\b/)) hit({ statusPending: true }, "Include pending");
   // "price drop of 10%", "cut 15%+", "biggest price drops"
   if ((m = take(/\b(?:price )?(?:cut|drop|reduc\w*|down)\w* (?:of |by |at least )?(\d{1,2}) ?(?:%|percent)\+?(?: or more)?|\b(\d{1,2}) ?(?:%|percent)\+? (?:price )?(?:cut|drop|reduc\w*|off|below original)/))) {
     const n = Number(m[1] || m[2]); if (n > 0 && n < 80) hit({ cutMin: n, sort: "cutPct" }, `Price cut ${n}%+`);
@@ -275,6 +392,10 @@ export function parseSearch(text, { cities = [], counties = [] } = {}) {
   // "biggest price drops" = sort by the cut; "with price cuts" = only homes that have one (and sort).
   if (take(/\b(biggest|largest|most|steepest) (price )?(cuts|drops|reductions)\b/)) hit({ sort: "cutPct" }, "Biggest price cuts first");
   else if (take(/\b(with|had|have|having|recent) (a |any )?price (cuts?|drops?|reductions?)\b|\bprice (cuts|drops|reductions)\b/)) hit({ sort: "cutPct", cutMin: patch.cutMin ?? 1 }, "Has a price cut");
+  if (take(/\b(?:lowest|cheapest|best|least)(?: price)? (?:per|a) (?:square foot|sq ?ft|sqft|foot)\b|\bprice per (?:square foot|sq ?ft|sqft) (?:lowest|cheapest)\b/)) hit({ sort: "ppsf" }, "Lowest price per sq ft first");
+  else if (take(/\b(biggest|largest|most) (lots?|land|yards?|acreage)\b/)) hit({ sort: "lot" }, "Biggest lot first");
+  else if (take(/\b(highest|best|top)[- ](rated|reviewed)(?! ?(?:elementary |middle |high )?schools?)( homes| tours| listings)?\b|\bbest (tour )?reviews\b/)) hit({ sort: "rating" }, "Best tour reviews first");
+  else if (take(/\bmost (tour )?(reviews|reviewed)\b/)) hit({ sort: "reviews" }, "Most tour reviews first");
   if (take(/\b(cheapest|lowest price(d)?|least expensive)\b/)) hit({ sort: "priceAsc" }, "Cheapest first");
   else if (take(/\b(most expensive|highest price(d)?|priciest)\b/)) hit({ sort: "priceDesc" }, "Most expensive first");
   else if (take(/\b(newest|most recent|latest)\b/)) hit({ sort: "newest" }, "Newest first");
@@ -316,7 +437,7 @@ export function parseSearch(text, { cities = [], counties = [] } = {}) {
 
   // ----- "no special assessment", "without carpet": the site can't exclude these, and a keyword would
   // find exactly the listings that mention them, so say so instead -----
-  while ((m = take(/\b(?:no|not|without|non|never)\s+(?:a |an |any )?([a-z][a-z-]*(?: [a-z][a-z-]*)?)/))) {
+  while ((m = take(/\b(?:no|not|without|non|never)\s+(?:a |an |any )?((?:(?:homes?|houses?|condos?|properties|that|which|were|was|been|have|has|the|ones?|listings?)\s+)*[a-z][a-z-]*(?: [a-z][a-z-]*)?)/))) {
     const what = m[1].split(" ").filter((w) => !STOP.has(w)).join(" ");
     if (what) skipped.push(`no ${what} (the site can't exclude that)`);
   }

@@ -91,7 +91,9 @@ export const ES = {
   "Minimum lot size": "Tamaño mínimo del lote", "Maximum lot size": "Tamaño máximo del lote",
   "Last sold": "Última venta", "Sold in": "Vendida en", "Not sold in": "No vendida en", "From year": "Desde el año", "To year": "Hasta el año",
   "Last sold from year": "Última venta desde el año", "Last sold to year": "Última venta hasta el año",
-  "Checking sale records…": "Revisando registros de ventas…", "Sale dates are still being gathered.": "Todavía se están reuniendo las fechas de venta.",
+  "last sold date (sale dates are still being gathered)": "fecha de la última venta (todavía se están reuniendo las fechas de venta)",
+  "Checking sale records…": "Revisando registros de ventas…", "No contingent listings": "Sin anuncios contingentes", "Pending listings left out": "Sin anuncios pendientes",
+  "Lowest price per sq ft first": "Menor precio por pie² primero", "Biggest lot first": "Terreno más grande primero", "Best tour reviews first": "Mejores reseñas de visitas primero", "Most tour reviews first": "Más reseñas de visitas primero", "Sale dates are still being gathered.": "Todavía se están reuniendo las fechas de venta.",
   "The home's last recorded sale, from county property appraiser records (Broward and Palm Beach; Miami-Dade 2025–2026 only). Homes with no sale date on file are left out of \"Sold in\" and kept with \"Not sold in\".":
     "La última venta registrada de la casa, según los registros del tasador de propiedades del condado (Broward y Palm Beach; Miami-Dade solo 2025–2026). Las casas sin fecha de venta registrada no aparecen con \"Vendida en\" y se mantienen con \"No vendida en\".",
   "Condos: from the unit floor and building stories in the listing. Townhouses and villas count as no units above (one-story ones as ground floor too). Floor range is for condos. Agents type these in: confirm before you make an offer.":
@@ -360,9 +362,9 @@ export const PATTERNS = [
   [/^([\d,]+) homes?((?: · .+)+)$/, (m, n, rest) => [`${n} ${n === "1" ? "casa" : "casas"}`, ...rest.split(" · ").filter(Boolean).map((x) => COUNT_NOTES[x] || x.replace(/^([\d,]+) with tour reviews$/, "$1 con reseñas de visitas"))].join(" · ")],
   [/^(\d+)\+ photos$/, "$1+ fotos"],
   [/^Homes matching "(.+)"$/, 'Casas que coinciden con "$1"'],
-  [/^Lot under (.+)$/, (m, a) => `Terreno de menos de ${a.replace(/ sqft$/, " pies²")}`],
-  [/^Lot (.+)\+$/, (m, a) => `Terreno de ${a.replace(/ sqft$/, " pies²")} o más`],
-  [/^Lot (.+)–(.+)$/, (m, a, b) => { const t = (v) => v === "Any" ? "Cualquiera" : v.replace(/ sqft$/, " pies²"); return `Terreno ${t(a)}–${t(b)}`; }],
+  [/^Lot under (.+)$/, (m, a) => `Terreno de menos de ${a.replace(/ sq ?ft$/, " pies²")}`],
+  [/^Lot (.+)\+$/, (m, a) => `Terreno de ${a.replace(/ sq ?ft$/, " pies²")} o más`],
+  [/^Lot (.+)–(.+)$/, (m, a, b) => { const t = (v) => v === "Any" ? "Cualquiera" : v.replace(/ sq ?ft$/, " pies²"); return `Terreno ${t(a)}–${t(b)}`; }],
   [/^(.+) County homes for sale$/, "Casas en venta en el condado de $1"],
   [/^(.+) homes for sale$/, (m, x) => (x === "South Florida" ? "Casas en venta en el sur de la Florida" : `Casas en venta en ${x}`)],
   [/^Keyword: (.+)$/, "Palabra clave: $1"],
@@ -462,6 +464,14 @@ export const PATTERNS = [
   [/^(.+) County$/, "Condado de $1"],
   [/^(Not last sold|Last sold) (.+)$/, (m, k, r) => `${k === "Last sold" ? "Última venta" : "Última venta no fue en"} ${r.replace(/ or later$/, " o después").replace(/ or earlier$/, " o antes")}`],
   [/^Sale dates on file for ([\d,]+) homes\.$/, "Fechas de venta registradas para $1 casas."],
+  // Phrase search ("Searching for: …") and chips
+  [/^Built (\d{4}|…)–(\d{4}|…)$/, "Construida $1–$2"], [/^Built in (\d{4})$/, "Construida en $1"],
+  [/^Built (\d{4}) or later$/, "Construida en $1 o después"], [/^Built (\d{4}) or earlier$/, "Construida en $1 o antes"],
+  [/^Lot under (.+)$/, (m, a) => `Terreno de menos de ${a.replace(/ sq ?ft$/, " pies²").replace(/ acres?$/, " acres")}`],
+  [/^([\d,]+)–([\d,]+) sq ft$/, "$1–$2 pies²"], [/^([\d,]+)\+ sq ft$/, "$1+ pies²"], [/^Up to ([\d,]+) sq ft$/, "Hasta $1 pies²"],
+  [/^([\d.]+)\+ star tour reviews$/, "Reseñas de visitas de $1+ estrellas"], [/^([\d.]+)\+ ★ tours$/, "Visitas de $1+ ★"],
+  [/^Listed in the last (\d+) days?$/, "Publicadas en los últimos $1 días"], [/^≤ (\d+) days listed$/, "≤ $1 días publicada"],
+  [/^([\d.]+)% down$/, "$1 % de inicial"], [/^([\d.]+)% rate$/, "Tasa de $1 %"],
 ];
 
 /** Spanish for a piece of text the site wrote itself, or null if there's none. */

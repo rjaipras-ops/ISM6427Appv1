@@ -59,6 +59,14 @@ own phone before a batch goes live.
    start the fill.
 6. Broward sale history on listing pages works again (BCPA moved to a new site; netlify/lib/sale-sources.mjs uses
    its new JSON service, including sales newer than the parcel record).
+7. More filters from the search box (phrase search, AI search and chat): last sold ("sold in 2022", "not sold in the
+   last 2 years", "owned for 10+ years", Spanish "vendidas en 2022"), year built ranges ("built between 1990 and 2005",
+   "built in the last 10 years"), lot maximums and square-foot lots ("lot under half an acre", "5,000 sq ft lot", "1 to
+   5 acres"), home size ranges ("1500-2000 sq ft"), tour rating ("4+ star reviews"), "active only" / "no contingent",
+   any days listed ("last 2 weeks", "last 60 days"), down payment and rate ("10% down at 6%"), sorts (price per sq ft,
+   biggest lot, best reviewed), and common Spanish words (habitaciones, baños, piscina, garaje, sin HOA, vista al mar).
+   A last sold search says "sale dates are still being gathered" until the dates exist. Run the AI test set after
+   the deploy (4 new cases).
 
 Not a site change (already active, no deploy needed): the daily site check on GitHub
 (.github/workflows/site-check.yml) runs the smoke test against itoured.com at 11:23 UTC, opens or updates a
