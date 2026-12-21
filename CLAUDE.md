@@ -41,7 +41,10 @@ own phone before a batch goes live.
 
 ## Pending for the next deploy
 
-Nothing yet.
+1. Lot size filter is typed instead of a slider (the slider jumped from 5 acres straight to Any): min and max boxes take
+   square feet or acres ("5000", "0.5", "2 acres"); unreadable text gets a short message. Small phones (iPhone SE):
+   Filters no longer scrolls sideways (Days on market and the Spanish floor row were too wide); Spanish for Days on
+   market, Stories and the Lot chip.
 
 Not a site change (already active, no deploy needed): the daily site check on GitHub
 (.github/workflows/site-check.yml) runs the smoke test against itoured.com at 11:23 UTC, opens or updates a

@@ -419,6 +419,22 @@ export function fromQuery(qs) {
 const money = (n) => n >= 1e6 ? `$${(n / 1e6).toFixed(n % 1e6 ? 2 : 0).replace(/\.?0+$/, "")}M` : `$${Math.round(n / 1e3)}K`;
 export const shortMoney = money;
 
+/** Lot size typed in the Filters box -> square feet. "5000", "5,000 sqft", "10k" are square feet;
+ * "0.5", "2 ac", "1.5 acres" are acres (a bare number under 100 can only be acres). null = empty, NaN = unreadable. */
+export function parseLot(v) {
+  const s = String(v ?? "").trim().toLowerCase().replace(/[,\s]/g, "");
+  if (!s) return null;
+  const m = s.match(/^(\d+(?:\.\d+)?|\.\d+)(k)?(sqft|sf|ft2|ft|squarefeet|squarefoot|pies²|pies2|pies|pie²|ac|acre|acres)?$/);
+  if (!m) return NaN;
+  let n = Number(m[1]) * (m[2] ? 1e3 : 1);
+  const acres = m[3] ? m[3].startsWith("ac") : !m[2] && n < 100;
+  if (acres) n *= 43560;
+  if (n === 0) return null; // 0 = no limit
+  return Number.isFinite(n) ? Math.round(n) : NaN;
+}
+/** Square feet -> what the lot box shows ("5,000 sqft", "1.5 acres"). */
+export const fmtLotInput = (v, es = false) => v == null ? "" : v >= 10890 ? `${+(v / 43560).toFixed(2)} acre${v === 43560 ? "" : "s"}` : `${Math.round(v).toLocaleString("en-US")} ${es ? "pies²" : "sqft"}`;
+
 // Lot sizes typed or read from a request aren't always one of the slider steps.
 const lotLabel = (v) => v == null ? "Any" : LOT_LABELS[v] ?? (v >= 43560 ? `${+(v / 43560).toFixed(2)} acres` : `${Math.round(v).toLocaleString("en-US")} sqft`);
 

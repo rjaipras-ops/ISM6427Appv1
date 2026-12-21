@@ -879,6 +879,8 @@ input.money { width: 100%; min-width: 0; }
 .rng-track input[type=range]:focus-visible::-webkit-slider-thumb { outline: 3px solid var(--brand-tint, #cfe8e4); }
 .rng-inputs { margin-top: 6px; }
 .rng-inputs input.money { flex: 1; }
+.range-row .lot-in { width: 0; } /* a text box would otherwise widen the fieldset on small phones */
+.lot-hint { margin: 6px 0 0; }
 .dd-panel .rng { min-width: 280px; }
 .rng-track input[type=range]:focus { outline: none; }
 .rng-track input[type=range]:focus-visible::-webkit-slider-thumb { box-shadow: 0 0 0 4px rgba(11,110,99,.25); }
@@ -1551,3 +1553,6 @@ mark.hl-m { background: var(--hl); color: inherit; border-radius: 3px; padding: 
 .nopin-tag { background: #eef1f4; color: #47525e; }
 /* Only the first homes are loaded (the full listings file is on its way) */
 .cards-wait { grid-column: 1 / -1; padding: 28px 8px; color: var(--ink-2); font-size: 15px; text-align: center; }
+
+/* Small phones (iPhone SE): five-option rows like Days on market fit without the Filters panel scrolling sideways. */
+@media (max-width: 360px) { .seg button { flex: 1 1 auto; min-width: 0; padding: 7px 3px; font-size: 13px; letter-spacing: -.01em; white-space: normal; line-height: 1.15; } }

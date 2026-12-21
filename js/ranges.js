@@ -1,4 +1,4 @@
-// Range sliders for the search filters (price, monthly payment, home size, lot size, HOA).
+// Range sliders for the search filters (price, monthly payment, home size, HOA). Lot size is typed (js/filters.js parseLot).
 //
 // Each slider snaps to a list of friendly steps. Two-thumb sliders set a min and a max; the far
 // left means "no min" and the far right "no max". Price and payment also keep a text box you can
@@ -24,12 +24,6 @@ export const RANGES = {
     lo: "sqftMin", hi: "sqftMax",
     steps: [0, 500, 750, 1000, 1250, 1500, 1750, 2000, 2250, 2500, 3000, 3500, 4000, 5000, 6000, 7500, 10000],
     label: (v) => `${v.toLocaleString("en-US")} sqft`, noMin: "Any", noMax: "Any",
-  },
-  lot: {
-    lo: "lotMin", hi: "lotMax",
-    steps: [0, 2000, 3000, 4500, 6500, 8000, 10890, 16335, 21780, 32670, 43560, 87120, 217800],
-    label: (v) => (v >= 10890 ? `${+(v / 43560).toFixed(2)} acre${v === 43560 ? "" : "s"}` : `${v.toLocaleString("en-US")} sqft`),
-    noMin: "Any", noMax: "Any",
   },
   hoa: {
     hi: "hoaMax",

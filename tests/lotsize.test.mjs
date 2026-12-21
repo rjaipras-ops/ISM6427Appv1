@@ -26,3 +26,22 @@ test("checkLot is idempotent", () => {
   assert.equal(l.demo.LotSizeListedAcres, 54450);
   assert.equal(l.demo.LotSizeSquareFeet, null);
 });
+
+import { parseLot, fmtLotInput } from "../js/filters.js";
+test("lot size box: square feet, acres and unreadable text", () => {
+  assert.equal(parseLot("5000"), 5000);
+  assert.equal(parseLot("5,000 sqft"), 5000);
+  assert.equal(parseLot("10k"), 10000);
+  assert.equal(parseLot("0.5"), 21780); // a bare number under 100 is acres
+  assert.equal(parseLot("2 ac"), 87120);
+  assert.equal(parseLot("1.5 acres"), 65340);
+  assert.equal(parseLot(""), null);
+  assert.equal(parseLot("0"), null);
+  assert.ok(Number.isNaN(parseLot("big")));
+  assert.equal(fmtLotInput(5000), "5,000 sqft");
+  assert.equal(fmtLotInput(21780), "0.5 acres");
+  assert.equal(fmtLotInput(43560), "1 acre");
+  assert.equal(parseLot(fmtLotInput(65340)), 65340); // what the box shows reads back the same
+  assert.equal(parseLot(fmtLotInput(7500)), 7500);
+  assert.equal(parseLot(fmtLotInput(7500, true)), 7500); // Spanish "7,500 pies²"
+});

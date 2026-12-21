@@ -5,6 +5,7 @@ import {
   defaults, matches, sortListings, toQuery, fromQuery, chipsFor, shortMoney, cutPct, annotateArea, MOTIVATED_PHRASES,
   setCommuteArea, commuteArea, COMMUTE_MODES, setSchoolGrades, schoolGradesLoaded, SCHOOL_COUNTIES,
   PHRASE_FILTERS, setPhraseKeys, phraseKeysLoaded, searchChecks, keywordTerms, OPT_KEYS, optKeys, optScore, floorInfo,
+  parseLot, fmtLotInput,
 } from "./filters.js";
 import { monthlyCost, parseMoney, PAY_DEFAULTS } from "./payment.js";
 import { dataIssues, dataIssueCounts } from "./datacheck.js";
@@ -483,6 +484,7 @@ function syncControls() {
     else if (el.name === "county") el.checked = f.counties.includes(el.value);
     else if (el.type === "checkbox") el.checked = !!f[el.name];
     else if (el.classList.contains("money")) { if (document.activeElement !== el) el.value = f[el.name] != null ? fmtMoneyInput(f[el.name]) : ""; }
+    else if (el.classList.contains("lot-in")) { if (document.activeElement !== el) el.value = fmtLotInput(f[el.name], isEs); }
     else el.value = f[el.name] ?? "";
   }
   // Must / Optional next to each ticked feature
@@ -934,6 +936,11 @@ function wireEvents() {
     if (el.type === "checkbox") return setFilters({ [el.name]: el.checked });
     if (el.name === "keyword") return setFilters({ keyword: el.value.trim() });
     if (el.name === "schoolGrade" || el.name === "schoolLevel" || el.name === "viewKind") return setFilters({ [el.name]: el.value });
+    if (el.classList.contains("lot-in")) {
+      const v = parseLot(el.value);
+      if (Number.isNaN(v)) { toast("Enter a lot size like 5,000 (square feet) or 0.5 (acres)"); syncControls(); return; }
+      return setFilters({ [el.name]: v });
+    }
     if (el.classList.contains("money")) {
       const v = parseMoney(el.value);
       if (el.value.trim() && v == null) { toast("Enter an amount like 450k, $1.2M or 3,000"); syncControls(); return; }
