@@ -41,7 +41,10 @@ own phone before a batch goes live.
 
 ## Pending for the next deploy
 
-Nothing yet.
+1. robots.txt: SEO tool crawlers kept out (MJ12bot, which opened a listing page every 4 to 6 seconds, about half the
+   day's compute on Dec 20, plus AhrefsBot, SemrushBot and similar); AI training crawlers (GPTBot, ClaudeBot, CCBot and
+   similar) kept off /homes/ only. Google, Bing and the ChatGPT / Claude / Perplexity lookup bots stay allowed everywhere.
+   After deploy: check Observability (User agent category: Crawler) a day later; MJ12bot rereads robots.txt within a day.
 
 Not a site change (already active, no deploy needed): the daily site check on GitHub
 (.github/workflows/site-check.yml) runs the smoke test against itoured.com at 11:23 UTC, opens or updates a
@@ -51,8 +54,8 @@ Held back by the owner (Dec 10): the rental income filter (reported rent and gro
 commit 7569754, pending the owner's IDX research. See knowledge/idx-compliance-expert/open-questions.md.
 
 (Last deploy, Dec 20 2026, fifth: search box keeps spaces while typing (smoke test types an address slowly), listings file
-at most hourly per open page or return visit, wrong-map-point check hourly instead of every 5 minutes. Still open: a bot
-opening a /homes/ page every 6 seconds (about 14,400 a day, half of daily compute); waiting for its user agent.
+at most hourly per open page or return visit, wrong-map-point check hourly instead of every 5 minutes. The bot opening a
+/homes/ page every 4 to 6 seconds is MJ12bot (Majestic SEO), from France: robots.txt fix pending.
 Before that, Dec 20 2026, fourth: faster first load (/api/idx/starter sends the first ~120 homes and the linked
 listing while the full file loads behind; the saved copy is written 3 s after loading). Live after deploy (iPhone 13, CPU 4x, 4G): first homes 3.4-4.2 s
 (was 9-9.5), return visits 2.2-2.4 s (was 4.9), listing from a link 2.4 s (was 7.5-8.1); live smoke passed.
