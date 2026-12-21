@@ -57,3 +57,12 @@ worth confirming the placement with BeachesMLS.
     (netlify/lib/geocheck.mjs; about 40 of 57,000 listings on Dec 18). May an IDX site instead place the pin
     (and look up flood zone, schools and places) at the county parcel, which changes the MLS latitude/longitude?
     Related: placing every home from its address with the U.S. Census geocoder, also not built.
+
+14. (Dec 21, 2026) Seller review opt-out (InternetConsumerCommentYN false on 17 of 50 sampled active condos). The rule
+    (NAR model IDX rules, from the 2008 DOJ settlement) covers an IDX site that lets third parties write comments or
+    reviews about particular listings, or links to them, "in immediate conjunction with the listing". Built (pending
+    deploy): those listings show no reviews or ratings anywhere on itoured.com and take no new ones; "Look up a home"
+    also hides them while the home is listed. Questions for BeachesMLS: (a) May tour reviews of an opted-out home be
+    shown on a separate page keyed by address that shows no MLS data and is not linked from or shown next to the
+    listing (like the /reviews/<home> pages used after a home leaves the market)? (b) May "Look up a home" (public
+    records only) show them? (c) Is the field set by the seller on the listing input form, and what is its default?
