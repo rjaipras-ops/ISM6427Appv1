@@ -1,8 +1,11 @@
-// Range sliders for the search filters (price, monthly payment, home size, HOA). Lot size is typed (js/filters.js parseLot).
+// Range sliders for the search filters (price, monthly payment, home size, lot size, HOA).
 //
 // Each slider snaps to a list of friendly steps. Two-thumb sliders set a min and a max; the far
 // left means "no min" and the far right "no max". Price and payment also keep a text box you can
 // type into ("450k", "$1.2M"); the slider follows whatever is typed.
+
+import { fmtLotInput } from "./filters.js";
+import { isEs } from "./i18n.js";
 
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
 const money = (v) => "$" + Math.round(v).toLocaleString("en-US");
@@ -25,6 +28,14 @@ export const RANGES = {
     steps: [0, 500, 750, 1000, 1250, 1500, 1750, 2000, 2250, 2500, 3000, 3500, 4000, 5000, 6000, 7500, 10000],
     label: (v) => `${v.toLocaleString("en-US")} sqft`, noMin: "Any", noMax: "Any",
   },
+  // Lot: small steps for house lots, then acreage up to 100 acres (it used to stop at 5 acres, then "Any").
+  // The boxes take square feet or acres ("5000", "0.5", "10 acres"; js/filters.js parseLot).
+  lot: {
+    lo: "lotMin", hi: "lotMax", input: true, inputClass: "lot-in",
+    steps: [0, 2000, 3000, 4000, 5000, 6500, 8000, 10890, 16335, 21780, 32670, 43560, 65340, 87120, 130680, 217800,
+      435600, 871200, 1742400, 4356000],
+    label: (v) => fmtLotInput(v, isEs), inputFmt: (v) => fmtLotInput(v, isEs), noMin: "No min", noMax: "No max",
+  },
   hoa: {
     hi: "hoaMax",
     steps: [0, 100, 200, 300, 400, 500, 600, 750, 1000, 1250, 1500, 2000],
@@ -44,9 +55,9 @@ export function buildRanges() {
         ${c.lo ? thumb("rng-lo", n, "Minimum") : ""}${thumb("rng-hi", n, "Maximum")}
       </div>
       ${c.input ? `<div class="range-row rng-inputs">
-        ${c.lo ? `<input name="${c.lo}" class="money" inputmode="decimal" autocomplete="off" placeholder="${c.noMin}" aria-label="Minimum">` : ""}
+        ${c.lo ? `<input name="${c.lo}" class="${c.inputClass || "money"}" inputmode="decimal" autocomplete="off" placeholder="${c.noMin}" aria-label="Minimum">` : ""}
         ${c.lo ? "<span>–</span>" : ""}
-        <input name="${c.hi}" class="money" inputmode="decimal" autocomplete="off" placeholder="${c.noMax}" aria-label="Maximum">
+        <input name="${c.hi}" class="${c.inputClass || "money"}" inputmode="decimal" autocomplete="off" placeholder="${c.noMax}" aria-label="Maximum">
         ${c.lo ? "" : `<span class="muted">${el.dataset.suffix || ""}</span>`}
       </div>` : ""}`;
   }

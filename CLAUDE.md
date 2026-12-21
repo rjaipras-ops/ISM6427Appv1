@@ -41,10 +41,9 @@ own phone before a batch goes live.
 
 ## Pending for the next deploy
 
-1. Lot size in Filters is plain choices instead of the slider (it jumped from 5 acres straight to Any): Any, Small
-   (under 6,000 sq ft), Medium (6,000 to 10,000), Large (¼ acre and up), Very large (½ acre and up), Acreage (1 acre and
-   up), each with how many homes it would show, plus "Most houses in your search: X to Y sq ft" (middle half of house lots
-   in the current results). "Exact size" keeps typed boxes (square feet or acres). Chips: "Lot ¼ acre+", "Lot under 6,000 sqft".
+1. Lot size slider with more steps: 2,000 sq ft up to 100 acres (it stopped at 5 acres, then jumped to Any). In between:
+   3,000, 4,000, 5,000, 6,500, 8,000 sq ft, ¼, ⅜, ½, ¾, 1, 1.5, 2, 3, 5, 10, 20, 40 acres. Min and max boxes under it, like
+   Price: type square feet or acres ("5000", "0.5", "10 acres"). Chips: "Lot 10 acres+", "Lot under 6,000 sqft".
 2. Sliders show the number above the thumb as it moves (price, home size, HOA, payment); the Price button and the price
    chart follow the thumb too (the chart's counts are now worked out once per listings file, not on every redraw).
 3. Smoother map: zoom moves in quarter steps, so a trackpad swipe, mouse wheel or pinch glides instead of jumping a

@@ -5,7 +5,7 @@ import {
   defaults, matches, sortListings, toQuery, fromQuery, chipsFor, shortMoney, cutPct, annotateArea, MOTIVATED_PHRASES,
   setCommuteArea, commuteArea, COMMUTE_MODES, setSchoolGrades, schoolGradesLoaded, SCHOOL_COUNTIES,
   PHRASE_FILTERS, setPhraseKeys, phraseKeysLoaded, searchChecks, keywordTerms, OPT_KEYS, optKeys, optScore, floorInfo,
-  parseLot, fmtLotInput, lotOk, LOT_CHOICES, lotChoiceOf, typicalLot,
+  parseLot, fmtLotInput,
 } from "./filters.js";
 import { monthlyCost, parseMoney, PAY_DEFAULTS } from "./payment.js";
 import { dataIssues, dataIssueCounts } from "./datacheck.js";
@@ -975,11 +975,6 @@ function wireEvents() {
     s.closest(".pill").classList.toggle("is-set", on);
     drawHistogram(lo, hi);
   });
-  $("#moreForm .lot-opts").addEventListener("click", (e) => {
-    const b = e.target.closest("[data-lot]"); if (!b) return;
-    const c = LOT_CHOICES.find((x) => x[0] === b.dataset.lot);
-    setFilters({ lotMin: c[3], lotMax: c[4] });
-  });
   // Tidy typed amounts ("450k" → "$450,000") when leaving the field.
   document.addEventListener("focusout", (e) => { if (e.target.classList?.contains("money")) setTimeout(syncControls, 0); });
   $("#moreForm").addEventListener("submit", (e) => e.preventDefault());
@@ -1120,31 +1115,9 @@ function closeDropdowns() {
   $$(".dd.is-open").forEach((d) => { d.classList.remove("is-open"); $(".pill", d).setAttribute("aria-expanded", "false"); });
 }
 let lastFocus;
-// Lot size choices in Filters: plain sizes with how many homes each would show, and the usual
-// house lot in the current search, so nobody has to know lot sizes.
-let lotTimer = 0;
-function queueLotOpts() { if ($("#drawer").hidden) return; clearTimeout(lotTimer); lotTimer = setTimeout(renderLotOpts, 60); }
-function renderLotOpts() {
-  const box = $("#moreForm .lot-opts"); if (!box || $("#drawer").hidden) return;
-  const cur = lotChoiceOf(S.f);
-  let base = null;
-  if (!S.partial) {
-    const f = { ...S.f, lotMin: null, lotMax: null }, kw = keywordKeys(), mk = motivatedKeys();
-    base = S.listings.filter((l) => matches(l, f, S.summaries[l.ListingId], kw, mk) && (!S.group || S.group.has(l.ListingId)));
-  }
-  box.innerHTML = LOT_CHOICES.map(([k, label, size, lo, hi]) => {
-    const n = base ? (k === "any" ? base.length : base.reduce((a, l) => a + (lotOk(l, lo, hi) ? 1 : 0), 0)) : null;
-    return `<button type="button" role="radio" class="lot-opt" data-lot="${k}" aria-checked="${cur === k}"><span class="lot-name">${label}</span>${size ? `<span class="lot-size">${size}</span>` : ""}${n != null ? `<span class="lot-n">${n.toLocaleString("en-US")}</span>` : ""}</button>`;
-  }).join("");
-  const t = base && typicalLot(base), tp = $("#moreForm .lot-typical");
-  tp.hidden = !t;
-  if (t) tp.textContent = `Most houses in your search: ${t[0].toLocaleString("en-US")} to ${t[1].toLocaleString("en-US")} sq ft`;
-  const ex = $("#moreForm .lot-exact"); if (cur == null) ex.open = true;
-}
 function openDrawer() {
   lastFocus = document.activeElement;
   $("#drawer").hidden = false;
-  renderLotOpts();
   $("#drawer .drawer-head .iconbtn").focus();
 }
 function closeDrawer() {
@@ -1945,7 +1918,6 @@ function renderResults({ fitMap = false } = {}) {
     rows = groups.flat();
   }
   S.results = rows;
-  queueLotOpts();
   const cards = $("#cards");
   // Page opening: draw the first cards now and the rest of the 200 right after the first paint (faster
   // first homes on phones). Later draws put all 200 in at once, so the browser can restore the scroll spot.

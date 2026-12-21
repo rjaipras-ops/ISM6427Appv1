@@ -881,6 +881,7 @@ input.money { width: 100%; min-width: 0; }
 .rng-inputs input.money { flex: 1; }
 .range-row .lot-in { width: 0; } /* a text box would otherwise widen the fieldset on small phones */
 .lot-hint { margin: 6px 0 0; }
+.rng-inputs input.lot-in { flex: 1; }
 .dd-panel .rng { min-width: 280px; }
 .rng-track input[type=range]:focus { outline: none; }
 .rng-track input[type=range]:focus-visible::-webkit-slider-thumb { box-shadow: 0 0 0 4px rgba(11,110,99,.25); }
@@ -1556,21 +1557,6 @@ mark.hl-m { background: var(--hl); color: inherit; border-radius: 3px; padding: 
 
 /* Small phones (iPhone SE): five-option rows like Days on market fit without the Filters panel scrolling sideways. */
 @media (max-width: 360px) { .seg button { flex: 1 1 auto; min-width: 0; padding: 7px 3px; font-size: 13px; letter-spacing: -.01em; white-space: normal; line-height: 1.15; } }
-
-/* Lot size choices (Filters): plain sizes with a home count each. */
-.lot-typical { margin: 0 0 8px; }
-.lot-opts { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-.lot-opt {
-  appearance: none; display: grid; grid-template-columns: 1fr auto; align-content: start; gap: 2px 6px; text-align: left;
-  min-width: 0; padding: 9px 10px; border: 1.5px solid var(--line); border-radius: var(--radius-sm); background: #fff; cursor: pointer; font: inherit; color: inherit;
-}
-.lot-opt[aria-checked="true"] { border-color: var(--brand); background: var(--brand-tint); box-shadow: inset 0 0 0 1px var(--brand); }
-.lot-name { font-weight: 600; }
-.lot-n { grid-column: 2; grid-row: 1; font-size: 13px; color: var(--ink-3); }
-.lot-size { grid-column: 1 / -1; font-size: 13px; line-height: 1.3; color: var(--ink-3); }
-.lot-exact { margin-top: 10px; }
-.lot-exact summary { cursor: pointer; font-size: 14px; font-weight: 500; color: var(--brand); padding: 4px 0; }
-.lot-exact .range-row { margin-top: 6px; }
 
 /* Value bubble over the slider thumb being moved, so the number follows the finger. */
 .rng-tip {

@@ -330,13 +330,8 @@
         </fieldset>
         <fieldset>
           <legend>Lot size</legend>
-          <p class="hint lot-typical" hidden></p>
-          <div class="lot-opts" role="radiogroup" aria-label="Lot size"></div>
-          <details class="lot-exact">
-            <summary>Exact size</summary>
-            <div class="range-row"><input name="lotMin" class="lot-in" inputmode="decimal" autocomplete="off" placeholder="No min" aria-label="Minimum lot size" /><span>–</span><input name="lotMax" class="lot-in" inputmode="decimal" autocomplete="off" placeholder="No max" aria-label="Maximum lot size" /></div>
-            <p class="hint lot-hint">Square feet or acres, like 5,000 or 0.5</p>
-          </details>
+          <div class="rng" data-rng="lot"></div>
+          <p class="hint lot-hint">Type square feet or acres, like 5,000 or 10 acres</p>
         </fieldset>
         <fieldset>
           <legend>Home age (year built)</legend>
