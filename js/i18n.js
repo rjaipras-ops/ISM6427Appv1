@@ -302,6 +302,10 @@ export const ES = {
   "Only you can see this for now: it will appear after a quick check.": "Por ahora solo usted la ve: aparecerá después de una revisión rápida.",
   "Reviews are turned off for this home at the seller's request.": "Las reseñas están desactivadas para esta casa a pedido del vendedor.",
   "Reviews are turned off for this listing at the seller's request.": "Las reseñas están desactivadas para este anuncio a pedido del vendedor.",
+  "Tour reviews nearby": "Reseñas de visitas cercanas",
+  "Reviews of other homes within a quarter mile, not this one.": "Reseñas de otras viviendas a menos de un cuarto de milla, no de esta.",
+  "Same building": "Mismo edificio",
+  "Next door or across the street": "Al lado o enfrente",
   "The seller asked that tour reviews not be shown while this home is for sale.": "El vendedor pidió que las reseñas de visitas no se muestren mientras la vivienda esté a la venta.",
   "Thanks — your review will be published after this home leaves the market. You can see it in My reviews.": "Gracias: su reseña se publicará cuando la vivienda salga del mercado. Puede verla en Mis reseñas.",
   "Toured it? You can still write a review: it will be published after the home leaves the market.": "¿La visitó? Igual puede escribir una reseña: se publicará cuando la vivienda salga del mercado.",
@@ -478,6 +482,7 @@ export const PATTERNS = [
   [/^Lot under (.+)$/, (m, a) => `Terreno de menos de ${a.replace(/ sq ?ft$/, " pies²").replace(/ acres?$/, " acres")}`],
   [/^([\d,]+)–([\d,]+) sq ft$/, "$1–$2 pies²"], [/^([\d,]+)\+ sq ft$/, "$1+ pies²"], [/^Up to ([\d,]+) sq ft$/, "Hasta $1 pies²"],
   [/^([\d.]+)\+ star tour reviews$/, "Reseñas de visitas de $1+ estrellas"], [/^([\d.]+)\+ ★ tours$/, "Visitas de $1+ ★"],
+  [/^([\d.]+) mi away$/, "A $1 mi"], [/^\((\d+) tours?\)$/, (m, n) => `(${n} visita${n === "1" ? "" : "s"})`],
   [/^Listed in the last (\d+) days?$/, "Publicadas en los últimos $1 días"], [/^≤ (\d+) days listed$/, "≤ $1 días publicada"],
   [/^([\d.]+)% down$/, "$1 % de inicial"], [/^([\d.]+)% rate$/, "Tasa de $1 %"],
 ];

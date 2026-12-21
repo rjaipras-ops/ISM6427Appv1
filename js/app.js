@@ -2243,10 +2243,13 @@ function renderDetail(l) {
       <div><div class="gal-map" id="galStreet" role="img" aria-label="Street map"></div><span class="gal-label">Map</span></div>
     </div>`;
 
+  // Only where this listing's own reviews can't be shown (seller's MLS opt-out, or turned off in Admin).
+  const nearby = reviewsOff || sellerOff ? nearbyReviewsHTML(l) : "";
   const reviewsSection = reviewsOff ? `
         <section class="section" id="reviews">
           <h2>Tour reviews</h2>
           <p class="muted">Reviews are turned off for this listing at the seller's request.</p>
+          ${nearby}
         </section>` : sellerOff ? `
         <section class="section" id="reviews">
           <h2>Tour reviews</h2>
@@ -2255,6 +2258,7 @@ function renderDetail(l) {
             <p>${mine ? "Thanks — your review will be published after this home leaves the market. You can see it in My reviews." : "Toured it? You can still write a review: it will be published after the home leaves the market."}</p>
             ${mine ? "" : `<button class="btn" type="button" id="writeReview">Write a tour review</button>`}
           </div>
+          ${nearby}
         </section>` : `
         <section class="section" id="reviews">
           <h2>Tour reviews</h2>
@@ -2266,6 +2270,7 @@ function renderDetail(l) {
           <div id="reviewList">${reviews.length ? reviews.map(reviewHTML).join("") : `<p class="muted" style="padding:12px 0">No reviews yet. Reviews can only be written by signed-in users who certify they toured the home in person.</p>`}</div>
           ${reviews.some((r) => !r.sample && reviewerInfo().level(r.userId).key !== "visitor") ? `<p class="muted rv-explain">Levels next to names (Scout, Contributor, Top Reviewer) count published reviews and Helpful votes, never star ratings.</p>` : ""}
           ${mls ? `<p class="muted not-mls">Tour reviews are opinions of iToured users, not information from BeachesMLS or the listing broker.</p>` : ""}
+          ${nearby}
         </section>`;
 
   $("#view-detail").innerHTML = `
@@ -2977,6 +2982,39 @@ function noteReviewerProgress() {
   const got = s.badges.filter((b) => b.earned && !before.badges.includes(b.key)).map((b) => `${b.icon} ${b.name}`);
   if (got.length) news.push(`${got.length === 1 ? "New badge" : "New badges"}: ${got.join(", ")}`);
   news.forEach((t, i) => setTimeout(() => toast(t), i * 2600));
+}
+
+// "Tour reviews nearby": up to 3 other reviewed homes within about a quarter mile, nearest first, on listings
+// whose own reviews can't be shown (owner's choice, Dec 21). Reviews of other homes only, never this one (so listings whose seller said no to reviews show
+// none of their own). Homes with reviews turned off, wrong map points and sample reviews are left out.
+const NEARBY_M = 400;
+function nearbyReviewsHTML(l) {
+  const lat = Number(l.Latitude), lng = Number(l.Longitude);
+  if (!Number.isFinite(lat) || !Number.isFinite(lng) || l.NoPin) return "";
+  const hk = store.homeKeyOf(l), items = [];
+  for (const [id, s] of Object.entries(S.summaries || {})) {
+    const x = S.byId.get(id);
+    if (!x || !s?.count || x.ListingId === l.ListingId || x.NoPin || x.CommentsOff) continue;
+    const xk = store.homeKeyOf(x);
+    if (hk && xk === hk) continue;
+    const m = 111000 * Math.hypot(Number(x.Latitude) - lat, (Number(x.Longitude) - lng) * Math.cos((lat * Math.PI) / 180));
+    if (!(m <= NEARBY_M) || reviewsOffFor(x.ListingId, x.MlsNumber, xk)) continue;
+    const r = store.getReviewsForHome(x).find((v) => !v.sample && (!v.status || v.status === "published"));
+    if (r) items.push({ x, s, m, r });
+  }
+  if (!items.length) return "";
+  items.sort((a, b) => a.m - b.m);
+  const where = (m) => m < 40 ? "Same building" : m < 160 ? "Next door or across the street" : `${(m / 1609).toFixed(1)} mi away`;
+  return `<div class="nearby-reviews">
+          <h3>Tour reviews nearby</h3>
+          <p class="muted">Reviews of other homes within a quarter mile, not this one.</p>
+          <ul>${items.slice(0, 3).map(({ x, s, m, r }) => `<li>
+            <a href="#/home/${esc(x.ListingId)}"><b>${esc(x.AddressHidden ? x.City : x.StreetAddress)}</b></a>
+            <span class="muted nb-where">${where(m)}</span>
+            <div class="nb-score">${stars(s.avg)} <b>${s.avg.toFixed(1)}</b> <span class="muted">(${s.count} tour${s.count > 1 ? "s" : ""})</span></div>
+            <p class="nb-quote" translate="no">“${esc(r.title)}”</p>
+          </li>`).join("")}</ul>
+        </div>`;
 }
 
 function reviewHTML(r) {

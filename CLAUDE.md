@@ -48,6 +48,12 @@ own phone before a batch goes live.
 2. AI search first reading: a slow (over 6 s), rate-limited or non-JSON Gemini model now falls through to the next
    one (12 s in all; on Dec 21 about half the live requests failed and visitors got the phrase search). Admin (Search
    insights and Site health) shows how many AI searches and second looks worked today, not just the last try.
+3. Tour reviews nearby: only on listings whose own reviews can't be shown (seller's opt-out or turned off in Admin), up
+   to 3 reviewed homes within a quarter mile ("Same building", "Next door or across the street", "0.2 mi away"),
+   labelled "Reviews of other homes … not this one". Spanish done.
+4. Loading: the iToured logo font loads only its 7 letters (3 KB instead of 36 KB, every page), and the two settings
+   calls every visit makes (/api/auth/config, /api/search/ai) are kept 5 minutes at Netlify's edge instead of running
+   a function each time.
 
 Not a site change (already active, no deploy needed): the daily site check on GitHub
 (.github/workflows/site-check.yml) runs the smoke test against itoured.com at 11:23 UTC, opens or updates a

@@ -4,7 +4,8 @@ import { aiSearch, aiSearchEnabled } from "../lib/ai-search.mjs";
 import { json } from "../lib/auth.mjs";
 
 export default async (req, context) => {
-  if (req.method === "GET") return json({ enabled: aiSearchEnabled() });
+  // Kept 5 minutes at the edge (it only changes with the key), so most visits don't run this function.
+  if (req.method === "GET") return json({ enabled: aiSearchEnabled() }, { headers: { "Cache-Control": "public, max-age=300" } });
   if (req.method !== "POST") return json({ error: "Method not allowed" }, { status: 405 });
   let body = {};
   try { body = await req.json(); } catch { /* empty */ }

@@ -1568,3 +1568,14 @@ mark.hl-m { background: var(--hl); color: inherit; border-radius: 3px; padding: 
 
 /* Last sold */
 .sold-fieldset .seg { margin-bottom: 10px; }
+
+/* Tour reviews nearby (listing page): other reviewed homes within a quarter mile */
+.nearby-reviews { margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--line); }
+.nearby-reviews h3 { margin: 0 0 4px; font-size: 17px; }
+.nearby-reviews > p { margin: 0 0 10px; font-size: 13px; }
+.nearby-reviews ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.nearby-reviews li { padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: #fff; min-width: 0; }
+.nearby-reviews li a { color: var(--brand-ink); text-decoration: none; overflow-wrap: anywhere; }
+.nearby-reviews .nb-where { display: block; font-size: 13px; }
+.nearby-reviews .nb-score { margin-top: 4px; font-size: 14px; }
+.nearby-reviews .nb-quote { margin: 4px 0 0; font-size: 14px; color: var(--ink-2, #444); overflow-wrap: anywhere; }
