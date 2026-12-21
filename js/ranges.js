@@ -40,7 +40,7 @@ export function buildRanges() {
     const thumb = (cls, max, label) => `<input type="range" class="${cls}" min="0" max="${max}" step="1" aria-label="${label}">`;
     el.innerHTML = `
       ${c.input ? "" : `<div class="rng-out" aria-live="polite"></div>`}
-      <div class="rng-track${c.lo ? "" : " rng-single"}"><div class="rng-rail"></div><div class="rng-fill"></div>
+      <div class="rng-track${c.lo ? "" : " rng-single"}"><div class="rng-rail"></div><div class="rng-fill"></div><output class="rng-tip" aria-hidden="true" hidden></output>
         ${c.lo ? thumb("rng-lo", n, "Minimum") : ""}${thumb("rng-hi", n, "Maximum")}
       </div>
       ${c.input ? `<div class="range-row rng-inputs">
@@ -89,7 +89,19 @@ export function syncRanges(f) {
 }
 
 /** Wires slider events. `apply(patch)` updates the filters (called when a thumb is released). */
-export function wireRanges(apply) {
+/** The value bubble above the thumb being moved. */
+function tip(el, c, thumb, pos, isHi) {
+  const t = el.querySelector(".rng-tip"); if (!t) return;
+  const v = valOf(c, pos, isHi);
+  t.textContent = v == null ? (isHi ? c.noMax : c.noMin) : (c.tip || c.label)(v);
+  const f = pos / c.steps.length, a = Math.round(12 + 76 * f); // near the ends the bubble leans inward
+  t.style.left = `${f * 100}%`; t.style.transform = `translateX(-${a}%)`; t.style.setProperty("--a", `${a}%`);
+  t.hidden = false;
+}
+
+/** Wires slider events. `apply(patch)` updates the filters (called when a thumb is released);
+ * `slide(key, lo, hi)`, if given, is called on every move so labels elsewhere can follow the thumb. */
+export function wireRanges(apply, slide) {
   const read = (el) => {
     const c = RANGES[el.dataset.rng];
     const lo = el.querySelector(".rng-lo"), hi = el.querySelector(".rng-hi");
@@ -107,6 +119,9 @@ export function wireRanges(apply) {
       if (e.target === r.lo) { r.loPos = r.hiPos - 1; r.lo.value = r.loPos; } else { r.hiPos = r.loPos + 1; r.hi.value = r.hiPos; }
     }
     paint(el, r.c, r.loPos, r.hiPos);
+    const moving = e.target === r.lo ? "lo" : "hi";
+    tip(el, r.c, e.target, moving === "lo" ? r.loPos : r.hiPos, moving === "hi");
+    slide?.(el.dataset.rng, r.c.lo ? valOf(r.c, r.loPos, false) : null, valOf(r.c, r.hiPos, true));
     // Live-update the text boxes while dragging.
     if (r.c.input) {
       const lv = r.c.lo ? valOf(r.c, r.loPos, false) : null, hv = valOf(r.c, r.hiPos, true);
@@ -120,6 +135,7 @@ export function wireRanges(apply) {
     if (!el) return;
     e.stopPropagation();
     delete el.dataset.dragging;
+    const t = el.querySelector(".rng-tip"); if (t) setTimeout(() => { if (!el.dataset.dragging) t.hidden = true; }, 700);
     const r = read(el);
     const patch = { [r.c.hi]: valOf(r.c, r.hiPos, true) };
     if (r.c.lo) patch[r.c.lo] = valOf(r.c, r.loPos, false);

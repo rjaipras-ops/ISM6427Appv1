@@ -272,9 +272,7 @@ export function matches(l, f, summary, kwKeys, motivatedKeys) {
   // A condo's or townhouse's "lot" in the MLS is usually the whole community's land, so a minimum
   // lot size only makes sense for homes that own their lot.
   // Unknown or impossible lot sizes (see js/lotsize.js) don't match a lot-size filter.
-  if ((f.lotMin != null || f.lotMax != null) && !d.LotSizeSquareFeet) return false;
-  if (f.lotMin != null && (d.LotSizeSquareFeet < f.lotMin || l.PropertyType === "Condo" || l.PropertyType === "Townhouse")) return false;
-  if (f.lotMax != null && d.LotSizeSquareFeet > f.lotMax) return false;
+  if (!lotOk(l, f.lotMin, f.lotMax)) return false;
   if (f.yearMin != null && d.YearBuilt < f.yearMin) return false;
   if (f.yearMax != null && d.YearBuilt > f.yearMax) return false;
   // HOA not given in the listing: unknown, so left out of HOA and monthly cost searches (it would look cheaper than it is).
@@ -419,6 +417,34 @@ export function fromQuery(qs) {
 const money = (n) => n >= 1e6 ? `$${(n / 1e6).toFixed(n % 1e6 ? 2 : 0).replace(/\.?0+$/, "")}M` : `$${Math.round(n / 1e3)}K`;
 export const shortMoney = money;
 
+/** The lot-size rule on its own (Filters counts each lot choice with it). */
+export function lotOk(l, min, max) {
+  if (min == null && max == null) return true;
+  const sq = l.demo?.LotSizeSquareFeet;
+  if (!sq) return false;
+  if (min != null && (sq < min || l.PropertyType === "Condo" || l.PropertyType === "Townhouse")) return false;
+  return max == null || sq <= max;
+}
+/** Lot choices in Filters: plain sizes, so nobody has to know lot sizes. [key, label, size line, min, max] */
+export const LOT_CHOICES = [
+  ["any", "Any", "", null, null],
+  ["small", "Small", "under 6,000 sq ft", null, 6000],
+  ["medium", "Medium", "6,000 to 10,000 sq ft", 6000, 10000],
+  ["large", "Large", "¼ acre and up (10,890 sq ft)", 10890, null],
+  ["half", "Very large", "½ acre and up (21,780 sq ft)", 21780, null],
+  ["acre", "Acreage", "1 acre and up (43,560 sq ft)", 43560, null],
+];
+export const lotChoiceOf = (f) => LOT_CHOICES.find((c) => c[3] == f.lotMin && c[4] == f.lotMax)?.[0] ?? null; // null = an exact size
+/** "Most houses here" band: the middle half of house lots (Single Family) among `rows`; null when too few. */
+export function typicalLot(rows) {
+  const v = [];
+  for (const l of rows) if (l.PropertyType === "Single Family" && l.demo?.LotSizeSquareFeet > 0) v.push(l.demo.LotSizeSquareFeet);
+  if (v.length < 20) return null;
+  v.sort((a, b) => a - b);
+  const r = (x) => Math.round(x / 100) * 100;
+  return [r(v[Math.floor(v.length * 0.25)]), r(v[Math.floor(v.length * 0.75)])];
+}
+
 /** Lot size typed in the Filters box -> square feet. "5000", "5,000 sqft", "10k" are square feet;
  * "0.5", "2 ac", "1.5 acres" are acres (a bare number under 100 can only be acres). null = empty, NaN = unreadable. */
 export function parseLot(v) {
@@ -455,7 +481,7 @@ export function chipsFor(f) {
   if (f.sqftMin != null || f.sqftMax != null)
     add(`${f.sqftMin ?? "Any"}–${f.sqftMax ?? "Any"} sqft`, { sqftMin: null, sqftMax: null });
   if (f.lotMin != null || f.lotMax != null)
-    add(`Lot ${lotLabel(f.lotMin)}–${lotLabel(f.lotMax)}`, { lotMin: null, lotMax: null });
+    add(f.lotMin == null ? `Lot under ${lotLabel(f.lotMax)}` : f.lotMax == null ? `Lot ${lotLabel(f.lotMin)}+` : `Lot ${lotLabel(f.lotMin)}–${lotLabel(f.lotMax)}`, { lotMin: null, lotMax: null });
   if (f.yearMin != null || f.yearMax != null) add(`Built ${f.yearMin ?? "…"}–${f.yearMax ?? "…"}`, { yearMin: null, yearMax: null });
   if (f.payMax != null) add(`≤ $${Math.round(f.payMax).toLocaleString()}/mo`, { payMax: null });
   if (f.hoaMax != null) add(f.hoaMax === 0 ? "No HOA" : `HOA ≤ $${f.hoaMax}`, { hoaMax: null });
