@@ -16,6 +16,7 @@ export const SEGMENTS = {
   domMax: [["", "Any"], ["1", "New (24h)"], ["7", "7 days"], ["14", "14 days"], ["30", "30 days"]],
   stories: [["", "Any"], ["single", "Single story"], ["multi", "Multi-story"]],
   floorPos: [["", "Any"], ["ground", "Ground floor"], ["top", "No units above"]],
+  soldMode: [["", "Sold in"], ["hide", "Not sold in"]],
   garageMin: [["", "Any"], ["1", "1+"], ["2", "2+"], ["3", "3+"]],
   photosMin: [["", "Any"], ["5", "5+"], ["10", "10+"], ["20", "20+"], ["30", "30+"]],
   cutMin: [["", "Any"], ["5", "5%+"], ["10", "10%+"], ["15", "15%+"], ["20", "20%+"]],
@@ -123,7 +124,7 @@ const BOOL_KEYS = [
   "belowArea", "motivated", "hideOverpriced", "seniorOnly", "shortSale", "noPool", "petsOk", "rentalsOk", "assumable", "awayBusy",
   "auction", "hideAuction", "corner",
 ];
-const NUM_KEYS = ["floorMin", "floorMax", "parkMax", "commuteMin", "cutMin", "priceMin", "priceMax", "bedsMin", "bathsMin", "sqftMin", "sqftMax", "lotMin", "lotMax", "yearMin", "yearMax", "hoaMax", "domMax", "garageMin", "photosMin", "minRating", "payMax", "payDown", "payRate"];
+const NUM_KEYS = ["floorMin", "floorMax", "soldFrom", "soldTo", "parkMax", "commuteMin", "cutMin", "priceMin", "priceMax", "bedsMin", "bathsMin", "sqftMin", "sqftMax", "lotMin", "lotMax", "yearMin", "yearMax", "hoaMax", "domMax", "garageMin", "photosMin", "minRating", "payMax", "payDown", "payRate"];
 
 export function defaults() {
   return {
@@ -140,6 +141,9 @@ export function defaults() {
     noPool: false, viewKind: "",
     // Ticked features the buyer marked Optional (comma-separated keys): they don't filter, they rank.
     opt: "",
+    // Last sold (county sale records, /api/lastsale): the newest priced sale's year in soldFrom–soldTo.
+    // soldMode "" shows only those homes, "hide" leaves them out.
+    soldMode: "", soldFrom: null, soldTo: null,
     // Near a park (meters to the nearest named park) / away from busy roads (OpenStreetMap, FDOT)
     parkMax: null, awayBusy: false,
     // From the listing description (PHRASE_FILTERS)
@@ -164,7 +168,7 @@ export const DRAWER_KEYS = [
   "pool", "waterfront", "view", "fireplace", "centralAir", "basement", "gated", "solar", "ev", "minRating", "keyword",
   "impactWindows", "boatDock", "oceanAccess", "golf", "noFloodZone", "cbs", "str", "schoolGrade",
   "shortSale", "seniorOnly", "noPool", "viewKind", "petsOk", "rentalsOk", "assumable", "parkMax", "awayBusy",
-  "auction", "hideAuction", "floorPos", "floorMin", "floorMax", "corner",
+  "auction", "hideAuction", "floorPos", "floorMin", "floorMax", "corner", "soldFrom", "soldTo",
 ];
 
 // One spelling for common abbreviations, applied to both the search and the listing ("ft lauderdale",
@@ -292,6 +296,7 @@ export function matches(l, f, summary, kwKeys, motivatedKeys) {
     if (f.floorMax != null && !(fl.floor <= f.floorMax)) return false;
   }
   if (f.corner && !d.CornerUnit) return false;
+  if (!soldOk(l, f)) return false;
   if (f.photosMin != null && !((l.photoCount || 0) >= f.photosMin)) return false; // photo count from the MLS feed
 
   if (f.openHouse && !d.OpenHouse) return false;
@@ -407,6 +412,9 @@ export function fromQuery(qs) {
   if (!["A", "B"].includes(f.schoolGrade)) f.schoolGrade = "";
   if (!(f.viewKind in VIEW_KINDS)) f.viewKind = "";
   if (!["ground", "top"].includes(f.floorPos)) f.floorPos = "";
+  if (f.soldMode !== "hide") f.soldMode = "";
+  for (const k of ["soldFrom", "soldTo"]) if (f[k] != null && !(f[k] >= 1900 && f[k] <= 2100)) f[k] = null;
+  if (f.soldFrom != null && f.soldTo != null && f.soldFrom > f.soldTo) [f.soldFrom, f.soldTo] = [f.soldTo, f.soldFrom];
   f.softQ = String(f.softQ || "").slice(0, 300); f.softLabel = String(f.softLabel || "").slice(0, 40);
   if (!(f.schoolLevel in SCHOOL_LEVELS)) f.schoolLevel = "";
   f.opt = String(f.opt || "").split(",").filter((k) => OPT_KEYS.includes(k)).join(",");
@@ -416,6 +424,17 @@ export function fromQuery(qs) {
 /* ---------- Chips ---------- */
 const money = (n) => n >= 1e6 ? `$${(n / 1e6).toFixed(n % 1e6 ? 2 : 0).replace(/\.?0+$/, "")}M` : `$${Math.round(n / 1e3)}K`;
 export const shortMoney = money;
+
+/** Year of the last sale of record (demo.LastSale "YYYY-MM" or "~YYYY-MM"), or null (no priced sale / not known). */
+export const lastSaleYear = (l) => { const v = l.demo?.LastSale; return v ? Number(String(v).replace("~", "").slice(0, 4)) || null : null; };
+/** Last sold: "Sold in" needs a known sale year in the range; "Not sold in" leaves out only homes known to have sold then. */
+export function soldOk(l, f) {
+  if (f.soldFrom == null && f.soldTo == null) return true;
+  const y = lastSaleYear(l);
+  const inRange = y != null && (f.soldFrom == null || y >= f.soldFrom) && (f.soldTo == null || y <= f.soldTo);
+  return f.soldMode === "hide" ? !inRange : inRange;
+}
+export const soldRange = (f) => f.soldFrom != null && f.soldFrom === f.soldTo ? `${f.soldFrom}` : f.soldTo == null ? `${f.soldFrom} or later` : f.soldFrom == null ? `${f.soldTo} or earlier` : `${f.soldFrom}–${f.soldTo}`;
 
 /** The lot-size rule on its own. */
 export function lotOk(l, min, max) {
@@ -474,6 +493,7 @@ export function chipsFor(f) {
   if (f.floorMin != null || f.floorMax != null)
     add(f.floorMax == null ? `Floor ${f.floorMin}+` : f.floorMin == null ? `Floor ${f.floorMax} or lower` : f.floorMin === f.floorMax ? `Floor ${f.floorMin}` : `Floor ${f.floorMin}–${f.floorMax}`, { floorMin: null, floorMax: null });
   if (f.photosMin != null) add(`${f.photosMin}+ photos`, { photosMin: null });
+  if (f.soldFrom != null || f.soldTo != null) add(`${f.soldMode === "hide" ? "Not last sold" : "Last sold"} ${soldRange(f)}`, { soldFrom: null, soldTo: null, soldMode: "" });
   const flags = {
     openHouse: "Open house", priceReduced: "Price reduced", newConstruction: "New construction",
     foreclosure: "Foreclosure", shortSale: "Short sale", auction: "Auctions", hideAuction: "No auctions", virtualTour: "Virtual tour", hideSenior: "No 55+", seniorOnly: "55+ communities",

@@ -89,6 +89,11 @@ export const ES = {
   "Type square feet or acres, like 5,000 or 10 acres": "Escriba pies cuadrados o acres, por ejemplo 5,000 o 10 acres",
   "Enter a lot size like 5,000 (square feet) or 0.5 (acres)": "Escriba un tamaño de lote como 5,000 (pies cuadrados) o 0.5 (acres)",
   "Minimum lot size": "Tamaño mínimo del lote", "Maximum lot size": "Tamaño máximo del lote",
+  "Last sold": "Última venta", "Sold in": "Vendida en", "Not sold in": "No vendida en", "From year": "Desde el año", "To year": "Hasta el año",
+  "Last sold from year": "Última venta desde el año", "Last sold to year": "Última venta hasta el año",
+  "Checking sale records…": "Revisando registros de ventas…", "Sale dates are still being gathered.": "Todavía se están reuniendo las fechas de venta.",
+  "The home's last recorded sale, from county property appraiser records (Broward and Palm Beach; Miami-Dade 2025–2026 only). Homes with no sale date on file are left out of \"Sold in\" and kept with \"Not sold in\".":
+    "La última venta registrada de la casa, según los registros del tasador de propiedades del condado (Broward y Palm Beach; Miami-Dade solo 2025–2026). Las casas sin fecha de venta registrada no aparecen con \"Vendida en\" y se mantienen con \"No vendida en\".",
   "Condos: from the unit floor and building stories in the listing. Townhouses and villas count as no units above (one-story ones as ground floor too). Floor range is for condos. Agents type these in: confirm before you make an offer.":
     "Condominios: según el piso de la unidad y los pisos del edificio que indica el anuncio. Los townhouses y villas cuentan como sin unidades arriba (los de un piso, también como planta baja). El rango de pisos es solo para condominios. Los agentes escriben estos datos: confírmelos antes de hacer una oferta.",  "Minimum photos": "Mínimo de fotos",
   "Why review a home you toured: 30 seconds.": "Por qué reseñar una vivienda que visitó (video en inglés, 30 segundos).",
@@ -455,6 +460,8 @@ export const PATTERNS = [
   [/^· floor (\d+)$/, "· piso $1"], [/^Floor (\d+)\+$/, "Piso $1+"], [/^Floor (\d+) or lower$/, "Piso $1 o más bajo"],
   [/^Floor (\d+)–(\d+)$/, "Piso $1–$2"], [/^Floor (\d+)$/, "Piso $1"],
   [/^(.+) County$/, "Condado de $1"],
+  [/^(Not last sold|Last sold) (.+)$/, (m, k, r) => `${k === "Last sold" ? "Última venta" : "Última venta no fue en"} ${r.replace(/ or later$/, " o después").replace(/ or earlier$/, " o antes")}`],
+  [/^Sale dates on file for ([\d,]+) homes\.$/, "Fechas de venta registradas para $1 casas."],
 ];
 
 /** Spanish for a piece of text the site wrote itself, or null if there's none. */

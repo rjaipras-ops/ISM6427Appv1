@@ -7,6 +7,8 @@
 //      FEMA flood zones (sources/flood.mjs): new listings looked up, known ones kept.
 //      Parks (OpenStreetMap, from the Florida file the workflow prepares) and busy roads (FDOT traffic
 //      counts) near each listing (sources/places.mjs), within a time budget.
+//      Last sold date per listing (sources/lastsale.mjs): county appraiser records for new listings,
+//      within a time budget, known ones kept.
 //   5. Send the private report to the site (POST /api/records/upload, gzip), where it is kept in
 //      Netlify Blobs for the admin page's "Record checks" tab.
 //
@@ -27,6 +29,7 @@ import { toItem, countySummary } from "./stored.mjs";
 import { buildSchools } from "./sources/schools.mjs";
 import { buildFlood, previousZones, FLOOD_SOURCE } from "./sources/flood.mjs";
 import { buildPlaces, PLACES_SOURCES, BUSY_AADT } from "./sources/places.mjs";
+import { buildLastSale, previousSales, LASTSALE_SOURCE } from "./sources/lastsale.mjs";
 
 const COUNTIES = ["Palm Beach", "Broward", "Miami-Dade"];
 const YEAR = Number(process.env.RECORDS_TAX_YEAR || 2026);
@@ -42,6 +45,7 @@ async function main() {
   console.log(`MLS: ${listings.length} active listings in ${COUNTIES.join(", ")}; parcel numbers in feed: ${parcelNumbers ? "yes" : "no"}`);
 
   const report = { date: today(), runAt: new Date().toISOString(), taxYear: YEAR, counties: {}, items: [] };
+  const saleItems = []; // matched listings, for the Last sold dates below
   for (const county of COUNTIES) {
     const ls = listings.filter((l) => l.county === county);
     if (!ls.length) throw new Error(`No ${county} listings from the MLS feed; stopping so a partial report doesn't replace a full one`);
@@ -51,7 +55,10 @@ async function main() {
     const res = await checkCounty(ls, { nalCsv, sdfCsv, config, source: { label } });
     const s = countySummary(res.results);
     report.counties[county] = { ...s, source: res.source };
-    for (const r of res.results) { const it = toItem(r); if (it) report.items.push(it); }
+    for (const r of res.results) {
+      const it = toItem(r); if (it) report.items.push(it);
+      if (r.status === "checked") saleItems.push({ id: r.listing.id, county, parcelId: r.match.parcelId, dorSales: r.record.sales });
+    }
     // Closed-sale statistics (public records, counts and medians only) for the weekly market report.
     try { (report.market ||= {})[county] = { source: label, ...(await salesStats(nalCsv, sdfCsv)) }; }
     catch (e) { console.log(`${county}: market statistics skipped (${e.message})`); }
@@ -90,6 +97,18 @@ async function main() {
     console.log(`Places: ${stats.listings} listings, ${stats.nearPark} within 2 miles of a park (${stats.insidePark} inside one), ${stats.nearBusyRoad} within 1 km of a busy road, ${stats.noLocation} without a map location`);
   } catch (e) {
     console.log(`Places skipped: ${String(e?.message || e).slice(0, 200)}`);
+  }
+
+  // Last sold date per listing (county appraiser records, tax roll fallback): only listings the site
+  // doesn't know yet are looked up, within a time budget. A failure never stops the record check.
+  try {
+    const previous = await previousSales(new URL(UPLOAD_URL).origin);
+    if (!previous) throw new Error("the site can't store them yet (waiting for a deploy)");
+    const { sales, stats } = await buildLastSale(saleItems, previous, { budgetMs: Number(process.env.LASTSALE_BUDGET_MIN || 25) * 60000 });
+    report.lastSale = { date: report.date, source: LASTSALE_SOURCE, sales };
+    console.log(`Last sold: ${stats.listings} matched listings, ${stats.known} already known, ${stats.lookedUp} looked up, ${stats.failed} failed, ${stats.taxRoll} from the tax roll only, ${stats.unknown} unknown, ${stats.left} left for later runs`);
+  } catch (e) {
+    console.log(`Last sold skipped: ${String(e?.message || e).slice(0, 200)}`);
   }
 
   const body = gzipSync(JSON.stringify(report));

@@ -728,6 +728,7 @@ async function countMatches(f) {
   if (f.schoolGrade) await ensureSchoolGrades(f);
   if (f.noFloodZone) await ensureFloodZones(f);
   if (f.parkMax != null || f.awayBusy) await ensurePlaces(f);
+  await ensureLastSale(f); ensureLastSale(f); // the second call applies the dates to the listings
   await ensurePhraseKeys(f);
   const mk = motivatedKeys(f);
   for (const l of S.listings) if (matches(l, f, S.summaries[l.ListingId], keys, mk)) n++;
@@ -984,7 +985,7 @@ function wireEvents() {
       const b = e.target.closest("button"); if (!b) return;
       const key = seg.dataset.seg;
       const v = b.dataset.v;
-      setFilters({ [key]: key === "stories" || key === "floorPos" ? v : v === "" ? null : Number(v) });
+      setFilters({ [key]: key === "stories" || key === "floorPos" || key === "soldMode" ? v : v === "" ? null : Number(v) });
     });
   }
 
@@ -1833,6 +1834,28 @@ function ensurePlaces(f = S.f) {
   return places.pending;
 }
 
+// Last sold dates (/api/lastsale, county sale records), loaded the first time the Last sold filter is used.
+// Fills in demo.LastSale ("YYYY-MM", "~YYYY-MM" or "" = no priced sale on record) on the current listings,
+// again whenever the listings file is replaced.
+const lastSale = { pending: null, sales: null, appliedTo: null };
+function ensureLastSale(f = S.f) {
+  if ((f.soldFrom == null && f.soldTo == null) || S.feed.mode === "demo") return null;
+  if (lastSale.sales) {
+    if (lastSale.appliedTo !== S.listings) {
+      for (const l of S.listings) if (Object.prototype.hasOwnProperty.call(lastSale.sales, l.ListingId)) l.demo.LastSale = lastSale.sales[l.ListingId];
+      lastSale.appliedTo = S.listings;
+    }
+    return null;
+  }
+  lastSale.pending ||= store.loadLastSale().then((d) => {
+    lastSale.sales = d?.sales || {};
+    const n = Object.values(lastSale.sales).filter(Boolean).length;
+    for (const el of $$(".sold-status")) el.textContent = n ? `Sale dates on file for ${n.toLocaleString("en-US")} homes.` : "Sale dates are still being gathered.";
+    renderResults();
+  });
+  return lastSale.pending;
+}
+
 // Description-phrase filters (pets, rentals): listings whose description has a "yes" phrase and no
 // "no" phrase, from the server's description search. Loaded the first time each is used.
 const phrases = {};
@@ -1904,7 +1927,7 @@ function renderResults({ fitMap = false } = {}) {
   S.summaries = store.getReviewSummaries(S.listings);
   const kwKeys = keywordKeys();
   const mk = motivatedKeys();
-  const schoolWait = ensureSchoolGrades() || ensureFloodZones() || ensurePlaces() || ensurePhraseKeys();
+  const schoolWait = ensureSchoolGrades() || ensureFloodZones() || ensurePlaces() || ensureLastSale() || ensurePhraseKeys();
   let rows = sortListings(S.listings.filter((l) => matches(l, S.f, S.summaries[l.ListingId], kwKeys, mk) && (!S.group || S.group.has(l.ListingId))), S.f.sort, S.summaries);
   const sk = softKeys();
   if (sk?.size) rows = [...rows.filter((l) => sk.has(l.ListingId)), ...rows.filter((l) => !sk.has(l.ListingId))];
@@ -1938,7 +1961,7 @@ function renderResults({ fitMap = false } = {}) {
   }
   if (S.listings.length && !schoolWait) { homesShown(); if (rows.length) step("results"); else signal("zero"); } // (visit steps)
   const reviewed = rows.filter((l) => S.summaries[l.ListingId]).length;
-  $("#resultCount").textContent = schoolWait ? (S.f.schoolGrade && !schoolGradesLoaded() ? "Checking school zones…" : S.f.noFloodZone && !flood.loaded ? "Checking flood zones…" : (S.f.parkMax != null || S.f.awayBusy) && !places.loaded ? "Checking parks and roads…" : "Checking descriptions…")
+  $("#resultCount").textContent = schoolWait ? (S.f.schoolGrade && !schoolGradesLoaded() ? "Checking school zones…" : S.f.noFloodZone && !flood.loaded ? "Checking flood zones…" : (S.f.parkMax != null || S.f.awayBusy) && !places.loaded ? "Checking parks and roads…" : (S.f.soldFrom != null || S.f.soldTo != null) && !lastSale.sales ? "Checking sale records…" : "Checking descriptions…")
     : `${rows.length} home${rows.length === 1 ? "" : "s"}${reviewed ? ` · ${reviewed} with tour reviews` : ""}${S.f.schoolGrade && schools.failed ? " · school data unavailable right now" : ""}${(S.f.parkMax != null || S.f.awayBusy) && places.unavailable ? " · park and traffic data isn't available yet" : ""}`;
   if (S.partial) $("#resultCount").textContent = S.feed.total ? `Loading all ${fmtN(S.feed.total)} homes…` : "Loading all homes…";
   // A search that starts with a number is an address (or a house number being typed): "9936 homes for sale" read as a count.

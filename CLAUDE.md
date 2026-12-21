@@ -51,6 +51,14 @@ own phone before a batch goes live.
    dragging.
 4. Small phones (iPhone SE): Filters no longer scrolls sideways (Days on market and the Spanish floor row were too wide);
    Spanish for Days on market, Stories and the Lot chip.
+5. Last sold filter (Filters → Last sold: "Sold in" / "Not sold in" a range of years, e.g. only homes last sold in
+   2022, or hide homes sold 2025 or later). Dates come from the county appraisers (Broward, Palm Beach; Miami-Dade
+   only 2025–2026 from the tax roll), gathered by the daily record check (scripts/records/sources/lastsale.mjs,
+   about 7,500 lookups per county per run, so the first fill takes 2–3 days) and served by /api/lastsale (CDN
+   cached). The daily check skips it until this deploy is live. Run the record check by hand after the deploy to
+   start the fill.
+6. Broward sale history on listing pages works again (BCPA moved to a new site; netlify/lib/sale-sources.mjs uses
+   its new JSON service, including sales newer than the parcel record).
 
 Not a site change (already active, no deploy needed): the daily site check on GitHub
 (.github/workflows/site-check.yml) runs the smoke test against itoured.com at 11:23 UTC, opens or updates a

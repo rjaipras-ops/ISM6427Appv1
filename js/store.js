@@ -765,6 +765,15 @@ export function loadPlaces() {
     .then((d) => { if (!d) placesP = null; return d; });
   return placesP;
 }
+/** Last sold dates: { date, source, sales: { [ListingId]: "YYYY-MM" | "~YYYY-MM" | "" } } or null. */
+let lastSaleP = null;
+export function loadLastSale() {
+  lastSaleP ||= fetch("/api/lastsale?all=1", { signal: AbortSignal.timeout(20000) })
+    .then((r) => (r.ok && (r.headers.get("content-type") || "").includes("json") ? r.json() : null))
+    .catch(() => null)
+    .then((d) => { if (!d) lastSaleP = null; return d; });
+  return lastSaleP;
+}
 /** One listing: { known, park: { name, meters }|null, road: { carsPerDay, meters }|null, sources, date } or null. */
 export async function loadListingPlaces(listingId) {
   try {

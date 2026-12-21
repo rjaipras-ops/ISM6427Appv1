@@ -19,7 +19,7 @@ const post = (body, headers = {}) => upload(new Request("https://itoured.com/api
 test("upload: gzip sent as base64 text (how the daily job sends it) is stored", async () => {
   const res = await post(gzipSync(JSON.stringify(report)).toString("base64"), { "Content-Type": "text/plain", "X-Body-Encoding": "gzip-base64" });
   assert.equal(res.status, 200);
-  assert.deepEqual(await res.json(), { ok: true, date: "2026-11-24", items: 1, schools: [], flood: 0, places: 0 });
+  assert.deepEqual(await res.json(), { ok: true, date: "2026-11-24", items: 1, schools: [], flood: 0, places: 0, lastSale: 0 });
   assert.equal(JSON.parse(readFileSync(join(dir, "records/report/2026-11-24.json"), "utf8")).items[0].id, "K1");
   assert.deepEqual(JSON.parse(readFileSync(join(dir, "records/dates.json"), "utf8")), ["2026-11-24"]);
 });

@@ -1565,3 +1565,6 @@ mark.hl-m { background: var(--hl); color: inherit; border-radius: 3px; padding: 
 }
 .rng-tip::after { content: ""; position: absolute; left: var(--a, 50%); top: 100%; transform: translateX(-50%); border: 5px solid transparent; border-top-color: var(--ink); }
 .rng-tip[hidden] { display: none; }
+
+/* Last sold */
+.sold-fieldset .seg { margin-bottom: 10px; }
