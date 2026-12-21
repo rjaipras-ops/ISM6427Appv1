@@ -11,6 +11,7 @@ export const INDEX_FIELDS = [
   "demo.AssociationFee", "demo.GarageSpaces", "demo.StoriesTotal", "demo.View", "demo.ArchitecturalStyle",
   "demo.Units", // added with schema 7
   "demo.UnitFloor", // added with schema 9
+  "demo.LotRent", // added with schema 11: monthly lot rent / land lease from the description
 ];
 
 // Boolean fields packed into one integer per listing.
@@ -25,9 +26,11 @@ export const INDEX_FLAGS = [
   "demo.CornerUnit", // added with schema 9
   "demo.HoaMissing", "NoPin", // added with schema 9 (before it went live)
   "CommentsOff", // added with schema 10: seller said no to reviews and comments
+  "demo.UpfrontFee", "demo.LotRentMissing", "demo.TypeConflict", // added with schema 11 (from the description)
 ];
-export const INDEX_SCHEMA = 10; // 10: seller's review opt-out (InternetConsumerCommentYN)
-// (The held rental income filter, commit 7569754, used 8: if it comes back, it needs 11.)
+export const INDEX_SCHEMA = 11; // 11: joining fee, lot rent and type conflict from the description (js/remarks.js)
+// (The held rental income filter, commit 7569754, used 8: if it comes back, it needs 12.)
+// 10: seller's review opt-out (InternetConsumerCommentYN)
 // 9: condo unit floor and corner units (floor filters)
 // 8: auctions get their own flag (they were counted as foreclosures)
 // 7: multi-family beds/baths from the per-unit fields; unknown beds/baths are null

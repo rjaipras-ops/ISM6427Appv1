@@ -2,7 +2,10 @@
 // The listing page shows them under "Check with the listing agent"; Admin > Site health counts them.
 // Each rule says only what the listing shows; nothing in the listing is changed.
 
+import { auctionDate } from "./remarks.js";
+
 const YEAR = new Date().getFullYear();
+const stories = (n) => `${n} stor${n > 1 ? "ies" : "y"}`;
 
 export const DATA_CHECKS = [
   { key: "nopin", label: "Map location doesn't match the address",
@@ -24,6 +27,16 @@ export const DATA_CHECKS = [
     // Buildings still going up (pre-construction condos) are often listed with a year a few years out.
     test: (l) => { const y = l.demo?.YearBuilt; return !!y && (y > YEAR + 6 || y < 1850); },
     note: (l) => `The listing says it was built in ${l.demo.YearBuilt}.` },
+  { key: "floor", label: "Unit floor above the building's stories",
+    test: (l) => l.PropertyType === "Condo" && l.demo?.UnitFloor > 0 && l.demo?.StoriesTotal > 0 && l.demo.UnitFloor > l.demo.StoriesTotal,
+    note: (l) => `The listing puts the unit on floor ${l.demo.UnitFloor} of a building with ${stories(l.demo.StoriesTotal)}, so one of them is wrong. This home isn't used in floor searches.` },
+  { key: "type", label: "Single family, but the description says condo",
+    test: (l) => !!l.demo?.TypeConflict,
+    note: "The MLS lists this as a single-family home, but its description calls it a condo. It may show up in the wrong home type search." },
+  // Needs the description, so it shows on the listing page (Admin counts only homes whose details were opened).
+  { key: "auctionDate", label: "Auction date has passed",
+    test: (l) => { if (!l.demo?.Auction || !l.demo?.PublicRemarks) return false; const d = auctionDate(l.demo.PublicRemarks, l.demo.ListingContractDate); return !!d && d.getTime() < Date.now(); },
+    note: (l) => `The description gives an auction date of ${auctionDate(l.demo.PublicRemarks, l.demo.ListingContractDate).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" })}, which has passed, but the home is still listed. Ask whether it sold or the auction moved.` },
 ];
 
 /** The checks a listing fails: [{ key, label, note }]. */

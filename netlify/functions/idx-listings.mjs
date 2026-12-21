@@ -42,10 +42,13 @@ export function starterRows(rows, { reviewed = new Set(), id = null, n = STARTER
   const st = COL("demo.StandardStatus"), dom = COL("demo.DaysOnMarket"), pt = COL("PropertyType"), pr = COL("ListPrice"), idc = COL("ListingId");
   const noPin = 1 << INDEX_FLAGS.indexOf("NoPin"), off = 1 << INDEX_FLAGS.indexOf("CommentsOff");
   // The default search: active and under-contract homes; the same order as the site's "Recommended" sort
-  // (js/filters.js sortListings): reviewed first, listed in the last 30 days, homes before land, then price.
+  // (js/filters.js sortListings): reviewed first, listed in the last 30 days, homes before land, then newest listing
+  // first. Rows the site drops as rentals or typos (js/store.js decodeIndex: homes under $10,000, land under $5,000)
+  // are skipped so they don't take places in the file.
   const rank = (r) => (reviewed.has(r[idc]) && !(r[r.length - 1] & off) ? 0 : 4) + (r[dom] > 30 ? 2 : 0) + (r[pt] === "Land" ? 1 : 0);
-  const first = rows.filter((r) => (r[st] === "Active" || r[st] === "Active Under Contract") && !(r[r.length - 1] & noPin))
-    .map((r) => [rank(r), Number(r[pr]) || 0, r]).sort((a, b) => a[0] - b[0] || a[1] - b[1]).slice(0, n).map((x) => x[2]);
+  const priced = (r) => Number(r[pr]) >= (r[pt] === "Land" ? 5000 : 10000);
+  const first = rows.filter((r) => (r[st] === "Active" || r[st] === "Active Under Contract") && !(r[r.length - 1] & noPin) && priced(r))
+    .map((r) => [rank(r), String(r[idc]), r]).sort((a, b) => a[0] - b[0] || (a[1] < b[1] ? 1 : a[1] > b[1] ? -1 : 0)).slice(0, n).map((x) => x[2]);
   const home = id ? rows.find((r) => r[idc] === id) : null;
   return home && !first.includes(home) ? [home, ...first] : first;
 }

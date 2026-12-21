@@ -95,7 +95,11 @@ export const MOTIVATED_PHRASES = ["motivated", "bring all offers", "bring your o
  */
 export function annotateArea(listings) {
   const MIN = 6, groups = new Map();
-  const ok = (l) => l.PropertyType !== "Land" && l.LivingArea >= 300 && l.ListPrice > 0;
+  // Left out (as comparables and from the badge): homes whose price isn't comparable with others of their type,
+  // i.e. auctions (often an opening bid), homes with a club joining fee or mandatory membership, homes on rented lots or
+  // leased land, and "single family" units the description calls a condo (js/remarks.js).
+  const ok = (l) => l.PropertyType !== "Land" && l.LivingArea >= 300 && l.ListPrice > 0
+    && !l.demo?.Auction && !l.demo?.UpfrontFee && !l.demo?.LotRent && !l.demo?.LotRentMissing && !l.demo?.TypeConflict;
   const kz = new Array(listings.length), kc = new Array(listings.length); // group keys, built once per home
   const add = (k, v) => { const g = groups.get(k); if (g) g.push(v); else groups.set(k, [v]); };
   listings.forEach((l, i) => {
@@ -182,10 +186,15 @@ const norm = (s) => String(s || "").toLowerCase().replace(/[^a-z0-9 ]/g, " ").re
 // stories: floor 1 is the ground floor, the top floor has no unit above it. Townhouses and villas have no
 // unit above them; a one-story one is also on the ground floor. Other homes (and condos with no floor
 // given) are null, so a floor filter leaves them out.
+/** "Recommended" groups: 0-1 reviewed, 2-3 listed in the last 30 days, then older; land after homes in each. */
+export const recommendedGroup = (l, reviewed) => (reviewed ? 0 : 4) + (l.demo?.DaysOnMarket > 30 ? 2 : 0) + (l.PropertyType === "Land" ? 1 : 0);
+
 export function floorInfo(l) {
   const d = l.demo || {};
   if (l.PropertyType === "Townhouse") return { floor: null, of: null, ground: d.StoriesTotal === 1, top: true };
   if (l.PropertyType !== "Condo" || !d.UnitFloor) return null;
+  // A unit floor above the building's stories ("floor 2 of 1"): one of the two is wrong, so neither is used.
+  if (d.StoriesTotal && d.UnitFloor > d.StoriesTotal) return { floor: null, of: null, ground: false, top: false, conflict: d.UnitFloor };
   const of = d.StoriesTotal || null;
   return { floor: d.UnitFloor, of, ground: d.UnitFloor === 1, top: !!of && d.UnitFloor === of };
 }
@@ -281,6 +290,8 @@ export function matches(l, f, summary, kwKeys, motivatedKeys) {
   if (f.yearMax != null && d.YearBuilt > f.yearMax) return false;
   // HOA not given in the listing: unknown, so left out of HOA and monthly cost searches (it would look cheaper than it is).
   if ((f.hoaMax != null || f.payMax != null) && d.HoaMissing) return false;
+  // Lot rent mentioned in the description without the amount: unknown, left out of monthly cost searches too.
+  if (f.payMax != null && d.LotRentMissing) return false;
   if (f.hoaMax != null && d.AssociationFee > f.hoaMax) return false;
   if (f.payMax != null && monthlyCost(l, { down: f.payDown, rate: f.payRate }).total > f.payMax) return false;
   if (f.domMax != null && d.DaysOnMarket > f.domMax) return false;
@@ -371,15 +382,12 @@ export function sortListings(rows, sort, summaries) {
     case "rating": return r.sort((a, b) => rating(b) - rating(a) || count(b) - count(a));
     case "reviews": return r.sort((a, b) => count(b) - count(a) || rating(b) - rating(a));
     default: {
-      // Recommended: reviewed homes and fresh listings first, homes before land, then price. Each home's
-      // group and price are worked out once (tens of thousands of homes), then sorted by index.
-      const group = new Int8Array(r.length), price = new Float64Array(r.length);
-      for (let i = 0; i < r.length; i++) {
-        const l = r[i];
-        group[i] = (count(l) > 0 ? 0 : 4) + (l.demo.DaysOnMarket > 30 ? 2 : 0) + (l.PropertyType === "Land" ? 1 : 0);
-        price[i] = l.ListPrice ?? NaN;
-      }
-      const order = Array.from(r.keys()).sort((a, b) => group[a] - group[b] || (price[a] - price[b] || 0));
+      // Recommended: reviewed homes and fresh listings first, homes before land, then the newest listing first (the
+      // MLS listing ID starts with the date it was entered), so the first page is a mix of the market, not the cheapest
+      // homes. Same order as the first-homes file (netlify/functions/idx-listings.mjs starterRows).
+      const group = new Int8Array(r.length);
+      for (let i = 0; i < r.length; i++) group[i] = recommendedGroup(r[i], count(r[i]) > 0);
+      const order = Array.from(r.keys()).sort((a, b) => group[a] - group[b] || (r[a].ListingId < r[b].ListingId ? 1 : r[a].ListingId > r[b].ListingId ? -1 : 0));
       return order.map((i) => r[i]);
     }
   }
@@ -542,7 +550,8 @@ export function searchChecks(l, f, { summary = null, kwKeys = null, motivatedKey
     if (key === "keyword" && !ok && !kwKeys) ok = null;
     if (key === "motivated" && !motivatedKeys) ok = null;
     if ((key === "hoaMax" || key === "payMax") && d.HoaMissing) ok = null; // HOA not given
-    if ((key === "floorPos" || key === "floorMin") && l.PropertyType === "Condo" && !d.UnitFloor) ok = null; // floor not given
+    if (key === "payMax" && d.LotRentMissing) ok = null; // lot rent amount not given
+    if ((key === "floorPos" || key === "floorMin") && l.PropertyType === "Condo" && (!d.UnitFloor || floorInfo(l)?.conflict)) ok = null; // floor not given or doesn't fit
     out.push({ label: c.label, key: key === "viewKind" ? "view" : key === "floorMin" ? "floorPos" : key, ok });
   }
   // "Any of" filters (counties, home types, types of sale): show the ones the home meets, or all of them if none.

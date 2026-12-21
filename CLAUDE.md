@@ -41,13 +41,28 @@ own phone before a batch goes live.
 
 ## Pending for the next deploy
 
-Nothing yet.
+1. Costs the description gives (js/remarks.js, read at sync: index schema 11 re-pull, about 20 minutes, after the deploy):
+   a club joining / initiation fee in "Cash needed to buy" (amount and the quoted sentence; Harbour Ridge $125,000), lot
+   rent or a land lease in the monthly cost (the amount when given, else "$194+/mo" and "Lot rent not included"; cards
+   show "+" and a monthly cost search leaves those homes out).
+2. Auctions: "Auction" badge on cards and the listing, "suggested opening bid" note by the price, and "Auction date has
+   passed" under Check with the listing agent.
+3. Listing data checks: unit floor above the building's stories ("2 · building listed as 1 story", left out of floor
+   searches) and "Single family, but the description says condo" (unit number plus condo wording).
+4. "Below area" leaves out auctions, club fee homes, lot rent homes and type conflicts (not comparable).
+5. Recommended order: reviewed first, then the newest listings (was cheapest first: $18k mobile homes on top); the
+   starter file matches and skips homes under $10,000 the site drops anyway.
+6. "Has tour reviews" with no results says why ("No tour reviews yet … write the first review", "Show all homes").
+7. One line above the results on the default search: "See what listing photos don't show. Buyers who toured a home
+   review it here. How it works".
+8. "verified tours" → "certified tours"; "leave a verified review" → "write a tour review" (reviewers self-certify).
+9. Listing pages built for Google have one h1 (the address); the search list heading is an h2 there.
 
 Not a site change (already active, no deploy needed): the daily site check on GitHub
 (.github/workflows/site-check.yml) runs the smoke test against itoured.com at 11:23 UTC, opens or updates a
 "Site check failed" issue (mentioning the owner) when anything fails and closes it when the site passes again.
 
-Held back by the owner (Dec 10): the rental income filter (reported rent and gross yield; must now use index schema 11, since 10 is the review opt-out),
+Held back by the owner (Dec 10): the rental income filter (reported rent and gross yield; must now use index schema 12, since 11 is the description costs),
 commit 7569754, pending the owner's IDX research. See knowledge/idx-compliance-expert/open-questions.md.
 
 (Last deploy, Dec 21 2026, third: the seller's review opt-out (MLS InternetConsumerCommentYN false: no tour reviews or

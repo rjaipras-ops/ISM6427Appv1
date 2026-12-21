@@ -5,6 +5,7 @@
 //
 // The `demo` object name is kept for compatibility with js/filters.js, which reads
 // filterable details from it. For MLS listings it holds real MLS values (Source: "mls").
+import { hasBigUpfrontFee, lotRent, describedAsCondo } from "../../js/remarks.js";
 
 const PHOTO_SIZES_LARGE = ["Uri1600", "Uri1280", "Uri2048", "Uri1024", "UriLarge"];
 const PHOTO_SIZES_MEDIUM = ["Uri800", "Uri640", "Uri1024"];
@@ -240,6 +241,11 @@ export function normalizeListing(rec, { syncedAt } = {}) {
       StormProtection: [list(rec.Storm_sp_Protection_co_Impact_sp_Glass) && `Impact glass: ${list(rec.Storm_sp_Protection_co_Impact_sp_Glass)}`,
         list(rec.Storm_sp_Protection_sp_Details_co_Storm_sp_Protection_sp_Details)].filter(Boolean).join("; ") || null,
       // Short-term rentals allowed (and not separately prohibited).
+      // From the description (js/remarks.js; index schema 11): a club joining / initiation fee or mandatory membership,
+      // lot rent or a land lease (the amount, when given), and a "single family" unit the description calls a condo.
+      UpfrontFee: hasBigUpfrontFee(rec.PublicRemarks),
+      ...(() => { const lr = lotRent(rec.PublicRemarks); return { LotRent: lr?.amount ?? null, LotRentMissing: !!lr && !lr.amount }; })(),
+      TypeConflict: type === "Single Family" && !!rec.UnitNumber && describedAsCondo(rec.PublicRemarks),
       ShortTermRental: /short term rentals? allowed/i.test(leasing) && !/short term rentals? prohibited|leasing prohibited$/i.test(leaseLimits),
       FloodZone: null,
       PublicRemarks: rec.PublicRemarks || "",

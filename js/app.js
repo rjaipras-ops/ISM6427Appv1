@@ -9,6 +9,7 @@ import {
 } from "./filters.js";
 import { monthlyCost, parseMoney, PAY_DEFAULTS } from "./payment.js";
 import { dataIssues, dataIssueCounts } from "./datacheck.js";
+import { upfrontFees, lotRent, openingBid } from "./remarks.js";
 import { reviewerStats, firstReviews, isFirstToTour, LEVELS, BADGES, POINTS, MAX_HELPFUL_PER_REVIEW, MAX_REVIEWS_PER_DAY, nextStepText } from "./reviewer.js";
 import { taxBillLink, formatPcn, SEARCH_ONLY_TAX_SITES } from "./taxlinks.js";
 import { buildRanges, syncRanges, wireRanges } from "./ranges.js";
@@ -1649,6 +1650,7 @@ function badgesFor(l) {
   const d = l.demo, b = [];
   if (d.StandardStatus === "Pending") b.push(`<span class="badge badge-pending">Pending</span>`);
   else if (d.StandardStatus === "Active Under Contract") b.push(`<span class="badge badge-pending">Under contract</span>`);
+  if (d.Auction) b.push(`<span class="badge badge-auction" title="Sold at auction: the price may be an opening bid">Auction</span>`);
   if (d.DaysOnMarket <= 7) b.push(`<span class="badge badge-new">New · ${d.DaysOnMarket === 0 ? "today" : d.DaysOnMarket + "d"}</span>`);
   const cut = cutPct(l);
   if (d.PriceReduced || cut >= 1) b.push(`<span class="badge badge-reduced" title="Down ${cut.toFixed(1)}% from the original list price">↓ ${shortMoney(d.OriginalListPrice - l.ListPrice)}${cut >= 1 ? ` · ${Math.round(cut)}%` : ""}</span>`);
@@ -1688,6 +1690,7 @@ function factsHTML(l, where) {
 // Condo unit floor: "3 of 8", with "top floor" / "ground floor" (listing page); "floor 3" on cards.
 function floorFact(l) {
   const fl = floorInfo(l);
+  if (fl?.conflict) return `${fl.conflict} <span class="muted">· ${isEs ? `el edificio figura con ${l.demo.StoriesTotal} piso${l.demo.StoriesTotal > 1 ? "s" : ""}` : `building listed as ${l.demo.StoriesTotal} stor${l.demo.StoriesTotal > 1 ? "ies" : "y"}`}</span>`;
   if (!fl?.floor) return "";
   const where = fl.ground ? (isEs ? "planta baja" : "ground floor") : fl.top ? (isEs ? "último piso" : "top floor") : "";
   return `${fl.floor}${fl.of ? ` ${isEs ? "de" : "of"} ${fl.of}` : ""}${where ? ` <span class="muted">· ${where}</span>` : ""}`;
@@ -1704,7 +1707,7 @@ function cardHTML(l, { compact = false } = {}) {
       ${compact ? "" : `<button class="save-btn" type="button" data-id="${l.ListingId}" aria-pressed="${saved}" aria-label="${saved ? "Remove from saved" : "Save home"}">${HEART}</button>`}
     </div>
     <div class="card-body">
-      <div class="price">${fmt$(l.ListPrice)}${l.demo.PriceReduced && !compact ? `<s>${fmt$(l.demo.OriginalListPrice)}</s>` : ""}${compact ? "" : `<span class="est-pay" title="Estimated monthly cost: ${S.f.payDown ?? 20}% down, ${S.f.payRate ?? PAY_DEFAULTS.rate}% 30-yr, plus est. taxes, insurance and HOA${l.demo.HoaMissing ? " (HOA not given in the listing, not included)" : ""}">Est. ${fmt$(monthlyCost(l, { down: S.f.payDown, rate: S.f.payRate }).total)}${l.demo.HoaMissing ? "+" : ""}/mo</span>`}</div>
+      <div class="price">${fmt$(l.ListPrice)}${l.demo.PriceReduced && !compact ? `<s>${fmt$(l.demo.OriginalListPrice)}</s>` : ""}${compact ? "" : `<span class="est-pay" title="Estimated monthly cost: ${S.f.payDown ?? 20}% down, ${S.f.payRate ?? PAY_DEFAULTS.rate}% 30-yr, plus est. taxes, insurance and HOA${l.demo.LotRent ? " and lot rent" : ""}${l.demo.HoaMissing ? " (HOA not given in the listing, not included)" : ""}${l.demo.LotRentMissing ? " (lot rent not given in the listing, not included)" : ""}">Est. ${fmt$(monthlyCost(l, { down: S.f.payDown, rate: S.f.payRate }).total)}${l.demo.HoaMissing || l.demo.LotRentMissing ? "+" : ""}/mo</span>`}</div>
       <div class="facts">${factsHTML(l, "card")}${compact ? "" : `<span>${l.PropertyType}${l.PropertyType === "Condo" && l.demo.UnitFloor ? `<span class="card-floor" data-f="floorPos"> · floor ${l.demo.UnitFloor}</span>` : ""}</span>`}</div>
       ${!compact && optScores.has(l.ListingId) ? `<span class="opt-tag${optScores.get(l.ListingId) ? "" : " none"}" title="Optional features this home has">${optScores.get(l.ListingId)}/${optKeys(S.f).size} optional</span>` : ""}
       ${!compact && S.f.softQ && soft.q === S.f.softQ && soft.keys?.has(l.ListingId) ? `<span class="mention-tag" title="The listing description mentions it. Check the listing.">Mentions ${esc(S.f.softLabel || "your request")}</span>` : ""}
@@ -1977,8 +1980,14 @@ function renderResults({ fitMap = false } = {}) {
   $("#empty").hidden = rows.length > 0 || !!schoolWait;
   if (!rows.length) { // an address with no match gets its own note (the home may be sold, or not listed in the MLS)
     const addr = /^\d+\s+\S/.test(S.f.q || "");
-    $("#empty h2").textContent = addr ? "No home for sale at this address" : "No homes match these filters";
-    $("#empty p").textContent = addr ? "It may be sold or off the market. Check the spelling, or search the street name only." : "Try widening the price range or removing a feature.";
+    // "Has tour reviews": say why (no reviews yet, or none among these filters) instead of "widen the price range".
+    const anyReviewed = S.f.reviewedOnly && !addr ? S.listings.filter((l) => S.summaries[l.ListingId]).length : -1;
+    $("#empty h2").textContent = addr ? "No home for sale at this address" : anyReviewed === 0 ? "No tour reviews yet" : anyReviewed > 0 ? "No reviewed homes match these filters" : "No homes match these filters";
+    $("#empty p").textContent = addr ? "It may be sold or off the market. Check the spelling, or search the street name only."
+      : anyReviewed === 0 ? "iToured is new, so no home for sale has a tour review yet. Toured one? Find it and write the first review: it helps the next buyer."
+      : anyReviewed > 0 ? `${anyReviewed} home${anyReviewed === 1 ? " has" : "s have"} tour reviews so far. Try removing other filters.`
+      : "Try widening the price range or removing a feature.";
+    $("#empty [data-action=reset]").textContent = anyReviewed === 0 ? "Show all homes" : "Clear all filters";
     // Not for sale: Look up finds any Florida home (taxes, sale history, tour reviews), with the address filled in.
     $("#emptyLookup").hidden = !addr;
     $("#emptyLookup").dataset.address = addr ? S.f.q.trim() : "";
@@ -1987,6 +1996,8 @@ function renderResults({ fitMap = false } = {}) {
   const reviewed = rows.filter((l) => S.summaries[l.ListingId]).length;
   $("#resultCount").textContent = schoolWait ? (S.f.schoolGrade && !schoolGradesLoaded() ? "Checking school zones…" : S.f.noFloodZone && !flood.loaded ? "Checking flood zones…" : (S.f.parkMax != null || S.f.awayBusy) && !places.loaded ? "Checking parks and roads…" : (S.f.soldFrom != null || S.f.soldTo != null) && !lastSale.sales ? "Checking sale records…" : "Checking descriptions…")
     : `${rows.length} home${rows.length === 1 ? "" : "s"}${reviewed ? ` · ${reviewed} with tour reviews` : ""}${S.f.schoolGrade && schools.failed ? " · school data unavailable right now" : ""}${(S.f.parkMax != null || S.f.awayBusy) && places.unavailable ? " · park and traffic data isn't available yet" : ""}`;
+  // The one-line pitch: on the default search only (a visitor from an ad sees what iToured is for).
+  { const pitch = $("#listPitch"); if (pitch) pitch.hidden = filtersActive(S.f); }
   if (S.partial) $("#resultCount").textContent = S.feed.total ? `Loading all ${fmtN(S.feed.total)} homes…` : "Loading all homes…";
   // A search that starts with a number is an address (or a house number being typed): "9936 homes for sale" read as a count.
   $("#listTitle").textContent = S.f.q ? (/^\d/.test(S.f.q.trim()) ? `Homes matching "${S.f.q.trim()}"` : `${titleCase(S.f.q)} homes for sale`)
@@ -2287,6 +2298,7 @@ function renderDetail(l) {
         <div id="hlBar" class="hl-bar" hidden></div>
         <div class="badges" style="position:static;margin-bottom:8px">${badgesFor(l)}</div>
         <p class="d-price">${fmt$(l.ListPrice)}${d.PriceReduced ? ` <s style="font-size:16px;color:var(--ink-3);font-weight:500">${fmt$(d.OriginalListPrice)}</s>` : ""}</p>
+        ${d.Auction ? `<p class="d-auction"><b>Auction.</b> ${openingBid(d.PublicRemarks) ? "The description gives this price as the suggested opening bid. The sale price is set by bidding." : "The sale price is set by bidding, so it may end up above this price."}</p>` : ""}
         <div class="d-facts">${factsHTML(l, "detail")}</div>
         <p class="d-addr" translate="no">${esc(l.UnparsedAddress)}</p>
         <div class="addr-actions">
@@ -2297,7 +2309,7 @@ function renderDetail(l) {
         <div class="status-line">
           <span><span class="dot ${statusDot}"></span> ${d.StandardStatus} ${est}</span>
           <span>·</span><span>${esc(l.Neighborhood)}</span><span>·</span><span>${esc(l.County)} County</span>
-          ${s && !reviewsOff && !sellerOff ? `<span>·</span><a href="#reviews" class="rating-mini" style="text-decoration:none;color:inherit"><span class="star">★</span>${s.avg.toFixed(1)} <span class="n">(${s.count} verified tour${s.count > 1 ? "s" : ""})</span></a>` : ""}
+          ${s && !reviewsOff && !sellerOff ? `<span>·</span><a href="#reviews" class="rating-mini" style="text-decoration:none;color:inherit"><span class="star">★</span>${s.avg.toFixed(1)} <span class="n">(${s.count} certified tour${s.count > 1 ? "s" : ""})</span></a>` : ""}
         </div>
         ${sellerSignalsHTML(l)}
         ${dataCheckHTML(l)}
@@ -2333,7 +2345,7 @@ function renderDetail(l) {
       <aside>
         <div class="side-card">
           <h3>Want to see it in person?</h3>
-          <p class="muted" style="font-size:14px">Request a tour and a licensed local agent will reach out, usually within the hour. After you tour, come back and leave a verified review.</p>
+          <p class="muted" style="font-size:14px">Request a tour and a licensed local agent will reach out, usually within the hour. After you tour, come back and write a tour review.</p>
           <button class="btn" type="button" id="reqTour">Request a tour</button>
           ${reviewsOff || (sellerOff && mine) ? "" : `<button class="btn btn-ghost" type="button" style="margin-top:8px" id="sideReview">${mine ? "View your review" : "I toured this home"}</button>`}
         </div>
@@ -2614,7 +2626,7 @@ function renderPanelProperty(p) {
       <p class="muted">The seller asked that tour reviews not be shown while this home is for sale.</p>
       <p class="muted">${mine ? "Your review will be published after the home leaves the market." : "You can still write one: it will be published after the home leaves the market."}</p>
       ${mine ? "" : `<button class="btn" type="button" data-tp="review">Toured it? Write a review</button>`}` : `
-      ${s ? `<div class="tp-score"><b>${s.avg.toFixed(1)}</b> ${stars(s.avg)} <span class="muted">${s.count} verified tour${s.count > 1 ? "s" : ""}</span></div>` : `<p class="muted">No tour reviews yet.</p>`}
+      ${s ? `<div class="tp-score"><b>${s.avg.toFixed(1)}</b> ${stars(s.avg)} <span class="muted">${s.count} certified tour${s.count > 1 ? "s" : ""}</span></div>` : `<p class="muted">No tour reviews yet.</p>`}
       ${mine ? "" : `<button class="btn" type="button" data-tp="review">Toured it? Write a review</button>`}
       <div class="tp-reviews">${reviews.slice(0, 3).map(reviewHTML).join("")}</div>
       ${reviews.length > 3 ? `<p class="muted" style="font-size:13px">+ ${reviews.length - 3} more review${reviews.length - 3 > 1 ? "s" : ""}</p>` : ""}`}
@@ -2933,7 +2945,7 @@ function reviewSummaryHTML(s) {
     <div>
       <div class="score-big">${s.avg.toFixed(1)}</div>
       ${stars(s.avg)}
-      <p class="muted" style="margin-top:4px">${s.count} verified tour${s.count > 1 ? "s" : ""}</p>
+      <p class="muted" style="margin-top:4px">${s.count} certified tour${s.count > 1 ? "s" : ""}</p>
     </div>
     <div class="cat-bars">
       ${store.RATING_CATEGORIES.filter((c) => c.key !== "overall" && s.cats[c.key] != null).map((c) =>
@@ -3050,18 +3062,26 @@ function renderCalc(l) {
   const st = { down: PAY_DEFAULTS.down, rate: S.f.payRate ?? PAY_DEFAULTS.rate, years: PAY_DEFAULTS.years };
   const draw = () => {
     const { pi, tax, ins, flood, hoa, total } = monthlyCost(l, { ...st, useListingTax: true });
-    const parts = [["Principal & interest", pi, "#0b6e63"], ["Property tax", tax, "#5aa6c9"], ["Home insurance", ins, "#f2a516"], ["Flood insurance", flood, "#7a5af5"], ["HOA", hoa, "#e8563f"]].filter((p) => p[1] > 0);
-    $(".total", el).textContent = fmt$(total) + "/mo";
+    const { lot } = monthlyCost(l, { ...st, useListingTax: true });
+    const parts = [["Principal & interest", pi, "#0b6e63"], ["Property tax", tax, "#5aa6c9"], ["Home insurance", ins, "#f2a516"], ["Flood insurance", flood, "#7a5af5"], ["HOA", hoa, "#e8563f"], ["Lot rent", lot, "#8a6d3b"]].filter((p) => p[1] > 0);
+    const lotNote = lotRent(l.demo?.PublicRemarks), lotUnknown = !!l.demo?.LotRentMissing || (lotNote && !lot);
+    $(".total", el).textContent = fmt$(total) + (lotUnknown || l.demo?.HoaMissing ? "+" : "") + "/mo";
     $(".bar", el).innerHTML = parts.map(([, v, c]) => `<span style="width:${(v / total) * 100}%;background:${c}"></span>`).join("");
     $(".legend", el).innerHTML = parts.map(([k, v, c]) => `<span><i style="background:${c}"></i>${k}: ${fmt$(v)}</span>`).join("");
     if (l.demo?.HoaMissing) $(".legend", el).insertAdjacentHTML("beforeend", `<span class="hoa-missing">HOA not included: not given in the listing</span>`);
+    if (lotUnknown) $(".legend", el).insertAdjacentHTML("beforeend", `<span class="hoa-missing">Lot rent not included: the description mentions it but not the amount</span>`);
+    else if (lot) $(".legend", el).insertAdjacentHTML("beforeend", `<span class="muted lot-from">Lot rent from the listing description</span>`);
     // Cash needed to buy: the down payment plus closing costs, which Freddie Mac puts at 2%–5% of the price.
     const price = Number(l.ListPrice) || 0, downAmt = price * Math.min(Math.max(st.down, 0), 100) / 100;
     const cLo = price * 0.02, cHi = price * 0.05, r = (v) => Math.round(v / 10) * 10;
+    // One-time fees the description says are due at purchase (club joining fee, capital contribution: js/remarks.js).
+    const fees = upfrontFees(l.demo?.PublicRemarks), feeSum = fees.reduce((t, x) => t + (x.amount || 0), 0);
     $(".cash", el).innerHTML = `<h4>Cash needed to buy (est.)</h4>
       <div class="cash-row"><span>Down payment (${+Number(st.down).toFixed(2)}%)</span><b>${fmt$(r(downAmt))}</b></div>
       <div class="cash-row"><span>Closing costs (2%–5%)</span><b>${fmt$(r(cLo))}–${fmt$(r(cHi))}</b></div>
-      <div class="cash-row cash-total"><span>Total at closing</span><b>${fmt$(r(downAmt + cLo))}–${fmt$(r(downAmt + cHi))}</b></div>
+      ${fees.map((x) => `<div class="cash-row cash-fee"><span>${x.amount ? "Fee in the description" : "Fee mentioned, amount not given"}</span><b>${x.amount ? fmt$(x.amount) : "?"}</b></div>`).join("")}
+      <div class="cash-row cash-total"><span>Total at closing</span><b>${fmt$(r(downAmt + cLo + feeSum))}–${fmt$(r(downAmt + cHi + feeSum))}${fees.some((x) => !x.amount) ? "+" : ""}</b></div>
+      ${fees.length ? `<p class="cash-fee-note">From the listing description: ${fees.map((x) => `“${esc(x.text)}”`).join(" ")} Ask the listing agent what's due at closing and whether any of it is refundable.</p>` : ""}
       <p class="muted cash-note"><span>Closing costs usually run 2% to 5% of the price; your lender's Loan Estimate has the real figure. The deposit you pay when the contract is signed counts toward this total, not on top of it.</span> <span>Source:</span> <a href="https://myhome.freddiemac.com/buying/understanding-costs" target="_blank" rel="noopener noreferrer">Freddie Mac</a></p>`;
   };
   el.innerHTML = `<h3>Monthly cost estimate</h3><div class="total"></div><div class="bar"></div><div class="legend"></div><div class="cash"></div>

@@ -20,7 +20,8 @@ export function monthlyCost(l, opts = {}) {
   const ins = (price * (d.ImpactWindows ? 0.011 : 0.014)) / 12;
   const flood = d.FloodZone && d.FloodZone !== "X" ? (price * 0.003) / 12 : 0;
   const hoa = Number(d.AssociationFee) || 0;
-  return { pi, tax, ins, flood, hoa, total: pi + tax + ins + flood + hoa };
+  const lot = Number(d.LotRent) || 0; // lot rent / land lease the description gives (js/remarks.js)
+  return { pi, tax, ins, flood, hoa, lot, total: pi + tax + ins + flood + hoa + lot };
 }
 
 /** "450k", "$1.2M", "450,000" → 450000; "" → null. */

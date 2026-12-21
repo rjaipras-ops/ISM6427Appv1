@@ -190,8 +190,10 @@ export function renderListingPage(appHtml, l, { canonical, reviews = [] }) {
     .replace(/<body>/i, `<body>\n  ${body}`);
 }
 
-// index.html carries homepage-only tags between <!-- seo:home --> markers; other pages drop them.
-const stripHomeSeo = (html) => html.replace(/<!-- seo:home -->[\s\S]*?<!-- \/seo:home -->/g, "");
+// index.html carries homepage-only tags between <!-- seo:home --> markers; other pages drop them. Their own heading
+// (the address) is the page's one h1, so the search list's "South Florida homes for sale" becomes an h2 there.
+const stripHomeSeo = (html) => html.replace(/<!-- seo:home -->[\s\S]*?<!-- \/seo:home -->/g, "")
+  .replace(/<h1( class="list-title"[^>]*>[^<]*)<\/h1>/, "<h2$1</h2>");
 
 export function renderGonePage(appHtml) {
   return stripHomeSeo(appHtml).replace(/<head>/i, `<head>\n  <base href="/">\n  <meta name="robots" content="noindex">`)
