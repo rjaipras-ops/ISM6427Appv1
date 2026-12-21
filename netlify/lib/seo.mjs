@@ -61,6 +61,7 @@ export async function publishedReviews() {
 }
 /** Every review of a listing's home (earlier listings and "Look up a home" included). */
 export function reviewsForListing(l, { byListing, byHome }) {
+  if (l.CommentsOff) return []; // the seller said no to reviews on this listing
   const hk = l.AddressHidden ? null : homeKey(l.Address, l.PostalCode);
   return (hk && byHome.get(hk)) || byListing.get(l.ListingKey) || [];
 }

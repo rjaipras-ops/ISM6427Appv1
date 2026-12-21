@@ -41,13 +41,15 @@ own phone before a batch goes live.
 
 ## Pending for the next deploy
 
-Nothing yet.
+1. Seller's review opt-out: listings whose seller said no to consumer comments (MLS InternetConsumerCommentYN false,
+   17 of 50 sampled condos) show no tour reviews or ratings and take no new ones. Index schema 10 re-pull (about 20
+   minutes) after the deploy.
 
 Not a site change (already active, no deploy needed): the daily site check on GitHub
 (.github/workflows/site-check.yml) runs the smoke test against itoured.com at 11:23 UTC, opens or updates a
 "Site check failed" issue (mentioning the owner) when anything fails and closes it when the site passes again.
 
-Held back by the owner (Dec 10): the rental income filter (reported rent and gross yield; must now use index schema 10, since 9 goes out with the floor filters),
+Held back by the owner (Dec 10): the rental income filter (reported rent and gross yield; must now use index schema 11, since 10 is the review opt-out),
 commit 7569754, pending the owner's IDX research. See knowledge/idx-compliance-expert/open-questions.md.
 
 (Last deploy, Dec 21 2026, second: lot size slider to 100 acres with min/max boxes, slider number bubbles (Price button

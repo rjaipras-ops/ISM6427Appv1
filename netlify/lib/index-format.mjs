@@ -24,9 +24,11 @@ export const INDEX_FLAGS = [
   "demo.Auction", // added with schema 8
   "demo.CornerUnit", // added with schema 9
   "demo.HoaMissing", "NoPin", // added with schema 9 (before it went live)
+  "CommentsOff", // added with schema 10: seller said no to reviews and comments
 ];
-export const INDEX_SCHEMA = 9; // 9: condo unit floor and corner units (floor filters)
-// (The held rental income filter, commit 7569754, used 8: if it comes back, it needs 10.)
+export const INDEX_SCHEMA = 10; // 10: seller's review opt-out (InternetConsumerCommentYN)
+// (The held rental income filter, commit 7569754, used 8: if it comes back, it needs 11.)
+// 9: condo unit floor and corner units (floor filters)
 // 8: auctions get their own flag (they were counted as foreclosures)
 // 7: multi-family beds/baths from the per-unit fields; unknown beds/baths are null
 // 6: adds Residential Income, Land and Farm listings

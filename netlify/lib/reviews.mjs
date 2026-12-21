@@ -9,7 +9,7 @@
 
 import { randomUUID } from "node:crypto";
 import { getJSON, setJSON, readIndex } from "./store.mjs";
-import { INDEX_FIELDS } from "./index-format.mjs";
+import { INDEX_FIELDS, INDEX_FLAGS } from "./index-format.mjs";
 import { homeKey, reviewHomeKey } from "../../js/homekey.js";
 import { getSettings, screen } from "./moderation.mjs";
 
@@ -65,6 +65,8 @@ export function offList(settings) {
 export const isOff = (off, { listingId, mlsNumber, hk } = {}) => off.has(listingId) || (mlsNumber && off.has(mlsNumber)) || (hk && off.has(hk));
 
 const COL = (f) => INDEX_FIELDS.indexOf(f);
+/** The seller said no to consumer comments and reviews (MLS InternetConsumerCommentYN false), from an index row. */
+export const commentsOff = (row) => Boolean((row?.[INDEX_FIELDS.length] || 0) & (1 << INDEX_FLAGS.indexOf("CommentsOff")));
 /** The home key for a review: from the MLS index for listings (trusted), else from the address sent. */
 async function homeKeyFor(listingId, input, row) {
   if (row === undefined) row = (await readIndex().catch(() => ({})))[listingId];
@@ -144,7 +146,7 @@ export async function createReview(input, user) {
   if (!listingId) errors.push("Missing home.");
   const row = listingId ? (await readIndex().catch(() => ({})))[listingId] || null : null;
   const hk = listingId ? await homeKeyFor(listingId, input, row) : null;
-  if (isOff(offList(settings), { listingId, mlsNumber: clip(input.mlsNumber, 40), hk })) {
+  if ((row && commentsOff(row)) || isOff(offList(settings), { listingId, mlsNumber: clip(input.mlsNumber, 40), hk })) {
     errors.push("Reviews are turned off for this home at the owner's request.");
   }
   const { errors: tourErrors, tourDate, ratings, title, body } = checkTour(input);

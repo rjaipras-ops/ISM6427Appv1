@@ -17,6 +17,9 @@ export const RESO_SELECT = [
   "ListOfficeName", "ListOfficePhone", "ListOfficeEmail", "ListAgentFullName",
   "VirtualTourURLUnbranded", "ModificationTimestamp", "PhotosChangeTimestamp", "PhotosCount",
   "InternetEntireListingDisplayYN", "InternetAddressDisplayYN",
+  // Seller's choice on consumer comments and reviews (false on about a third of listings; confirmed with
+  // .github/workflows/feed-fields.yml, Dec 2026). false: no tour reviews or ratings shown with the listing.
+  "InternetConsumerCommentYN",
   // Feature filters (field names confirmed against the BeachesMLS feed; "_sp_" fields are local).
   "ConstructionMaterials", "SecurityFeatures", "WaterfrontFeatures", "LotFeatures", "SpecialListingConditions",
   "General_sp_Property_sp_Information_co_Senior_sp_Community_sp_YN",

@@ -286,11 +286,13 @@ export function getReviewSummaries(listings = []) {
   const zips = new Set(Object.keys(byHome).map((k) => k.slice(-5)));
   if (zips.size) {
     for (const l of listings) {
-      if (!zips.has(String(l.PostalCode || "").slice(0, 5))) continue;
+      if (l.CommentsOff || !zips.has(String(l.PostalCode || "").slice(0, 5))) continue;
       const home = byHome[homeKeyOf(l)];
       if (home && home.count > (out[l.ListingId]?.count || 0)) out[l.ListingId] = home;
     }
   }
+  // The seller said no to reviews on these listings (MLS opt-out): no rating anywhere for them.
+  for (const l of listings) if (l.CommentsOff) delete out[l.ListingId];
   for (const s of new Set([...Object.values(out), ...Object.values(byHome)])) {
     s.avg = s.sum / s.count;
     for (const k of Object.keys(s.cats)) s.cats[k] = s.cats[k].sum / s.cats[k].n;

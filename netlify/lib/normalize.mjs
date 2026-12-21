@@ -162,6 +162,8 @@ export function normalizeListing(rec, { syncedAt } = {}) {
     UnparsedAddress: showAddress ? `${titleCase(street)}, ${city}, ${rec.StateOrProvince || "FL"} ${rec.PostalCode || ""}`.trim() : `Address withheld, ${city}, ${rec.StateOrProvince || "FL"}`,
     StreetAddress: showAddress ? titleCase(street) : "Address withheld",
     AddressHidden: !showAddress,
+    // The seller said no to consumer comments and reviews on this listing (IDX rule): no tour reviews shown.
+    CommentsOff: rec.InternetConsumerCommentYN === false,
     UnitNumber: rec.UnitNumber || null,
     ParcelNumber: rec.ParcelNumber ? String(rec.ParcelNumber).trim() : null,
     City: city,

@@ -40,10 +40,10 @@ const STARTER_N = 120;
 const COL = (n) => INDEX_FIELDS.indexOf(n);
 export function starterRows(rows, { reviewed = new Set(), id = null, n = STARTER_N } = {}) {
   const st = COL("demo.StandardStatus"), dom = COL("demo.DaysOnMarket"), pt = COL("PropertyType"), pr = COL("ListPrice"), idc = COL("ListingId");
-  const noPin = 1 << INDEX_FLAGS.indexOf("NoPin");
+  const noPin = 1 << INDEX_FLAGS.indexOf("NoPin"), off = 1 << INDEX_FLAGS.indexOf("CommentsOff");
   // The default search: active and under-contract homes; the same order as the site's "Recommended" sort
   // (js/filters.js sortListings): reviewed first, listed in the last 30 days, homes before land, then price.
-  const rank = (r) => (reviewed.has(r[idc]) ? 0 : 4) + (r[dom] > 30 ? 2 : 0) + (r[pt] === "Land" ? 1 : 0);
+  const rank = (r) => (reviewed.has(r[idc]) && !(r[r.length - 1] & off) ? 0 : 4) + (r[dom] > 30 ? 2 : 0) + (r[pt] === "Land" ? 1 : 0);
   const first = rows.filter((r) => (r[st] === "Active" || r[st] === "Active Under Contract") && !(r[r.length - 1] & noPin))
     .map((r) => [rank(r), Number(r[pr]) || 0, r]).sort((a, b) => a[0] - b[0] || a[1] - b[1]).slice(0, n).map((x) => x[2]);
   const home = id ? rows.find((r) => r[idc] === id) : null;

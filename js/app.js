@@ -1998,7 +1998,7 @@ function renderRecentReviews() {
       .sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
     for (const r of all) {
       const l = S.byId.get(r.listingId);
-      if (!l || seen.has(l.ListingId)) continue;
+      if (!l || seen.has(l.ListingId) || l.CommentsOff || reviewsOffFor(l.ListingId, l.MlsNumber, store.homeKeyOf(l))) continue;
       seen.add(l.ListingId); items.push({ r, l });
       if (items.length >= 8) break;
     }
@@ -2162,7 +2162,7 @@ function renderDetail(l) {
   const s = S.summaries[l.ListingId];
   const saved = S.saved.has(l.ListingId);
   const mine = S.user && reviews.find((r) => r.userId === S.user.id);
-  const reviewsOff = reviewsOffFor(l.ListingId, l.MlsNumber, store.homeKeyOf(l));
+  const reviewsOff = l.CommentsOff || reviewsOffFor(l.ListingId, l.MlsNumber, store.homeKeyOf(l));
   document.title = `${l.StreetAddress} — ${fmt$(l.ListPrice)} | iToured`;
   // "est." badges mark generated placeholder values; MLS listings never have any.
   const est = mls ? "" : `<span class="est" title="Placeholder until an MLS feed is connected">est.</span>`;
@@ -2559,9 +2559,9 @@ function renderPanelProperty(p) {
   const reviews = store.getReviewsForHome(l);
   const s = store.getReviewSummaries([l])[l.ListingId];
   const mine = S.user && reviews.find((r) => r.userId === S.user.id);
-  const reviewsOff = reviewsOffFor(p.key, null, store.homeKeyOf(l));
   // Is this home also in iToured's own listing data? Link to its full page.
   const match = S.listings.find((x) => normAddr(x.StreetAddress) === normAddr(p.street) && String(x.PostalCode) === String(p.postalCode));
+  const reviewsOff = !!match?.CommentsOff || reviewsOffFor(p.key, null, store.homeKeyOf(l));
   const facts = [
     ["Land use", esc(pc.LandUse || "—")],
     ["Year built", pc.YearBuilt || "—"],
