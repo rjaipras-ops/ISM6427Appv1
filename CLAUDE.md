@@ -41,19 +41,7 @@ own phone before a batch goes live.
 
 ## Pending for the next deploy
 
-1. Seller's review opt-out: listings whose seller said no to consumer comments (MLS InternetConsumerCommentYN false,
-   17 of 50 sampled condos) show no tour reviews or ratings anywhere. Reviews are still taken (owner's choice, Dec 21):
-   held and shown nowhere, published once the listing leaves the market (review.waitFor; IDX open question 14 d).
-   Index schema 10 re-pull (about 20 minutes) after the deploy.
-2. AI search first reading: a slow (over 6 s), rate-limited or non-JSON Gemini model now falls through to the next
-   one (12 s in all; on Dec 21 about half the live requests failed and visitors got the phrase search). Admin (Search
-   insights and Site health) shows how many AI searches and second looks worked today, not just the last try.
-3. Tour reviews nearby: only on listings whose own reviews can't be shown (seller's opt-out or turned off in Admin), up
-   to 3 reviewed homes within a quarter mile ("Same building", "Next door or across the street", "0.2 mi away"),
-   labelled "Reviews of other homes … not this one". Spanish done.
-4. Loading: the iToured logo font loads only its 7 letters (3 KB instead of 36 KB, every page), and the two settings
-   calls every visit makes (/api/auth/config, /api/search/ai) are kept 5 minutes at Netlify's edge instead of running
-   a function each time.
+Nothing yet.
 
 Not a site change (already active, no deploy needed): the daily site check on GitHub
 (.github/workflows/site-check.yml) runs the smoke test against itoured.com at 11:23 UTC, opens or updates a
@@ -62,7 +50,12 @@ Not a site change (already active, no deploy needed): the daily site check on Gi
 Held back by the owner (Dec 10): the rental income filter (reported rent and gross yield; must now use index schema 11, since 10 is the review opt-out),
 commit 7569754, pending the owner's IDX research. See knowledge/idx-compliance-expert/open-questions.md.
 
-(Last deploy, Dec 21 2026, second: lot size slider to 100 acres with min/max boxes, slider number bubbles (Price button
+(Last deploy, Dec 21 2026, third: the seller's review opt-out (MLS InternetConsumerCommentYN false: no tour reviews or
+ratings shown; reviews still taken and held until the listing leaves the market; index schema 10 re-pull, about 20
+minutes), "Tour reviews nearby" only on those listings, the AI search first reading falling through slow or failing
+Gemini models (Admin shows how many worked today), the logo font cut to its 7 letters (3 KB), and /api/auth/config and
+GET /api/search/ai kept 5 minutes at the edge. Run the AI test set after it.
+Before that, Dec 21 2026, second: lot size slider to 100 acres with min/max boxes, slider number bubbles (Price button
 and chart follow the thumb), smoother map zoom (quarter steps, wider tile ring), iPhone SE Filters fixes and Spanish, the
 Last sold filter (/api/lastsale; dates gathered by the daily record check, first fill 2–3 days), Broward sale history fixed
 (BCPA's new JSON service), and the search box / AI search / chat reading last sold and the other missing filters (year
@@ -118,11 +111,9 @@ after the Dec 13 deploy (run Dec 15): search 96%, chat 100%, up from 71% and 82%
 
 ## Credits warning
 
-The owner wants to be told when about **60 credits** are left for deploys (4 deploys). Deploys are
-15 credits each, but the account's other usage (functions, bandwidth, form submissions) also uses
+The owner (Dec 21) doesn't want repeated balance reminders: the point is to be aware that each deploy costs, which is why
+changes are batched. Don't ask for the balance before each deploy. Deploys are 15 credits each, but the account's other usage (functions, bandwidth, form submissions) also uses
 credits, so the real balance is on Netlify (Team settings → Billing / Usage), not in this repo.
-Before each deploy, if the owner has given a recent balance, subtract 15 per deploy since then and
-warn at 60 or below.
 
 **The billing period resets on the 12th of each month.** Owner's usage screen, Dec 20, 2026 at 11:40 (period from Dec 12):
 887.5 credits used: production deploys 210 (14), compute 490.7, bandwidth 124.6, web requests 62.2 (310,959), AI 0.
@@ -147,6 +138,7 @@ Deploy log (billing period from Dec 12, 2026):
 - Dec 20 2026, fifth (search box spaces fix, listings file hourly, map-point check hourly)
 - Dec 21 2026 (robots.txt bot blocks, no map zoom-out on searches and filters, address titles, Look up adds FL)
 - Dec 21 2026, second (lot slider to 100 acres, slider bubbles, smoother map, SE fixes, last sold filter, Broward sales, search box filters)
+- Dec 21 2026, third (seller review opt-out with held reviews, nearby reviews, AI search fallthrough and Admin counts, lighter logo font, edge-cached settings)
 
 Previous period (to Dec 11): Nov 25, Nov 26, Nov 27, Dec 3 (x2), Dec 9 (x2), Dec 10 (x3), Dec 11 (x2).
 

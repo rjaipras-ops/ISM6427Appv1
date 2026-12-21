@@ -8,9 +8,8 @@ description: Deploy the saved itoured.com changes to Netlify as one batch, only 
 Each Netlify deploy costs 15 credits, so changes are saved with `[skip netlify]` and go live together
 only when the owner asks. Never deploy on your own initiative.
 
-1. **Credits.** Read "Credits warning" in `CLAUDE.md`. If the owner gave a balance this billing period
-   (it resets on the 12th), subtract 15 per deploy logged since then; warn the owner at 60 or below. If no
-   balance is known, deploy anyway (the owner asked) and ask for it in your reply.
+1. **Credits.** Each deploy costs 15 credits; that's why changes are batched. Don't remind the owner about the
+   balance or ask for it (owner, Dec 21).
 2. **What goes out.** Read "Pending for the next deploy" in `CLAUDE.md`; that list is the batch.
    Anything held back by the owner (listed there) stays out.
 3. **Checks.** Run the `pre-deploy-checks` skill. Don't deploy with a failing check; report it instead.
