@@ -837,6 +837,17 @@ async function runAiSearch(text, phrase) {
   }
 }
 
+// Admin: how an AI step went today, from its counts ("Working", "Partly working: 8 of 11 worked", "Failing").
+function aiTally(r, last) {
+  const ok = r?.ok || 0, failed = r?.failed || 0;
+  if (!ok && !failed) return last ? (last.ok ? `<b class="ai-ok">Working</b>` : `<b class="ai-bad">Failing</b> (last error: ${esc(String(last.code))})`) : "<b>Not used yet today</b>";
+  const err = last && !last.ok && last.code ? `; last error: ${esc(String(last.code))}` : "";
+  if (!failed) return `<b class="ai-ok">Working</b> (${ok} of ${ok} today)`;
+  if (!ok) return `<b class="ai-bad">Failing</b> (0 of ${failed} worked today${err})`;
+  return `<b class="ai-warn">Partly working</b> (${ok} of ${ok + failed} worked today${err})`;
+}
+const aiSearchLine = (s) => !s ? "" : `<p class="ai-status">AI search (first reading): ${!s.enabled ? `<b class="ai-bad">Off</b> (no AI key set)` : aiTally(s, s.lastError ? { ok: false, code: s.lastError.code } : null)}${s.lastError ? ` · last error ${esc(fmtDateTime(s.lastError.at))}` : ""}. When it fails, visitors get the simpler phrase search.</p>`;
+
 function hideSearchNote() { const n = $("#nlNote"); n.hidden = true; n.dataset.kind = ""; }
 function showSearchNote(r) {
   const n = $("#nlNote");
@@ -2162,7 +2173,10 @@ function renderDetail(l) {
   const s = S.summaries[l.ListingId];
   const saved = S.saved.has(l.ListingId);
   const mine = S.user && reviews.find((r) => r.userId === S.user.id);
-  const reviewsOff = l.CommentsOff || reviewsOffFor(l.ListingId, l.MlsNumber, store.homeKeyOf(l));
+  // Turned off by the site (a seller asked the owner): no reviews at all. The MLS opt-out (l.CommentsOff): reviews
+  // are still taken but shown nowhere until the listing ends.
+  const reviewsOff = reviewsOffFor(l.ListingId, l.MlsNumber, store.homeKeyOf(l));
+  const sellerOff = !reviewsOff && !!l.CommentsOff;
   document.title = `${l.StreetAddress} — ${fmt$(l.ListPrice)} | iToured`;
   // "est." badges mark generated placeholder values; MLS listings never have any.
   const est = mls ? "" : `<span class="est" title="Placeholder until an MLS feed is connected">est.</span>`;
@@ -2233,6 +2247,14 @@ function renderDetail(l) {
         <section class="section" id="reviews">
           <h2>Tour reviews</h2>
           <p class="muted">Reviews are turned off for this listing at the seller's request.</p>
+        </section>` : sellerOff ? `
+        <section class="section" id="reviews">
+          <h2>Tour reviews</h2>
+          <p class="muted">The seller asked that tour reviews not be shown while this home is for sale.</p>
+          <div class="cta-review">
+            <p>${mine ? "Thanks — your review will be published after this home leaves the market. You can see it in My reviews." : "Toured it? You can still write a review: it will be published after the home leaves the market."}</p>
+            ${mine ? "" : `<button class="btn" type="button" id="writeReview">Write a tour review</button>`}
+          </div>
         </section>` : `
         <section class="section" id="reviews">
           <h2>Tour reviews</h2>
@@ -2270,7 +2292,7 @@ function renderDetail(l) {
         <div class="status-line">
           <span><span class="dot ${statusDot}"></span> ${d.StandardStatus} ${est}</span>
           <span>·</span><span>${esc(l.Neighborhood)}</span><span>·</span><span>${esc(l.County)} County</span>
-          ${s && !reviewsOff ? `<span>·</span><a href="#reviews" class="rating-mini" style="text-decoration:none;color:inherit"><span class="star">★</span>${s.avg.toFixed(1)} <span class="n">(${s.count} verified tour${s.count > 1 ? "s" : ""})</span></a>` : ""}
+          ${s && !reviewsOff && !sellerOff ? `<span>·</span><a href="#reviews" class="rating-mini" style="text-decoration:none;color:inherit"><span class="star">★</span>${s.avg.toFixed(1)} <span class="n">(${s.count} verified tour${s.count > 1 ? "s" : ""})</span></a>` : ""}
         </div>
         ${sellerSignalsHTML(l)}
         ${dataCheckHTML(l)}
@@ -2308,7 +2330,7 @@ function renderDetail(l) {
           <h3>Want to see it in person?</h3>
           <p class="muted" style="font-size:14px">Request a tour and a licensed local agent will reach out, usually within the hour. After you tour, come back and leave a verified review.</p>
           <button class="btn" type="button" id="reqTour">Request a tour</button>
-          ${reviewsOff ? "" : `<button class="btn btn-ghost" type="button" style="margin-top:8px" id="sideReview">${mine ? "View your review" : "I toured this home"}</button>`}
+          ${reviewsOff || (sellerOff && mine) ? "" : `<button class="btn btn-ghost" type="button" style="margin-top:8px" id="sideReview">${mine ? "View your review" : "I toured this home"}</button>`}
         </div>
         <div class="side-card calc" id="calc"></div>
       </aside>
@@ -2561,7 +2583,8 @@ function renderPanelProperty(p) {
   const mine = S.user && reviews.find((r) => r.userId === S.user.id);
   // Is this home also in iToured's own listing data? Link to its full page.
   const match = S.listings.find((x) => normAddr(x.StreetAddress) === normAddr(p.street) && String(x.PostalCode) === String(p.postalCode));
-  const reviewsOff = !!match?.CommentsOff || reviewsOffFor(p.key, null, store.homeKeyOf(l));
+  const reviewsOff = reviewsOffFor(p.key, null, store.homeKeyOf(l));
+  const sellerOff = !reviewsOff && !!match?.CommentsOff; // listed now by a seller who said no to reviews
   const facts = [
     ["Land use", esc(pc.LandUse || "—")],
     ["Year built", pc.YearBuilt || "—"],
@@ -2582,7 +2605,10 @@ function renderPanelProperty(p) {
     ${match ? `<a class="btn btn-ghost tp-full" href="#/home/${esc(match.ListingId)}" target="_blank" rel="noopener">See the full iToured listing ↗</a>` : ""}
 
     <h3 class="tp-h">Tour reviews</h3>
-    ${reviewsOff ? `<p class="muted">Reviews are turned off for this home at the seller's request.</p>` : `
+    ${reviewsOff ? `<p class="muted">Reviews are turned off for this home at the seller's request.</p>` : sellerOff ? `
+      <p class="muted">The seller asked that tour reviews not be shown while this home is for sale.</p>
+      <p class="muted">${mine ? "Your review will be published after the home leaves the market." : "You can still write one: it will be published after the home leaves the market."}</p>
+      ${mine ? "" : `<button class="btn" type="button" data-tp="review">Toured it? Write a review</button>`}` : `
       ${s ? `<div class="tp-score"><b>${s.avg.toFixed(1)}</b> ${stars(s.avg)} <span class="muted">${s.count} verified tour${s.count > 1 ? "s" : ""}</span></div>` : `<p class="muted">No tour reviews yet.</p>`}
       ${mine ? "" : `<button class="btn" type="button" data-tp="review">Toured it? Write a review</button>`}
       <div class="tp-reviews">${reviews.slice(0, 3).map(reviewHTML).join("")}</div>
@@ -2956,8 +2982,9 @@ function noteReviewerProgress() {
 function reviewHTML(r) {
   const isMine = S.user && r.userId === S.user.id;
   const pending = isMine && r.status === "pending", hidden = isMine && r.status === "hidden";
-  return `<article class="review${pending || hidden ? " review-held" : ""}">
-    ${pending ? `<p class="held-note">Only you can see this for now: it will appear after a quick check.</p>` : ""}
+  const waits = isMine && (r.status === "waiting" || (pending && r.waitFor));
+  return `<article class="review${pending || hidden || waits ? " review-held" : ""}">
+    ${waits ? `<p class="held-note">Only you can see this for now: the seller asked that reviews not be shown while this home is for sale. It will be published after the home leaves the market.</p>` : pending ? `<p class="held-note">Only you can see this for now: it will appear after a quick check.</p>` : ""}
     ${hidden ? `<p class="held-note">This review was hidden by the site after a review of its content.</p>` : ""}
     <div class="review-top">
       <span class="avatar" aria-hidden="true">${esc(r.displayName.slice(0, 1).toUpperCase())}</span>
@@ -3094,8 +3121,9 @@ function openReviewForm(l, existing = null) {
       if (!existing) step("reviewSent");
       S.summaries = store.getReviewSummaries(S.listings);
       if (l.onReviewChange) l.onReviewChange(l);
-      else { renderDetail(l); $("#reviewList").scrollIntoView({ behavior: "smooth" }); }
-      toast(saved?.held ? "Thanks! Your review will appear after a quick check." : existing ? "Review updated" : "Review posted — thanks for helping other buyers");
+      else { renderDetail(l); ($("#reviewList") || $("#reviews"))?.scrollIntoView({ behavior: "smooth" }); }
+      toast(saved?.waitFor && !existing ? "Thanks! Your review will be published after this home leaves the market."
+        : saved?.held ? "Thanks! Your review will appear after a quick check." : existing ? "Review updated" : "Review posted — thanks for helping other buyers");
       if (!saved?.held) setTimeout(noteReviewerProgress, 2600); // "You're now a Scout" after the thank-you
     } catch (err) {
       $("#reviewErr").innerHTML = (err.errors || [err.message]).map(esc).join("<br>");
@@ -3331,12 +3359,13 @@ async function renderHealth() {
   const e = d.errors, a = d.ai, l = a?.last, f = d.feed;
   const syncAge = f?.lastSyncTimestamp ? Math.round((Date.now() - Date.parse(f.lastSyncTimestamp)) / 60000) : null;
   const feedOk = syncAge != null && syncAge < 6 * 60;
-  const aiState = !a ? "Unknown" : !a.enabled ? `<b class="ai-bad">Off</b> (no AI key set)` : !l ? "<b>Not used yet</b>" : l.ok ? `<b class="ai-ok">Working</b>` : `<b class="ai-bad">Failing</b> (last error: ${esc(String(l.code))})`;
+  const aiState = !a ? "Unknown" : !a.enabled ? `<b class="ai-bad">Off</b> (no AI key set)` : aiTally(a.results, l);
   const list = (o) => Object.entries(o || {}).sort((x, y) => y[1] - x[1]).map(([k, n]) => `${esc(PAGE_NAMES[k] || k)} ${n}`).join(", ");
   el.innerHTML = `${adminTabs()}<h1>Site health</h1>
     <p class="muted">Problems on itoured.com in one place. Visitors' errors are anonymous: the error, where in the code and the kind of page, never who or what they typed.</p>
     <ul class="health-list">
       <li><span>Listings feed (BeachesMLS)</span>${f?.lastSyncTimestamp ? `${feedOk ? `<b class="ai-ok">Updating</b>` : `<b class="ai-bad">Not updated for ${Math.round(syncAge / 60)} hours</b>`} · last update ${esc(fmtDateTime(f.lastSyncTimestamp))} · ${fmtN(f.activeCount || 0)} active listings` : `<b class="ai-bad">No update yet</b>`}</li>
+      ${d.aiSearch ? `<li><span>AI search (first reading)</span>${!d.aiSearch.enabled ? `<b class="ai-bad">Off</b> (no AI key set)` : aiTally(d.aiSearch, d.aiSearch.lastError ? { ok: false, code: d.aiSearch.lastError.code } : null)}</li>` : ""}
       <li><span>AI reasoning (second look)</span>${aiState}${a ? ` · used ${a.today} of ${a.dailyLimit} times today` : ""}${l ? ` · last try ${esc(fmtDateTime(l.at))}` : ""}</li>
       <li><span>Visitors' browser errors</span>${e.total ? `<b class="ai-bad">${fmtN(e.total)} in the last ${e.days} days</b> (${e.errors.length} different)` : `<b class="ai-ok">None in the last ${e.days} days</b>`}</li>
       <li><span>Problem reports from visitors</span>${!rep ? "Couldn't load" : rep.open ? `<b class="ai-bad">${fmtN(rep.open)} open</b>${rep.reports.length > rep.open ? ` · ${fmtN(rep.reports.length - rep.open)} fixed` : ""} · see below` : `<b class="ai-ok">None open</b>${rep.reports.length ? ` · ${fmtN(rep.reports.length)} fixed` : ""}`}</li>
@@ -3414,8 +3443,8 @@ async function renderInsights() {
     <div class="seg ins-range">${[7, 30, 90].map((n) => `<button type="button" data-insdays="${n}" aria-pressed="${n === days}">Last ${n} days</button>`).join("")}</div>
     <div class="ins-stats"><div><b>${d.searches.toLocaleString("en-US")}</b><span>searches</span></div><div><b>${d.typedCount.toLocaleString("en-US")}</b><span>typed requests</span></div><div><b>${d.views.toLocaleString("en-US")}</b><span>homes opened</span></div></div>
     ${d.ai ? (() => { const a = d.ai, l = a.last;
-      const state = !a.enabled ? `<b class="ai-bad">Off</b> (no AI key set)` : !l ? `<b>Not used yet</b>` : l.ok ? `<b class="ai-ok">Working</b>` : `<b class="ai-bad">Failing</b> (last error: ${esc(String(l.code))})`;
-      return `<p class="ai-status">AI reasoning (second look): ${state} · ${esc((l && l.model) || a.model)} · used ${a.today} of ${a.dailyLimit} times today${l ? ` · last try ${esc(fmtDateTime(l.at))}${l.ms ? `, ${(l.ms / 1000).toFixed(1)} s` : ""}${l.lookups ? `, ${l.lookups} listing lookup${l.lookups === 1 ? "" : "s"}` : ""}` : ""}</p>`; })() : ""}
+      const state = !a.enabled ? `<b class="ai-bad">Off</b> (no AI key set)` : aiTally(a.results, l);
+      return `${aiSearchLine(d.aiSearch)}<p class="ai-status">AI reasoning (second look): ${state} · ${esc((l && l.model) || a.model)} · used ${a.today} of ${a.dailyLimit} times today${l ? ` · last try ${esc(fmtDateTime(l.at))}${l.ms ? `, ${(l.ms / 1000).toFixed(1)} s` : ""}${l.lookups ? `, ${l.lookups} listing lookup${l.lookups === 1 ? "" : "s"}` : ""}` : ""}</p>`; })() : ""}
     <div class="ins-days" aria-label="Activity per day">${d.byDay.map((x) => `<span title="${x.day}: ${x.searches} searches, ${x.views} homes opened" style="height:${Math.round(((x.searches + x.views) / maxDay) * 100)}%"></span>`).join("")}</div>
     ${(() => {
       const rows = d.unmet || [], idea = Object.fromEntries(rows.map(([w, , n]) => [w, n]));

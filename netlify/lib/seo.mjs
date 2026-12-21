@@ -11,7 +11,7 @@
 
 import { checkLot } from "../../js/lotsize.js";
 import { readIndex as getIndex, indexTag } from "./store.mjs";
-import { allReviews, statusOf, reviewHomeKey, offList, isOff } from "./reviews.mjs";
+import { allReviews, statusOf, reviewHomeKey, offList, isOff, waiting } from "./reviews.mjs";
 import { getSettings } from "./moderation.mjs";
 import { homeKey, homeSlug } from "../../js/homekey.js";
 import { INDEX_FIELDS, INDEX_FLAGS } from "./index-format.mjs";
@@ -46,11 +46,12 @@ export async function publishedReviewsByListing() {
 /** Published reviews by listing key and by home (address) key. */
 export async function publishedReviews() {
   const [rows, settings] = await Promise.all([allReviews(), getSettings()]);
+  const index = rows.some((r) => r.waitFor) ? await getIndex().catch(() => null) : null;
   const off = offList(settings);
   const byListing = new Map(), byHome = new Map();
   const push = (m, k, r) => (m.get(k) || m.set(k, []).get(k)).push(r);
   for (const r of rows) {
-    if (statusOf(r) !== "published") continue;
+    if (statusOf(r) !== "published" || waiting(r, index)) continue;
     const hk = reviewHomeKey(r);
     if (isOff(off, { listingId: r.listingId, hk })) continue;
     push(byListing, r.listingId, r);

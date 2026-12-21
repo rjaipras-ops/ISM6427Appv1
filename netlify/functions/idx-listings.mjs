@@ -52,7 +52,7 @@ export function starterRows(rows, { reviewed = new Set(), id = null, n = STARTER
 const reviewedIds = async () => {
   try {
     const { allReviews, statusOf } = await import("../lib/reviews.mjs");
-    return new Set((await allReviews()).filter((r) => statusOf(r) === "published").map((r) => r.listingId));
+    return new Set((await allReviews()).filter((r) => statusOf(r) === "published" && !r.waitFor).map((r) => r.listingId));
   } catch { return new Set(); }
 };
 

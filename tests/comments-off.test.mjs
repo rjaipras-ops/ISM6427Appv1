@@ -44,3 +44,52 @@ test("the starter file doesn't rank an opted-out listing as reviewed", () => {
   // A and C both have reviews; only C is ranked as reviewed.
   assert.deepEqual(ids(starterRows([a, b, c], { reviewed: new Set(["A", "C"]) })), ["C", "B", "A"]);
 });
+
+test("reviews of an opted-out listing are taken, held until the listing ends, then published", async () => {
+  const { mkdtempSync } = await import("node:fs");
+  const { tmpdir } = await import("node:os");
+  const { join } = await import("node:path");
+  process.env.IDX_CACHE_DIR = mkdtempSync(join(tmpdir(), "optout-"));
+  const store = await import("../netlify/lib/store.mjs");
+  const R = await import("../netlify/lib/reviews.mjs");
+  const { publishedReviews } = await import("../netlify/lib/seo.mjs");
+  const offRow = toRow(normalizeListing(rec({ ListingKey: "OFF", UnparsedAddress: "5 Palm Ave, Miami, FL 33101", InternetConsumerCommentYN: false })));
+  const onRow = toRow(normalizeListing(rec({ ListingKey: "ON", UnparsedAddress: "9 Oak St, Miami, FL 33101", InternetConsumerCommentYN: true })));
+  await store.setIndex({ OFF: offRow, ON: onRow });
+  await store.setState({ mode: "live", version: 1 });
+  const today = new Date().toISOString().slice(0, 10);
+  const input = (listingId, address) => ({ listingId, address, postalCode: "33101", certified: true, tourType: "private_showing", tourDate: today,
+    ratings: { overall: 4 }, title: "Bright and quiet", body: "Toured on a Saturday; the unit was bright and the street was quiet all afternoon." });
+  const alice = { id: "u1", displayName: "Alice" }, bob = { id: "u2", displayName: "Bob" };
+
+  const a = await R.createReview(input("OFF", "5 Palm Ave, Miami, FL 33101"), alice);
+  assert.equal(a.errors, undefined);
+  assert.equal(a.review.waitFor, "OFF");
+  assert.equal(a.held, true);
+  assert.ok(a.heldReasons.some((t) => /after it leaves the market/.test(t)));
+  // From "Look up a home" (a parcel key, not a listing): held for the home's opted-out listing.
+  const b = await R.createReview(input("parcel-123", "5 Palm Ave, Miami, FL 33101"), bob);
+  assert.equal(b.review.waitFor, "OFF");
+  // A listing that allows reviews: published as usual.
+  const c = await R.createReview(input("ON", "9 Oak St, Miami, FL 33101"), alice);
+  assert.equal(c.review.waitFor, undefined);
+  assert.equal(c.held, false);
+
+  let index = await store.readIndex();
+  let rows = await R.allReviews();
+  const shown = (user) => R.visibleTo(rows, user, index).map((r) => R.publicReview(r, user, index));
+  assert.deepEqual(shown(null).map((r) => r.listingId), ["ON"]); // nothing of the opted-out home, for anyone else
+  const mine = shown(alice).find((r) => r.listingId === "OFF");
+  assert.equal(mine.status, "waiting"); // the author sees it, marked as waiting
+  assert.equal(R.publicReview(rows[0], bob, index).waitFor, undefined); // others never get the field
+  assert.equal(R.visibleTo(rows, null, null).length, 1); // index unavailable: still held
+  assert.equal((await publishedReviews()).byListing.has("OFF"), false);
+
+  // The listing ends: the reviews are published.
+  await store.setIndex({ ON: onRow });
+  await store.setState({ mode: "live", version: 2 });
+  index = await store.readIndex(); rows = await R.allReviews();
+  assert.deepEqual(shown(null).map((r) => r.listingId).sort(), ["OFF", "ON", "parcel-123"]);
+  assert.equal(shown(alice).find((r) => r.listingId === "OFF").status, "published");
+  assert.equal((await publishedReviews()).byListing.has("OFF"), true);
+});

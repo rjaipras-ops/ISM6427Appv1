@@ -4,13 +4,14 @@ import { sessionUser, json } from "../lib/auth.mjs";
 import { isAdmin } from "../lib/moderation.mjs";
 import { errorSummary } from "../lib/errors.mjs";
 import { reasonerStatus } from "../lib/reasoner.mjs";
+import { aiSearchStatus } from "../lib/ai-search.mjs";
 import { getState } from "../lib/store.mjs";
 
 export default async (req) => {
   if (!isAdmin(await sessionUser(req))) return json({ error: "Not allowed" }, { status: 403 });
   const days = new URL(req.url).searchParams.get("days");
-  const [errors, ai, state] = await Promise.all([errorSummary(days), reasonerStatus().catch(() => null), getState().catch(() => null)]);
-  return json({ errors, ai, feed: state ? { lastSyncTimestamp: state.lastSyncTimestamp || null, activeCount: state.activeCount || 0, mode: state.mode || null } : null });
+  const [errors, ai, aiSearch, state] = await Promise.all([errorSummary(days), reasonerStatus().catch(() => null), aiSearchStatus().catch(() => null), getState().catch(() => null)]);
+  return json({ errors, ai, aiSearch, feed: state ? { lastSyncTimestamp: state.lastSyncTimestamp || null, activeCount: state.activeCount || 0, mode: state.mode || null } : null });
 };
 
 export const config = { path: "/api/admin/health" };

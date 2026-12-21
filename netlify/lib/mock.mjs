@@ -68,6 +68,8 @@ export function mockRecords() {
       ListOfficeName: l.ListOfficeName, ListOfficePhone: "(555) 555-0100", ListOfficeEmail: "",
       ModificationTimestamp: now, PhotosChangeTimestamp: now, PhotosCount: 3,
       InternetEntireListingDisplayYN: true, InternetAddressDisplayYN: true,
+      // About a third of real listings say no to consumer reviews: every third sample does too.
+      InternetConsumerCommentYN: n % 3 !== 1,
       Media: sampleMedia(l),
       // Condos: a building height, a unit floor and some corner units, so the floor filters can be tried.
       ...(l.PropertyType === "Condo" ? (() => {

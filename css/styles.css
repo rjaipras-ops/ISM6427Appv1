@@ -1448,7 +1448,7 @@ aside > .side-card:first-child { box-shadow: 0 -16px 0 var(--bg), var(--shadow);
 .health-errors { display: grid; gap: 12px; margin-top: 12px; }
 .health-err h2 { font-size: 16px; font-family: inherit; overflow-wrap: anywhere; margin: 0 0 4px; }
 .health-err p { margin: 4px 0; overflow-wrap: anywhere; }
-.ai-status { margin: 10px 0 14px; padding: 10px 14px; background: #fff; border: 1px solid var(--line); border-radius: 10px; font-size: 14px; } .ai-ok { color: var(--brand); } .ai-bad { color: var(--accent); }
+.ai-status { margin: 10px 0 14px; padding: 10px 14px; background: #fff; border: 1px solid var(--line); border-radius: 10px; font-size: 14px; } .ai-ok { color: var(--brand); } .ai-bad { color: var(--accent); } .ai-warn { color: #a15c00; }
 .map-pop-note { margin: 6px 0 0; font-size: 12px; }
 
 /* ---------- Reviewer levels and badges ---------- */

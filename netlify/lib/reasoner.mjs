@@ -31,12 +31,18 @@ const today = () => new Date().toISOString().slice(0, 10);
 /** Saves how the last attempt went (no visitor text): model, OK or error code, time, and how many lookups it made. */
 async function note(model, ok, code = null, ms = null, lookups = null) {
   await setJSON("reasoner/status", { at: new Date().toISOString(), model, ok, code, ms, lookups }).catch(() => {});
+  // Today's tally, so one slow answer doesn't read as "failing" on the admin page.
+  const key = `reasoner/results-${today()}`;
+  const r = (await getJSON(key).catch(() => null)) || { ok: 0, failed: 0 };
+  r[ok ? "ok" : "failed"] += 1;
+  await setJSON(key, r).catch(() => {});
 }
 /** For the admin page: is the second look on, how often it ran today, and how the last attempt went. */
 export async function reasonerStatus() {
   const usage = (await getJSON(`reasoner/usage-${today()}`).catch(() => null)) || { total: 0 };
   return { enabled: reasonerEnabled(), model: reasonerName(), today: usage.total, dailyLimit: DAILY(),
-    last: (await getJSON("reasoner/status").catch(() => null)) || null };
+    last: (await getJSON("reasoner/status").catch(() => null)) || null,
+    results: (await getJSON(`reasoner/results-${today()}`).catch(() => null)) || { ok: 0, failed: 0 } };
 }
 
 async function underCap() {

@@ -181,24 +181,41 @@ async function callGemini(text) {
     contents: [{ role: "user", parts: [{ text: `Search request: ${text}` }] }],
     generationConfig: { temperature: 0, maxOutputTokens: 400, responseMimeType: "application/json" },
   };
+  // Any trouble with one model (busy, rate-limited, slow, a cut-off answer): try the next, all within 12 s so
+  // the visitor isn't kept waiting (each free model has its own quota). A slow model gets at most 6 s.
+  const end = Date.now() + 12000;
   let lastErr = "no model";
   for (const model of MODELS()) {
-    const res = await fetch(`${process.env.GEMINI_API_BASE || "https://generativelanguage.googleapis.com"}/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json", "x-goog-api-key": process.env.GEMINI_API_KEY },
-      body: JSON.stringify(body),
-      signal: AbortSignal.timeout(9000),
-    });
-    // Unknown model, or this model is busy / rate-limited (each model has its own free quota): try the next.
-    if (res.status === 404 || res.status === 400 || res.status === 429 || res.status >= 500) { lastErr = `${model}: ${res.status}`; continue; }
-    if (!res.ok) throw Object.assign(new Error(`Gemini ${res.status}`), { status: res.status });
-    const data = await res.json();
-    const out = (data.candidates?.[0]?.content?.parts || []).map((p) => p.text || "").join("");
-    const parsed = parseJSON(out);
-    if (!parsed) throw new Error("Gemini returned no JSON");
-    return { parsed, model };
+    const left = end - Date.now();
+    if (left < 1500) { lastErr ||= "timeout"; break; }
+    try {
+      const res = await fetch(`${process.env.GEMINI_API_BASE || "https://generativelanguage.googleapis.com"}/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "x-goog-api-key": process.env.GEMINI_API_KEY },
+        body: JSON.stringify(body),
+        signal: AbortSignal.timeout(Math.min(6000, left)),
+      });
+      if (!res.ok) { lastErr = String(res.status); continue; }
+      const data = await res.json();
+      const out = (data.candidates?.[0]?.content?.parts || []).map((p) => p.text || "").join("");
+      const parsed = parseJSON(out);
+      if (!parsed) { lastErr = "no JSON"; continue; }
+      return { parsed, model };
+    } catch (e) { lastErr = e.name === "TimeoutError" ? "timeout" : "network"; }
   }
-  throw new Error(`No usable Gemini model (${lastErr})`);
+  throw Object.assign(new Error(`No usable Gemini model (${lastErr})`), { code: lastErr });
+}
+
+/** How the first reading went today (Admin): counts and the last error. Codes only, never the request text. */
+async function noteResult(ok, code = null) {
+  const key = `ai-search/results-${new Date().toISOString().slice(0, 10)}`;
+  const r = (await getJSON(key).catch(() => null)) || { ok: 0, failed: 0 };
+  if (ok) r.ok += 1; else { r.failed += 1; r.lastError = { at: new Date().toISOString(), code }; }
+  await setJSON(key, r).catch(() => {});
+}
+export async function aiSearchStatus() {
+  const r = (await getJSON(`ai-search/results-${new Date().toISOString().slice(0, 10)}`).catch(() => null)) || { ok: 0, failed: 0 };
+  return { enabled: aiSearchEnabled(), ...r };
 }
 
 /** Daily caps so the feature can't run up a bill: one total, one per visitor. */
@@ -219,7 +236,7 @@ export async function aiSearch(text, visitor) {
   if (t.length < 3) return { ok: false, reason: "empty", status: 400 };
   if (!(await underLimit(visitor))) return { ok: false, reason: "limit", status: 429 };
   try {
-    const { parsed } = await callGemini(t);
+    const { parsed } = await callGemini(t).then(async (r) => { await noteResult(true); return r; }, async (e) => { await noteResult(false, e.code || "error"); throw e; });
     const first = sanitize(parsed);
     let out = first;
     // Part of the request didn't fit a filter: a reasoning model takes a second, slower look, and can look up

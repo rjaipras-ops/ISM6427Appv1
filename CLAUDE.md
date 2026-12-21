@@ -42,8 +42,12 @@ own phone before a batch goes live.
 ## Pending for the next deploy
 
 1. Seller's review opt-out: listings whose seller said no to consumer comments (MLS InternetConsumerCommentYN false,
-   17 of 50 sampled condos) show no tour reviews or ratings and take no new ones. Index schema 10 re-pull (about 20
-   minutes) after the deploy.
+   17 of 50 sampled condos) show no tour reviews or ratings anywhere. Reviews are still taken (owner's choice, Dec 21):
+   held and shown nowhere, published once the listing leaves the market (review.waitFor; IDX open question 14 d).
+   Index schema 10 re-pull (about 20 minutes) after the deploy.
+2. AI search first reading: a slow (over 6 s), rate-limited or non-JSON Gemini model now falls through to the next
+   one (12 s in all; on Dec 21 about half the live requests failed and visitors got the phrase search). Admin (Search
+   insights and Site health) shows how many AI searches and second looks worked today, not just the last try.
 
 Not a site change (already active, no deploy needed): the daily site check on GitHub
 (.github/workflows/site-check.yml) runs the smoke test against itoured.com at 11:23 UTC, opens or updates a
