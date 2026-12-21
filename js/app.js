@@ -1280,7 +1280,7 @@ function renderAccount() {
 function addBasemap(m) {
   const esri = L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}", {
     attribution: 'Tiles &copy; <a href="https://www.esri.com/">Esri</a> &mdash; Esri, HERE, Garmin, USGS, NGA, EPA, USDA, NPS',
-    maxZoom: 19,
+    maxZoom: 19, keepBuffer: 4, // a wider ring of tiles kept around the view: fewer blank edges while dragging
   }).addTo(m);
   let errors = 0;
   esri.on("tileerror", () => {
@@ -1288,7 +1288,7 @@ function addBasemap(m) {
     m.removeLayer(esri);
     L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
       attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
-      maxZoom: 19,
+      maxZoom: 19, keepBuffer: 4,
     }).addTo(m);
   });
 }
@@ -1338,13 +1338,18 @@ function mapCore(rows) {
 }
 let map, markerLayer, markers = new Map(), galleryMaps = [];
 // Grouping distance in screen pixels per zoom (see the cluster layer in initMap).
-const clusterRadius = (z) => (z <= 12 ? 50 : z === 13 ? 36 : z === 14 ? 24 : 18);
+const clusterRadius = (zoom) => { const z = Math.round(zoom); return z <= 12 ? 50 : z === 13 ? 36 : z === 14 ? 24 : 18; };
 function initMap() {
   if (!window.L) { // map library failed to load: keep search usable without it
     $("#map").innerHTML = `<p class="muted" style="padding:20px">Map unavailable.</p>`;
     map = null; return;
   }
-  map = L.map("map", { zoomControl: true, preferCanvas: false }).setView(SITE.mapCenter, SITE.mapZoom);
+  // Smooth zoom (the owner, Dec 21): quarter steps, so a trackpad swipe or a mouse wheel glides instead of jumping a
+  // whole level at a time; the + / − buttons still move one level.
+  map = L.map("map", {
+    zoomControl: true, preferCanvas: false,
+    zoomSnap: 0.25, zoomDelta: 1, wheelPxPerZoomLevel: 110, wheelDebounceTime: 25,
+  }).setView(SITE.mapCenter, SITE.mapZoom);
   window.__itMap = map; // (browser tests read the view)
   addBasemap(map);
   // On phones the cluster layer drops pins the moment they leave the screen, which also closes their card. A

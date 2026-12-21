@@ -47,7 +47,10 @@ own phone before a batch goes live.
    in the current results). "Exact size" keeps typed boxes (square feet or acres). Chips: "Lot ¼ acre+", "Lot under 6,000 sqft".
 2. Sliders show the number above the thumb as it moves (price, home size, HOA, payment); the Price button and the price
    chart follow the thumb too (the chart's counts are now worked out once per listings file, not on every redraw).
-3. Small phones (iPhone SE): Filters no longer scrolls sideways (Days on market and the Spanish floor row were too wide);
+3. Smoother map: zoom moves in quarter steps, so a trackpad swipe, mouse wheel or pinch glides instead of jumping a
+   whole level (the + / − buttons still move one level); a wider ring of map tiles is kept, so fewer blank edges while
+   dragging.
+4. Small phones (iPhone SE): Filters no longer scrolls sideways (Days on market and the Spanish floor row were too wide);
    Spanish for Days on market, Stories and the Lot chip.
 
 Not a site change (already active, no deploy needed): the daily site check on GitHub
