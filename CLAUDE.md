@@ -41,18 +41,7 @@ own phone before a batch goes live.
 
 ## Pending for the next deploy
 
-1. robots.txt: SEO tool crawlers kept out (MJ12bot, which opened a listing page every 4 to 6 seconds, about half the
-   day's compute on Dec 20, plus AhrefsBot, SemrushBot and similar); AI training crawlers (GPTBot, ClaudeBot, CCBot and
-   similar) kept off /homes/ only. Google, Bing and the ChatGPT / Claude / Perplexity lookup bots stay allowed everywhere.
-   After deploy: check Observability (User agent category: Crawler) a day later; MJ12bot rereads robots.txt within a day.
-2. Typing a house number no longer zooms the map out to all of Florida (a bare number matches homes statewide; the map
-   waits for the street). Address searches are titled Homes matching "9936 SW Chadwick" (was "9936 homes for sale",
-   read as a count); city titles now in Spanish too.
-3. Look up finds an address typed without city or ZIP (adds ", FL" when the Census geocoder finds nothing). The Buy
-   search's "No home for sale at this address" offers "Look up this home", which opens Look up with the address filled.
-4. The map no longer zooms out when a search or area filter is added: if matching homes are already on screen it stays
-   put (even when zoomed in); it moves only when none are in view, and far strays (a Lake Worth listing with a Pensacola
-   map point) no longer pull it out to all of Florida.
+Nothing yet.
 
 Not a site change (already active, no deploy needed): the daily site check on GitHub
 (.github/workflows/site-check.yml) runs the smoke test against itoured.com at 11:23 UTC, opens or updates a
@@ -61,7 +50,12 @@ Not a site change (already active, no deploy needed): the daily site check on Gi
 Held back by the owner (Dec 10): the rental income filter (reported rent and gross yield; must now use index schema 10, since 9 goes out with the floor filters),
 commit 7569754, pending the owner's IDX research. See knowledge/idx-compliance-expert/open-questions.md.
 
-(Last deploy, Dec 20 2026, fifth: search box keeps spaces while typing (smoke test types an address slowly), listings file
+(Last deploy, Dec 21 2026: robots.txt keeps SEO tool crawlers out (MJ12bot, about half the day's compute) and AI
+training crawlers off /homes/; the map no longer zooms out when a search, area filter or house number is added (stays
+put when matching homes are on screen, ignores far strays); address search titles (Homes matching "…"); Look up adds
+", FL" when no city or ZIP; "Look up this home" on the Buy search's no-match message. Check Observability (Crawler)
+on Dec 22 to confirm MJ12bot stopped.
+Before that, Dec 20 2026, fifth: search box keeps spaces while typing (smoke test types an address slowly), listings file
 at most hourly per open page or return visit, wrong-map-point check hourly instead of every 5 minutes. The bot opening a
 /homes/ page every 4 to 6 seconds is MJ12bot (Majestic SEO), from France: robots.txt fix pending.
 Before that, Dec 20 2026, fourth: faster first load (/api/idx/starter sends the first ~120 homes and the linked
@@ -133,6 +127,7 @@ Deploy log (billing period from Dec 12, 2026):
 - Dec 20 2026, third (tour request fix and backup, floor filters, address search, HOA not given, no-pin listings, data check)
 - Dec 20 2026, fourth (faster first load: starter file with the first homes and the linked listing)
 - Dec 20 2026, fifth (search box spaces fix, listings file hourly, map-point check hourly)
+- Dec 21 2026 (robots.txt bot blocks, no map zoom-out on searches and filters, address titles, Look up adds FL)
 
 Previous period (to Dec 11): Nov 25, Nov 26, Nov 27, Dec 3 (x2), Dec 9 (x2), Dec 10 (x3), Dec 11 (x2).
 
