@@ -41,32 +41,7 @@ own phone before a batch goes live.
 
 ## Pending for the next deploy
 
-1. Lot size slider with more steps: 2,000 sq ft up to 100 acres (it stopped at 5 acres, then jumped to Any). In between:
-   3,000, 4,000, 5,000, 6,500, 8,000 sq ft, ¼, ⅜, ½, ¾, 1, 1.5, 2, 3, 5, 10, 20, 40 acres. Min and max boxes under it, like
-   Price: type square feet or acres ("5000", "0.5", "10 acres"). Chips: "Lot 10 acres+", "Lot under 6,000 sqft".
-2. Sliders show the number above the thumb as it moves (price, home size, HOA, payment); the Price button and the price
-   chart follow the thumb too (the chart's counts are now worked out once per listings file, not on every redraw).
-3. Smoother map: zoom moves in quarter steps, so a trackpad swipe, mouse wheel or pinch glides instead of jumping a
-   whole level (the + / − buttons still move one level); a wider ring of map tiles is kept, so fewer blank edges while
-   dragging.
-4. Small phones (iPhone SE): Filters no longer scrolls sideways (Days on market and the Spanish floor row were too wide);
-   Spanish for Days on market, Stories and the Lot chip.
-5. Last sold filter (Filters → Last sold: "Sold in" / "Not sold in" a range of years, e.g. only homes last sold in
-   2022, or hide homes sold 2025 or later). Dates come from the county appraisers (Broward, Palm Beach; Miami-Dade
-   only 2025–2026 from the tax roll), gathered by the daily record check (scripts/records/sources/lastsale.mjs,
-   about 7,500 lookups per county per run, so the first fill takes 2–3 days) and served by /api/lastsale (CDN
-   cached). The daily check skips it until this deploy is live. Run the record check by hand after the deploy to
-   start the fill.
-6. Broward sale history on listing pages works again (BCPA moved to a new site; netlify/lib/sale-sources.mjs uses
-   its new JSON service, including sales newer than the parcel record).
-7. More filters from the search box (phrase search, AI search and chat): last sold ("sold in 2022", "not sold in the
-   last 2 years", "owned for 10+ years", Spanish "vendidas en 2022"), year built ranges ("built between 1990 and 2005",
-   "built in the last 10 years"), lot maximums and square-foot lots ("lot under half an acre", "5,000 sq ft lot", "1 to
-   5 acres"), home size ranges ("1500-2000 sq ft"), tour rating ("4+ star reviews"), "active only" / "no contingent",
-   any days listed ("last 2 weeks", "last 60 days"), down payment and rate ("10% down at 6%"), sorts (price per sq ft,
-   biggest lot, best reviewed), and common Spanish words (habitaciones, baños, piscina, garaje, sin HOA, vista al mar).
-   A last sold search says "sale dates are still being gathered" until the dates exist. Run the AI test set after
-   the deploy (4 new cases).
+Nothing yet.
 
 Not a site change (already active, no deploy needed): the daily site check on GitHub
 (.github/workflows/site-check.yml) runs the smoke test against itoured.com at 11:23 UTC, opens or updates a
@@ -75,7 +50,13 @@ Not a site change (already active, no deploy needed): the daily site check on Gi
 Held back by the owner (Dec 10): the rental income filter (reported rent and gross yield; must now use index schema 10, since 9 goes out with the floor filters),
 commit 7569754, pending the owner's IDX research. See knowledge/idx-compliance-expert/open-questions.md.
 
-(Last deploy, Dec 21 2026: robots.txt keeps SEO tool crawlers out (MJ12bot, about half the day's compute) and AI
+(Last deploy, Dec 21 2026, second: lot size slider to 100 acres with min/max boxes, slider number bubbles (Price button
+and chart follow the thumb), smoother map zoom (quarter steps, wider tile ring), iPhone SE Filters fixes and Spanish, the
+Last sold filter (/api/lastsale; dates gathered by the daily record check, first fill 2–3 days), Broward sale history fixed
+(BCPA's new JSON service), and the search box / AI search / chat reading last sold and the other missing filters (year
+built and lot ranges, size ranges, tour rating, active only, days listed, down payment and rate, sorts, Spanish words).
+Run the AI test set after it (4 new cases).
+Before that, Dec 21 2026: robots.txt keeps SEO tool crawlers out (MJ12bot, about half the day's compute) and AI
 training crawlers off /homes/; the map no longer zooms out when a search, area filter or house number is added (stays
 put when matching homes are on screen, ignores far strays); address search titles (Homes matching "…"); Look up adds
 ", FL" when no city or ZIP; "Look up this home" on the Buy search's no-match message. Check Observability (Crawler)
@@ -153,6 +134,7 @@ Deploy log (billing period from Dec 12, 2026):
 - Dec 20 2026, fourth (faster first load: starter file with the first homes and the linked listing)
 - Dec 20 2026, fifth (search box spaces fix, listings file hourly, map-point check hourly)
 - Dec 21 2026 (robots.txt bot blocks, no map zoom-out on searches and filters, address titles, Look up adds FL)
+- Dec 21 2026, second (lot slider to 100 acres, slider bubbles, smoother map, SE fixes, last sold filter, Broward sales, search box filters)
 
 Previous period (to Dec 11): Nov 25, Nov 26, Nov 27, Dec 3 (x2), Dec 9 (x2), Dec 10 (x3), Dec 11 (x2).
 
