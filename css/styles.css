@@ -279,6 +279,7 @@ code { background: var(--line-2); padding: 1px 5px; border-radius: 4px; font-siz
 .empty { text-align: center; padding: 60px 20px; }
 .empty h2 { font-family: var(--display); margin: 0 0 6px; }
 .empty p { color: var(--ink-3); }
+.empty .btn { display: inline-flex; align-items: center; justify-content: center; margin: 6px 4px; white-space: nowrap; text-decoration: none; }
 .sitefoot { padding: 30px 0 24px; color: var(--ink-3); font-size: 12px; }
 .est {
   display: inline-block; font-size: 10px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em;

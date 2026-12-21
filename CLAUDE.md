@@ -45,6 +45,11 @@ own phone before a batch goes live.
    day's compute on Dec 20, plus AhrefsBot, SemrushBot and similar); AI training crawlers (GPTBot, ClaudeBot, CCBot and
    similar) kept off /homes/ only. Google, Bing and the ChatGPT / Claude / Perplexity lookup bots stay allowed everywhere.
    After deploy: check Observability (User agent category: Crawler) a day later; MJ12bot rereads robots.txt within a day.
+2. Typing a house number no longer zooms the map out to all of Florida (a bare number matches homes statewide; the map
+   waits for the street). Address searches are titled Homes matching "9936 SW Chadwick" (was "9936 homes for sale",
+   read as a count); city titles now in Spanish too.
+3. Look up finds an address typed without city or ZIP (adds ", FL" when the Census geocoder finds nothing). The Buy
+   search's "No home for sale at this address" offers "Look up this home", which opens Look up with the address filled.
 
 Not a site change (already active, no deploy needed): the daily site check on GitHub
 (.github/workflows/site-check.yml) runs the smoke test against itoured.com at 11:23 UTC, opens or updates a

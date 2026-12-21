@@ -81,7 +81,9 @@ async function summarize(p, point) {
 export async function lookupProperty({ address, parcelKey }) {
   const typed = String(address || "").trim().slice(0, 200);
   if (!typed) return { status: "not_found", message: "Enter an address." };
-  const matches = await geocode(typed);
+  let matches = await geocode(typed);
+  // The Census geocoder needs a state or ZIP ("9936 sw chadwick" finds nothing; with ", FL" it finds Port St. Lucie).
+  if (!matches.length && !/\b(FL|Florida)\b|\b\d{5}\b\s*$/i.test(typed)) matches = await geocode(`${typed}, FL`);
   if (!matches.length) return { status: "not_found", message: "We couldn't find that address. Check the spelling, or include the city and ZIP." };
 
   const street = typed.split(",")[0];

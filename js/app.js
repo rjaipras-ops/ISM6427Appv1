@@ -985,6 +985,7 @@ function wireEvents() {
       setFilters({ q: text, bounds: null });
     }, 250);
   });
+  $("#emptyLookup").addEventListener("click", (e) => { S.lookupAddress = e.currentTarget.dataset.address || ""; });
   $("#searchForm").addEventListener("submit", async (e) => {
     e.preventDefault();
     clearTimeout(qTimer);
@@ -1257,6 +1258,9 @@ function fitToResults() {
   needsFit = false;
   map.invalidateSize();
   if (!S.results.some((l) => !l.NoPin)) return;
+  // A house number on its own (an address being typed: "9", "99", "993") matches homes all over Florida: keep the map
+  // where it is until the street name narrows it down.
+  if (/^\d+$/.test((S.f.q || "").trim())) return;
   // With no place in the search, frame South Florida (Homestead to Port St. Lucie) instead of
   // zooming out to every listing in the state. Homes elsewhere are still there if you pan or search.
   let rows = S.results.filter((l) => !l.NoPin);
@@ -1886,13 +1890,17 @@ function renderResults({ fitMap = false } = {}) {
     const addr = /^\d+\s+\S/.test(S.f.q || "");
     $("#empty h2").textContent = addr ? "No home for sale at this address" : "No homes match these filters";
     $("#empty p").textContent = addr ? "It may be sold or off the market. Check the spelling, or search the street name only." : "Try widening the price range or removing a feature.";
+    // Not for sale: Look up finds any Florida home (taxes, sale history, tour reviews), with the address filled in.
+    $("#emptyLookup").hidden = !addr;
+    $("#emptyLookup").dataset.address = addr ? S.f.q.trim() : "";
   }
   if (S.listings.length && !schoolWait) { homesShown(); if (rows.length) step("results"); else signal("zero"); } // (visit steps)
   const reviewed = rows.filter((l) => S.summaries[l.ListingId]).length;
   $("#resultCount").textContent = schoolWait ? (S.f.schoolGrade && !schoolGradesLoaded() ? "Checking school zones…" : S.f.noFloodZone && !flood.loaded ? "Checking flood zones…" : (S.f.parkMax != null || S.f.awayBusy) && !places.loaded ? "Checking parks and roads…" : "Checking descriptions…")
     : `${rows.length} home${rows.length === 1 ? "" : "s"}${reviewed ? ` · ${reviewed} with tour reviews` : ""}${S.f.schoolGrade && schools.failed ? " · school data unavailable right now" : ""}${(S.f.parkMax != null || S.f.awayBusy) && places.unavailable ? " · park and traffic data isn't available yet" : ""}`;
   if (S.partial) $("#resultCount").textContent = S.feed.total ? `Loading all ${fmtN(S.feed.total)} homes…` : "Loading all homes…";
-  $("#listTitle").textContent = S.f.q ? `${titleCase(S.f.q)} homes for sale`
+  // A search that starts with a number is an address (or a house number being typed): "9936 homes for sale" read as a count.
+  $("#listTitle").textContent = S.f.q ? (/^\d/.test(S.f.q.trim()) ? `Homes matching "${S.f.q.trim()}"` : `${titleCase(S.f.q)} homes for sale`)
     : S.f.counties.length === 1 ? `${S.f.counties[0]} County homes for sale` : "South Florida homes for sale";
   $("#groupBar").hidden = !S.group;
   if (S.group) $("#groupBarText").textContent = `Map group: ${rows.length} home${rows.length === 1 ? "" : "s"}`;
@@ -1992,7 +2000,11 @@ function route() {
   if (h === "#/saved") { show("view-saved"); renderSaved(); step("savedPage"); return; }
   if (h === "#/my-reviews") { show("view-myreviews"); renderMyReviews(); return; }
   if (h === "#/admin") { show("view-admin"); renderAdmin(); return; }
-  if (h === "#/lookup") { show("view-mlssearch"); renderMlsSearch(); step("lookup"); return; }
+  if (h === "#/lookup") {
+    show("view-mlssearch"); renderMlsSearch(); step("lookup");
+    if (S.lookupAddress) { const a = S.lookupAddress; S.lookupAddress = ""; $("#tpAddr").value = a; panelLookup(a); }
+    return;
+  }
   if (h === "#/mls-search") {
     // Old links: the Flexmls page is only a backup while the live feed is unavailable.
     if (S.feed.mode === "pending") { show("view-mlssearch"); renderMlsSearch({ withFlexmls: true }); return; }

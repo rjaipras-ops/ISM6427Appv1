@@ -128,6 +128,7 @@ export const ES = {
   "Price (high to low)": "Precio (de mayor a menor)", "Price per sq ft": "Precio por pie²", "Largest home": "Casa más grande",
   "Largest lot": "Terreno más grande", "Top tour rating": "Mejor calificación", "Most tour reviews": "Más reseñas",
   "No homes match these filters": "Ninguna casa cumple estos filtros", "Try widening the price range or removing a feature.": "Pruebe a ampliar el rango de precio o quitar una característica.",
+  "Look up this home": "Consultar esta casa",
   "No home for sale at this address": "No hay una casa en venta en esta dirección", "It may be sold or off the market. Check the spelling, or search the street name only.": "Puede que se haya vendido o ya no esté en venta. Revise cómo lo escribió o busque solo el nombre de la calle.",
   "Clear all filters": "Borrar todos los filtros", "No tour reviews yet": "Aún no hay reseñas de visitas", "bd": "hab", "ba": "baños", "sqft": "pies²", "beds": "hab.", "baths": "baños", "· View all": "· Ver todas", "· Enlarge": "· Ampliar", "bed": "hab.", "bath": "baño",
   "Single Family": "Unifamiliar", "Condo": "Condominio", "Townhouse": "Townhouse", "Multi-Family": "Multifamiliar", "Mobile/Manufactured": "Casa móvil/prefabricada",
@@ -348,6 +349,9 @@ export const PATTERNS = [
   // the result count with its extra notes, e.g. "57041 homes · 22 with tour reviews"
   [/^([\d,]+) homes?((?: · .+)+)$/, (m, n, rest) => [`${n} ${n === "1" ? "casa" : "casas"}`, ...rest.split(" · ").filter(Boolean).map((x) => COUNT_NOTES[x] || x.replace(/^([\d,]+) with tour reviews$/, "$1 con reseñas de visitas"))].join(" · ")],
   [/^(\d+)\+ photos$/, "$1+ fotos"],
+  [/^Homes matching "(.+)"$/, 'Casas que coinciden con "$1"'],
+  [/^(.+) County homes for sale$/, "Casas en venta en el condado de $1"],
+  [/^(.+) homes for sale$/, (m, x) => (x === "South Florida" ? "Casas en venta en el sur de la Florida" : `Casas en venta en ${x}`)],
   [/^Keyword: (.+)$/, "Palabra clave: $1"],
   [/^(.+) \(optional\)$/, (m, x) => `${ES[x] || x} (opcional)`],
   [/^(\d+)\/(\d+) optional$/, "$1/$2 opcionales"],
