@@ -50,6 +50,9 @@ own phone before a batch goes live.
    read as a count); city titles now in Spanish too.
 3. Look up finds an address typed without city or ZIP (adds ", FL" when the Census geocoder finds nothing). The Buy
    search's "No home for sale at this address" offers "Look up this home", which opens Look up with the address filled.
+4. The map no longer zooms out when a search or area filter is added: if matching homes are already on screen it stays
+   put (even when zoomed in); it moves only when none are in view, and far strays (a Lake Worth listing with a Pensacola
+   map point) no longer pull it out to all of Florida.
 
 Not a site change (already active, no deploy needed): the daily site check on GitHub
 (.github/workflows/site-check.yml) runs the smoke test against itoured.com at 11:23 UTC, opens or updates a

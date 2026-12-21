@@ -1269,9 +1269,28 @@ function fitToResults() {
     const local = rows.filter((l) => l.Latitude >= s && l.Latitude <= n && l.Longitude >= w && l.Longitude <= e);
     if (local.length) rows = local;
   }
+  // A few listings carry a wrong MLS map point (a Palm Beach home near Pensacola): frame where the homes really are.
+  rows = mapCore(rows);
   // One address (or a building's few units) zooms in close; anything bigger stops at street level.
   const close = S.f.q && rows.length <= 5;
-  map.fitBounds(L.latLngBounds(rows.map((l) => [l.Latitude, l.Longitude])), { padding: [40, 40], maxZoom: close ? 17 : 14 });
+  const bounds = L.latLngBounds(rows.map((l) => [l.Latitude, l.Longitude])), maxZoom = close ? 17 : 14;
+  // Never zoom out while matching homes are already on screen (the owner, Dec 20: picking Palm Beach County while
+  // looking at Boca must keep Boca). The map moves out only when nothing that matches is in view.
+  const target = Math.min(map.getBoundsZoom(bounds, false, L.point(80, 80)), maxZoom);
+  const view = map.getBounds();
+  if (target < map.getZoom() && rows.some((l) => view.contains([l.Latitude, l.Longitude]))) return;
+  map.fitBounds(bounds, { padding: [40, 40], maxZoom });
+}
+/** The homes without far-away strays: drops points much farther from the middle than nearly all the others. */
+function mapCore(rows) {
+  if (rows.length < 8) return rows;
+  const med = (a) => { const s = [...a].sort((x, y) => x - y); return s[Math.floor(s.length / 2)]; };
+  const lat = med(rows.map((l) => l.Latitude)), lng = med(rows.map((l) => l.Longitude));
+  const km = (l) => 111 * Math.hypot(l.Latitude - lat, (l.Longitude - lng) * Math.cos((lat * Math.PI) / 180));
+  const d = rows.map(km), sorted = [...d].sort((x, y) => x - y);
+  const limit = Math.max(25, 3 * sorted[Math.floor(sorted.length * 0.9)]);
+  const core = rows.filter((l, i) => d[i] <= limit);
+  return core.length ? core : rows;
 }
 let map, markerLayer, markers = new Map(), galleryMaps = [];
 // Grouping distance in screen pixels per zoom (see the cluster layer in initMap).
@@ -1282,6 +1301,7 @@ function initMap() {
     map = null; return;
   }
   map = L.map("map", { zoomControl: true, preferCanvas: false }).setView(SITE.mapCenter, SITE.mapZoom);
+  window.__itMap = map; // (browser tests read the view)
   addBasemap(map);
   // On phones the cluster layer drops pins the moment they leave the screen, which also closes their card. A
   // building's list is sized to the map's height so the card and its pin always fit on screen together.
