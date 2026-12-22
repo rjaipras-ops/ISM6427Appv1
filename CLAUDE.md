@@ -41,29 +41,7 @@ own phone before a batch goes live.
 
 ## Pending for the next deploy
 
-1. Costs the description gives (js/remarks.js, read at sync: index schema 11 re-pull, about 20 minutes, after the deploy):
-   a club joining / initiation fee in "Cash needed to buy" (amount and the quoted sentence; Harbour Ridge $125,000), lot
-   rent or a land lease in the monthly cost (the amount when given, else "$194+/mo" and "Lot rent not included"; cards
-   show "+" and a monthly cost search leaves those homes out).
-2. Auctions: "Auction" badge on cards and the listing, "suggested opening bid" note by the price, and "Auction date has
-   passed" under Check with the listing agent.
-3. Listing data checks: unit floor above the building's stories ("2 · building listed as 1 story", left out of floor
-   searches) and "Single family, but the description says condo" (unit number plus condo wording).
-4. "Below area" leaves out auctions, club fee homes, lot rent homes and type conflicts (not comparable).
-5. Recommended order: reviewed first, then the newest listings (was cheapest first: $18k mobile homes on top); the
-   starter file matches and skips homes under $10,000 the site drops anyway.
-6. "Has tour reviews" with no results says why ("No tour reviews yet … write the first review", "Show all homes").
-7. One line above the results on the default search: "See what listing photos don't show. Buyers who toured a home
-   review it here. How it works".
-8. "verified tours" → "certified tours"; "leave a verified review" → "write a tour review" (reviewers self-certify).
-9. Listing pages built for Google have one h1 (the address); the search list heading is an h2 there.
-10. Admin AI lines: days counted on Florida time (they reset at 7 PM before), and with no tries yet today the line says
-    "Not used yet today · yesterday 5 of 6 worked · the last one failed (timeout)" instead of "Failing" (Dec 21 screenshot:
-    the second look worked live, 2 of 4 test requests used it in about 2.5 s).
-11. Site health error log: the two downloads index.html starts early no longer count as errors when a phone connection
-    drops before the app picks them up (the app already tries again; these were the 7 "Load failed" on iPhones), Netlify's
-    own speed monitor script (/.netlify/scripts/rum, 6 "Failed to fetch") is left out, and "[object Object]" now says what
-    kind of value it was (field names only). Printing a page or saving it as PDF no longer puts the top bar over the content.
+Nothing yet.
 
 Not a site change (already active, no deploy needed): the daily site check on GitHub
 (.github/workflows/site-check.yml) runs the smoke test against itoured.com at 11:23 UTC, opens or updates a
@@ -72,7 +50,13 @@ Not a site change (already active, no deploy needed): the daily site check on Gi
 Held back by the owner (Dec 10): the rental income filter (reported rent and gross yield; must now use index schema 12, since 11 is the description costs),
 commit 7569754, pending the owner's IDX research. See knowledge/idx-compliance-expert/open-questions.md.
 
-(Last deploy, Dec 21 2026, third: the seller's review opt-out (MLS InternetConsumerCommentYN false: no tour reviews or
+(Last deploy, Dec 22 2026: costs read from the description (club joining fee in Cash needed to buy, lot rent in the
+monthly cost; index schema 11 re-pull, about 20 minutes), auction badge, opening bid note and passed auction date, floor
+and single-family/condo data checks, "Below area" without non-comparable homes, Recommended order newest first, the "No
+tour reviews yet" message, the pitch line above results, "certified" wording, one h1 on listing pages, Admin AI lines on
+Florida days, and the Site health error log fixes (early downloads, Netlify's monitor script, non-error values) plus
+print layout.
+Before that, Dec 21 2026, third: the seller's review opt-out (MLS InternetConsumerCommentYN false: no tour reviews or
 ratings shown; reviews still taken and held until the listing leaves the market; index schema 10 re-pull, about 20
 minutes), "Tour reviews nearby" only on those listings, the AI search first reading falling through slow or failing
 Gemini models (Admin shows how many worked today), the logo font cut to its 7 letters (3 KB), and /api/auth/config and
@@ -161,6 +145,7 @@ Deploy log (billing period from Dec 12, 2026):
 - Dec 21 2026 (robots.txt bot blocks, no map zoom-out on searches and filters, address titles, Look up adds FL)
 - Dec 21 2026, second (lot slider to 100 acres, slider bubbles, smoother map, SE fixes, last sold filter, Broward sales, search box filters)
 - Dec 21 2026, third (seller review opt-out with held reviews, nearby reviews, AI search fallthrough and Admin counts, lighter logo font, edge-cached settings)
+- Dec 22 2026 (description costs, auction labels, floor and type checks, fairer below-area, newest-first Recommended, empty reviews message, pitch line, certified wording, one h1, Admin AI lines, error log fixes, print layout)
 
 Previous period (to Dec 11): Nov 25, Nov 26, Nov 27, Dec 3 (x2), Dec 9 (x2), Dec 10 (x3), Dec 11 (x2).
 
