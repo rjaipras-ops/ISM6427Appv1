@@ -1,11 +1,15 @@
 // The actions told to the ad platforms, by the visit step that proves they happened (js/visits.js STEPS): a step is only
-// counted after the action went through (a tour request was accepted, a review was published...), once per visit.
-// `key` names the Google Ads conversion label (netlify/lib/ads.mjs); ga4 and reddit are each platform's own event names.
+// counted after the action went through (a review was accepted, a tour request was sent...), once per visit.
+// `google`: the Google Ads conversion action's label. These IDs are public: every site that uses them shows them in its
+// pages. The ads are for tour reviews: "reviewSent" is the one Google bids on, the other two are for reports only
+// (set in Google Ads). `reddit`: Reddit's own event names, used only when REDDIT_PIXEL_ID is set (netlify/lib/ads.mjs).
+export const GOOGLE_TAG = "AW-11400407398";
 export const AD_EVENTS = {
-  tourSent: { key: "tour", label: "Tour request", ga4: "generate_lead", reddit: ["Lead"] },
-  signup: { key: "signup", label: "New account", ga4: "sign_up", reddit: ["SignUp"] },
-  reviewLive: { key: "review", label: "Published tour review", ga4: "tour_review", reddit: ["Custom", "TourReview"] },
-  save: { key: "save", label: "Saved home", ga4: "add_to_wishlist", reddit: ["AddToWishlist"] },
-  listing: { key: "listing", label: "Opened a home", ga4: "view_item", reddit: ["ViewContent"] },
-  search: { key: "search", label: "Search", ga4: "search", reddit: ["Search"] },
+  reviewSent: { label: "Posted a tour review", google: "EvI9COmwqdIdEObSkbwq", reddit: ["Custom", "TourReview"] },
+  reviewOpen: { label: "Started a tour review", google: "h5G-COywqdIdEObSkbwq" },
+  tourSent: { label: "Tour request", google: "yyO1CNzAs9AaEObSkbwq", reddit: ["Lead"] },
+  signup: { label: "New account", reddit: ["SignUp"] },
+  save: { label: "Saved home", reddit: ["AddToWishlist"] },
+  listing: { label: "Opened a home", reddit: ["ViewContent"] },
+  search: { label: "Search", reddit: ["Search"] },
 };

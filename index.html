@@ -32,7 +32,7 @@
   <script>try { (function () {
     var m = location.hash.match(/^#\/home\/([\w-]+)/) || location.pathname.match(/^\/homes\/(\w+)/), started = false, answered = false;
     // The search in the address (an ad or shared link), without ad tracking parameters (js/visits.js withoutTracking).
-    var q = m ? "" : location.search.slice(1).split("&").filter(function (p) { return p && !/^(utm_\w+|gclid|gbraid|wbraid|gclsrc|gad_\w+|dclid|rdt_cid|fbclid|msclkid|ttclid|srsltid|_gl)(=|$)/i.test(p); }).join("&");
+    var q = m ? "" : location.search.slice(1).split("&").filter(function (p) { return p && !/^(utm_\w+|gclid|gbraid|wbraid|gclsrc|gad_\w+|dclid|rdt_cid|ad_device|ad_loc|fbclid|msclkid|ttclid|srsltid|_gl)(=|$)/i.test(p); }).join("&");
     window.__itStart = fetch("/api/idx/starter" + (m ? "?id=" + encodeURIComponent(m[1]) : q ? "?" + q : ""), { headers: { Accept: "application/json" } });
     // The full file (4 MB) starts here only when the first homes aren't coming or are late; otherwise the page asks for
     // it once they're on screen, so it doesn't slow them down.

@@ -742,6 +742,17 @@ export async function getSyncStatus() {
 }
 
 /**
+ * Confirms a typed address in about half a second, without county records.
+ * { status: "located", property } | { status: "choose", addresses } | { status, message }
+ */
+export async function locateAddress(address) {
+  try {
+    const res = await fetch(`/api/property/lookup?${new URLSearchParams({ address, quick: "1" })}`);
+    return (res.headers.get("content-type") || "").includes("json") ? await res.json() : { status: "error" };
+  } catch { return { status: "error" }; }
+}
+
+/**
  * Public records for any home in Broward, Palm Beach or St. Lucie by address.
  * Returns { status: "matched", property } | { status: "choose_unit", units } | { status, message }.
  * parcelKey ("P-<county#>-<parcel id>") picks a unit from a previous "choose_unit" answer.

@@ -5,7 +5,7 @@ import {
   defaults, matches, sortListings, toQuery, fromQuery, chipsFor, shortMoney, cutPct, annotateArea, MOTIVATED_PHRASES,
   setCommuteArea, commuteArea, COMMUTE_MODES, setSchoolGrades, schoolGradesLoaded, SCHOOL_COUNTIES,
   PHRASE_FILTERS, setPhraseKeys, phraseKeysLoaded, searchChecks, keywordTerms, OPT_KEYS, optKeys, optScore, floorInfo,
-  parseLot, fmtLotInput, starterQuery,
+  parseLot, fmtLotInput, starterQuery, addrNorm,
 } from "./filters.js";
 import { monthlyCost, parseMoney, PAY_DEFAULTS } from "./payment.js";
 import { dataIssues, dataIssueCounts } from "./datacheck.js";
@@ -24,8 +24,8 @@ import { homeKey, homeSlug, reviewHomeKey } from "./homekey.js";
 import { satelliteThumb, satelliteMap, addParcelOutline } from "./imagery.js";
 import { carouselHTML, initCarousel, openLightbox } from "./gallery.js";
 import { startJourney, step, signal, homesShown, optOut, onStep, adClick, stepsSoFar, pageWithAd } from "./journey.js";
-import { AD_EVENTS } from "./adevents.js";
-import { STEPS, SIGNALS, SCREENS, WHY, SOURCES, LOADS, trackingOnly, withoutTracking } from "./visits.js";
+import { AD_EVENTS, GOOGLE_TAG } from "./adevents.js";
+import { STEPS, SIGNALS, SCREENS, WHY, SOURCES, LOADS, trackingOnly, withoutTracking, adSourceOf } from "./visits.js";
 
 /* ---------------- helpers ---------------- */
 const $ = (s, el = document) => el.querySelector(s);
@@ -179,6 +179,7 @@ async function init() {
 function starterUseful() {
   const h = location.hash || "#/";
   if (/^#\/home\//.test(h) || /^\/homes\//.test(location.pathname)) return true;
+  if (h === "#/lookup") return true; // needs no homes: don't hold it for the full file
   if (h !== "#/" && h !== "#") return false;
   return !filtersActive(S.f) || !!starterQuery(S.f);
 }
@@ -893,11 +894,10 @@ function showSearchNote(r) {
 }
 
 /* ---------------- optional features (on when their keys are set in Netlify) ---------------- */
-// Google and Reddit conversion tags (js/adtags.js): only for visits that came from an ad in the last 30 days, only when
-// their IDs are set in Netlify, and only after the homes are on screen. Everyone else never downloads them.
+// The Google Ads tag (and Reddit's pixel, when its ID is set in Netlify, for visitors from a Reddit ad): js/adtags.js.
+// It loads after the page is up, never before homes; js/adtags.js says who it is skipped for.
 function startAds(ads) {
-  const click = ads && adClick();
-  if (!click) return;
+  const click = adClick();
   const go = () => import("./adtags.js").then((m) => { const send = m.startAdTags(ads, click); stepsSoFar().forEach(send); onStep(send); }).catch(() => {});
   const idle = window.requestIdleCallback ? (fn) => requestIdleCallback(fn, { timeout: 3000 }) : (fn) => setTimeout(fn, 1000);
   idle(go);
@@ -2155,6 +2155,9 @@ function renderRecentReviews() {
 }
 const titleCase = (s) => s.replace(/\b\w/g, (m) => m.toUpperCase());
 
+// This visit came from an ad (its parameters stay in the address): the Look up page asks for a review first.
+const adVisit = !!adSourceOf(location.search);
+
 /* ---------------- routing ---------------- */
 // What's on screen, for the end of a visit (js/journey.js): the screen, and what was happening on it.
 // Read from the address, so it's right even before the page has finished opening.
@@ -2194,7 +2197,7 @@ function route() {
   const h = location.hash || "#/";
   const m = h.match(/^#\/home\/([\w-]+)/);
   // Only the first homes are here so far: other pages (saved homes, reviews, a home not among them) wait.
-  if (S.partial && !(m ? S.byId.has(m[1]) : h === "#/" || h === "#" || h === "")) {
+  if (S.partial && !(m ? S.byId.has(m[1]) : h === "#/lookup" || h === "#/" || h === "#" || h === "")) {
     routeWhenFull = true;
     show("view-detail");
     $("#view-detail").innerHTML = `<div class="cards-wait"><span class="nl-spin" aria-hidden="true"></span> Loading…</div>`;
@@ -2695,13 +2698,14 @@ function renderMlsSearch({ withFlexmls = false } = {}) {
   el.dataset.mode = mode;
   const panelHTML = `<aside class="toured-panel" aria-label="iToured home lookup">
         <form class="tp-form" id="tpForm" role="search">
-          <label class="tp-label" for="tpAddr">${withFlexmls ? "Looking at a home?" : "Enter an address"}</label>
-          <p class="tp-help">${withFlexmls ? "Copy its address from the MLS search and paste it here." : "Any home in Florida, for sale or not."}</p>
+          ${adVisit && !withFlexmls ? `<label class="tp-help tp-help-top" for="tpAddr">Any home in Florida, for sale or not.</label>` : `<label class="tp-label" for="tpAddr">${withFlexmls ? "Looking at a home?" : "Enter an address"}</label>
+          <p class="tp-help">${withFlexmls ? "Copy its address from the MLS search and paste it here." : "Any home in Florida, for sale or not."}</p>`}
           <div class="searchbox tp-box">
             <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><circle cx="11" cy="11" r="7" fill="none" stroke="currentColor" stroke-width="2"/><path d="m20 20-3.5-3.5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
-            <input id="tpAddr" type="search" placeholder="e.g. 1020 SE 9th Ave, Fort Lauderdale" autocomplete="off" required>
+            <input id="tpAddr" type="search" placeholder="e.g. 523 Jackson Ave, Greenacres" autocomplete="off" required role="combobox" aria-expanded="false" aria-controls="tpSuggest">
+            <ul class="tp-suggest" id="tpSuggest" aria-label="Homes for sale" hidden></ul>
           </div>
-          <button class="btn tp-go" type="submit">Look up</button>
+          <button class="btn tp-go" type="submit">${adVisit && !withFlexmls ? "Find the home" : "Look up"}</button>
         </form>
         <div class="tp-result" id="tpResult" aria-live="polite"></div>
       </aside>`;
@@ -2716,10 +2720,11 @@ function renderMlsSearch({ withFlexmls = false } = {}) {
       ${panelHTML}
     </div>
     <p class="muted" style="font-size:13px;margin-top:10px">Search not loading? <a href="${esc(SITE.idxLiteUrl)}" target="_blank" rel="noopener noreferrer">Open MLS search in a new tab ↗</a></p>`
-    : `<h1>Look up any home</h1>
-    <p class="muted" style="margin-bottom:16px">See tour reviews, property taxes, sale history and county records for any home, whether it's for sale or not. Toured a home? You can review it here too.</p>
+    : `<h1>${adVisit ? "Which home did you tour?" : "Look up any home"}</h1>
+    <p class="muted" style="margin-bottom:16px">${adVisit ? "Enter the address and tell the next buyer what the photos didn't show." : "See tour reviews, property taxes, sale history and county records for any home, whether it's for sale or not. Toured a home? You can review it here too."}</p>
     ${panelHTML}`;
-  $("#tpForm").addEventListener("submit", (e) => { e.preventDefault(); panelLookup($("#tpAddr").value); });
+  $("#tpForm").addEventListener("submit", (e) => { e.preventDefault(); $("#tpAddr").blur(); panelLookup($("#tpAddr").value); }); // (blur: puts the phone's keyboard away)
+  wireSuggest();
   $("#tpResult").addEventListener("click", panelClick);
   $("#tpResult").addEventListener("change", (e) => {
     if (e.target.id === "tpUnit" && e.target.value) panelLookup(e.target.dataset.address, e.target.value);
@@ -2745,7 +2750,9 @@ function reviewedHomes() {
 function renderPanelHome() {
   panel.property = null;
   const homes = reviewedHomes();
-  $("#tpResult").innerHTML = homes.length ? `
+  const draft = readDraft();
+  $("#tpResult").innerHTML = (draft ? `<div class="tp-draft"><p>You started a review of <b>${esc(draft.home.UnparsedAddress)}</b>.</p>
+      <button class="btn" type="button" data-tp="draft">Finish your review</button></div>` : "") + (homes.length ? `
     <h3 class="tp-h">Homes with tour reviews</h3>
     <ul class="tp-list">${homes.map((h) => {
       const s = S.summaries[h.key] || store.getReviewSummaries(S.listings)[h.key];
@@ -2753,38 +2760,115 @@ function renderPanelHome() {
         <span class="tp-home-addr">${esc(h.address)}</span>
         ${s ? `<span class="rating-mini"><span class="star">★</span>${s.avg.toFixed(1)} <span class="n">· ${s.count} tour${s.count > 1 ? "s" : ""}</span></span>` : ""}
       </button></li>`;
-    }).join("")}</ul>` : `<p class="muted tp-empty">Tour reviews, property taxes and county records for any home in Florida.</p>`;
+    }).join("")}</ul>` : adVisit ? "" : `<p class="muted tp-empty">Tour reviews, property taxes and county records for any home in Florida.</p>`);
 }
 
+// Looking up a home: a home for sale is known at once from the listings; any other address is confirmed in about half
+// a second (store.locateAddress). The county records (seconds, sometimes unavailable) fill in below when they arrive:
+// writing a review never waits for them.
 async function panelLookup(address, parcelKey = "") {
   address = String(address || "").trim();
   if (!address) return;
-  const my = ++panel.seq;
+  closeSuggest();
+  const my = ++panel.seq, current = () => my === panel.seq;
   const out = $("#tpResult");
-  out.innerHTML = `<p class="tp-status"><span class="tp-spinner" aria-hidden="true"></span> Looking up ${esc(address)}…</p>`;
+  const showHome = (p) => {
+    if (!current()) return;
+    const first = panel.property?.at !== my;
+    renderPanelProperty({ ...p, at: my });
+    if (first) out.scrollIntoView({ block: "nearest" }); // short phones: the review button would be under the tab bar
+  };
+  const listed = !parcelKey && listedHome(address);
+  let shown = null;
+  if (listed) showHome(shown = { ...listed, records: "loading" });
+  else out.innerHTML = `<p class="tp-status"><span class="tp-spinner" aria-hidden="true"></span> Looking up ${esc(address)}…</p>`;
+
+  const records = loadRecords(shown?.address || address, parcelKey, current);
+  if (!shown && !parcelKey) {
+    // Whichever answers first: the address check, or the full record (saved from an earlier lookup).
+    const first = await Promise.race([store.locateAddress(address), records.then((r) => (r.status === "matched" || r.status === "choose_unit" ? r : new Promise(() => {})))]);
+    if (!current()) return;
+    if (first.status === "located") showHome(shown = { ...first.property, records: "loading" });
+    else if (first.status === "choose") {
+      out.innerHTML = `<div class="tp-card"><p class="tp-addr">Which address?</p>
+        <ul class="tp-list">${first.addresses.map((a) => `<li><button type="button" class="tp-home" data-address="${esc(a)}"><span class="tp-home-addr">${esc(a)}</span></button></li>`).join("")}</ul>
+        <button type="button" class="linkbtn" data-tp="clear">← Look up another home</button></div>`;
+      return;
+    } else if (first.status === "not_found" || first.status === "outside_area") return panelMessage(first.message);
+  }
+  const r = await records;
+  if (!current()) return;
+  if (r.status === "matched") return showHome({ ...r.property, ...(shown?.listed ? { key: shown.key, address: shown.address, street: shown.street, postalCode: shown.postalCode, listed: true } : {}) });
+  if (r.status === "choose_unit") return showHome({ ...(shown || r.property), records: "units", units: r.units, typed: address });
+  if (shown) return showHome({ ...shown, records: "none" });
+  // Even the address check failed (its server is down): the address as typed is enough for a review if it has a ZIP.
+  const hk = r.status !== "not_found" && r.status !== "outside_area" && homeKey(address);
+  if (hk) return showHome({ key: `A-${homeSlug(hk)}`, address, street: address.split(",")[0], postalCode: hk.slice(-5), county: null, lat: null, lng: null, parcel: null, records: "none" });
+  panelMessage(r.message);
+}
+function panelMessage(message) {
+  $("#tpResult").innerHTML = `<div class="tp-card"><p>${esc(message || "Lookup is temporarily unavailable. Please try again.")}</p>
+    <button type="button" class="linkbtn" data-tp="clear">← Back</button></div>`;
+}
+async function loadRecords(address, parcelKey, wanted) {
   let r;
-  for (let attempt = 0; attempt < 3; attempt++) {
+  for (let attempt = 0; attempt < 3 && wanted(); attempt++) {
     r = await store.lookupProperty(address, parcelKey);
     if (r.status !== "slow") break;
-    if (my === panel.seq) out.innerHTML = `<p class="tp-status"><span class="tp-spinner" aria-hidden="true"></span> County records are slow right now. Still trying…</p>`;
   }
-  if (my !== panel.seq) return; // a newer lookup started
-  if (r.status === "matched") return renderPanelProperty(r.property);
-  if (r.status === "choose_unit") {
-    out.innerHTML = `<div class="tp-card">
-      <p class="tp-addr">${esc(r.address)}</p>
-      <label class="field">Which unit?
-        <select id="tpUnit" data-address="${esc(address)}">
-          <option value="">Choose a unit (${r.units.length})</option>
-          ${r.units.map((u) => `<option value="${esc(u.key)}">${esc(u.address)}</option>`).join("")}
-        </select>
-      </label>
-      <button type="button" class="linkbtn" data-tp="clear">← Look up another home</button>
-    </div>`;
-    return;
+  return r || { status: "error" };
+}
+
+/* Homes for sale that match what's typed, from the listings already in the browser (no request). */
+let suggestIndex = null; // [listing, "1020 se 9 ave fort lauderdale fl 33316"], rebuilt when the listings change
+function listedMatches(text, max = 6) {
+  const words = addrNorm(text).split(" ").filter(Boolean);
+  if (!/^\d/.test(words[0] || "") || words.length < 2) return []; // a house number and the start of a street
+  if (suggestIndex?.of !== S.listings) suggestIndex = { of: S.listings, rows: S.listings.filter((l) => !l.AddressHidden && l.StreetAddress).map((l) => [l, addrNorm(l.UnparsedAddress)]) };
+  const start = `${words[0]} `, out = [];
+  for (const [l, a] of suggestIndex.rows) {
+    if (!a.startsWith(start)) continue;
+    const have = a.split(" ");
+    if (words.every((w, i) => (i === words.length - 1 ? have.some((h) => h.startsWith(w)) : have.includes(w)))) { out.push(l); if (out.length >= max) break; }
   }
-  out.innerHTML = `<div class="tp-card"><p>${esc(r.message || "Lookup is temporarily unavailable. Please try again.")}</p>
-    <button type="button" class="linkbtn" data-tp="clear">← Back</button></div>`;
+  return out;
+}
+const listedProperty = (l) => ({ key: l.ListingId, listed: true, address: l.UnparsedAddress, street: l.StreetAddress, postalCode: l.PostalCode, county: l.County, lat: l.Latitude, lng: l.Longitude, parcel: null });
+/** The one home for sale at a typed address, or null (several units, or not for sale). */
+function listedHome(address) {
+  const homes = listedMatches(address, 2);
+  const typed = addrNorm(address).split(" ").length, street = homes[0] ? addrNorm(homes[0].StreetAddress).split(" ").length : 0;
+  return homes.length === 1 && typed >= street ? listedProperty(homes[0]) : null; // (the whole street name, unit included)
+}
+function closeSuggest() { const ul = $("#tpSuggest"); if (ul) { ul.hidden = true; ul.innerHTML = ""; $("#tpAddr").setAttribute("aria-expanded", "false"); } }
+function showSuggest() {
+  const ul = $("#tpSuggest"), homes = listedMatches($("#tpAddr").value);
+  if (!homes.length) return closeSuggest();
+  ul.innerHTML = homes.map((l) => `<li><button type="button" data-suggest="${esc(l.ListingId)}">${esc(l.UnparsedAddress)}</button></li>`).join("");
+  ul.hidden = false;
+  $("#tpAddr").setAttribute("aria-expanded", "true");
+}
+function wireSuggest() {
+  const input = $("#tpAddr");
+  let t;
+  input.addEventListener("input", () => { clearTimeout(t); t = setTimeout(showSuggest, 120); });
+  input.addEventListener("focus", showSuggest);
+  input.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") closeSuggest();
+    if (e.key === "ArrowDown") { const b = $("#tpSuggest button"); if (b) { e.preventDefault(); b.focus(); } }
+  });
+  $("#tpSuggest").addEventListener("keydown", (e) => {
+    const all = $$("#tpSuggest button"), i = all.indexOf(document.activeElement);
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); (all[i + (e.key === "ArrowDown" ? 1 : -1)] || input).focus(); }
+    if (e.key === "Escape") { closeSuggest(); input.focus(); }
+  });
+  $("#tpSuggest").addEventListener("click", (e) => {
+    const l = S.byId.get(e.target.closest("[data-suggest]")?.dataset.suggest);
+    if (!l) return;
+    input.value = l.UnparsedAddress;
+    panelLookup(l.UnparsedAddress);
+  });
+  $("#tpForm").addEventListener("focusout", (e) => { if (!$("#tpForm").contains(e.relatedTarget)) setTimeout(() => { if (!$("#tpForm")?.contains(document.activeElement)) closeSuggest(); }, 150); });
 }
 
 function panelListing(p) {
@@ -2792,7 +2876,7 @@ function panelListing(p) {
   return {
     ListingId: p.key, UnparsedAddress: p.address, StreetAddress: p.street, PostalCode: p.postalCode,
     County: p.county, Latitude: p.lat, Longitude: p.lng, Parcel: p.parcel, ListPrice: null,
-    onReviewChange: () => renderPanelProperty(p),
+    onReviewChange: () => renderPanelProperty(panel.property?.address === p.address ? panel.property : p), // (records may have arrived meanwhile)
   };
 }
 
@@ -2806,7 +2890,7 @@ function renderPanelProperty(p) {
   const s = store.getReviewSummaries([l])[l.ListingId];
   const mine = S.user && reviews.find((r) => r.userId === S.user.id);
   // Is this home also in iToured's own listing data? Link to its full page.
-  const match = S.listings.find((x) => normAddr(x.StreetAddress) === normAddr(p.street) && String(x.PostalCode) === String(p.postalCode));
+  const match = (p.listed && S.byId.get(p.key)) || S.listings.find((x) => normAddr(x.StreetAddress) === normAddr(p.street) && String(x.PostalCode) === String(p.postalCode));
   const reviewsOff = reviewsOffFor(p.key, null, store.homeKeyOf(l));
   const sellerOff = !reviewsOff && !!match?.CommentsOff; // listed now by a seller who said no to reviews
   const facts = [
@@ -2822,34 +2906,44 @@ function renderPanelProperty(p) {
     ["Last sale", saleText(pc.LastSale)],
     ["Prior sale", saleText(pc.PriorSale)],
   ];
+  const write = `<button class="btn${adVisit ? " tp-write" : ""}" type="button" data-tp="review">${adVisit ? "Write a review" : "Toured it? Write a review"}</button>`;
+  const records = p.records === "loading" ? `<p class="tp-status"><span class="tp-spinner" aria-hidden="true"></span> Loading county records…</p>`
+    : p.records === "units" ? "" // chosen above
+    : p.records === "none" ? `<p class="muted">County records for this home aren't available right now. You can still write a review.</p>`
+    : `<div class="tp-facts">${facts.map(([k, v]) => `<div><small>${k}</small><div>${v}</div></div>`).join("")}</div>
+    <div class="tp-links">
+      ${taxBillLink(p.county, pc.ParcelId, pc.AltKey) ? `<a class="btn btn-ghost" href="${esc(taxBillLink(p.county, pc.ParcelId, pc.AltKey))}" target="_blank" rel="noopener noreferrer">Tax bills &amp; payment status ↗</a>` : ""}
+      ${pc.Links?.appraiser ? `<a class="btn btn-ghost" href="${esc(pc.Links.appraiser)}" target="_blank" rel="noopener noreferrer">Owner &amp; full property record ↗</a>` : ""}
+    </div>
+    ${SEARCH_ONLY_TAX_SITES.has(p.county) ? taxHint(p.county, pc.ParcelId) : ""}`;
   $("#tpResult").innerHTML = `<div class="tp-card">
-    <div class="tp-media">${satelliteThumb(l, { fallback: houseSVG({ ...l, PropertyType: /condo|co-op/i.test(pc.LandUse || "") ? "Condo" : "Single Family", demo: {} }) })}</div>
     <p class="tp-addr">${esc(p.address)}</p>
-    <p class="muted tp-sub">${esc(p.county)} County · Parcel ${esc(pc.ParcelId || "—")}${p.building ? " · building record (add a unit # for a specific unit)" : ""}</p>
-    ${match ? `<a class="btn btn-ghost tp-full" href="#/home/${esc(match.ListingId)}" target="_blank" rel="noopener">See the full iToured listing ↗</a>` : ""}
+    ${pc.ParcelId ? `<p class="muted tp-sub">${esc(p.county)} County · Parcel ${esc(pc.ParcelId)}${p.building ? " · building record (add a unit # for a specific unit)" : ""}</p>` : ""}
+    ${p.units ? `<label class="field">Which unit?
+        <select id="tpUnit" data-address="${esc(p.typed)}">
+          <option value="">Choose a unit (${p.units.length})</option>
+          ${p.units.map((u) => `<option value="${esc(u.key)}">${esc(u.address)}</option>`).join("")}
+        </select>
+      </label>` : ""}
 
-    <h3 class="tp-h">Tour reviews</h3>
     ${reviewsOff ? `<p class="muted">Reviews are turned off for this home at the seller's request.</p>` : sellerOff ? `
       <p class="muted">The seller asked that tour reviews not be shown while this home is for sale.</p>
       <p class="muted">${mine ? "Your review will be published after the home leaves the market." : "You can still write one: it will be published after the home leaves the market."}</p>
-      ${mine ? "" : `<button class="btn" type="button" data-tp="review">Toured it? Write a review</button>`}` : `
+      ${mine ? "" : write}` : `
       ${s ? `<div class="tp-score"><b>${s.avg.toFixed(1)}</b> ${stars(s.avg)} <span class="muted">${s.count} certified tour${s.count > 1 ? "s" : ""}</span></div>` : `<p class="muted">No tour reviews yet.</p>`}
-      ${mine ? "" : `<button class="btn" type="button" data-tp="review">Toured it? Write a review</button>`}
+      ${mine ? "" : write}
       <div class="tp-reviews">${reviews.slice(0, 3).map(reviewHTML).join("")}</div>
       ${reviews.length > 3 ? `<p class="muted" style="font-size:13px">+ ${reviews.length - 3} more review${reviews.length - 3 > 1 ? "s" : ""}</p>` : ""}`}
+    ${match ? `<a class="btn btn-ghost tp-full" href="#/home/${esc(match.ListingId)}" target="_blank" rel="noopener">See the full iToured listing ↗</a>` : ""}
 
-    <h3 class="tp-h">Public records &amp; taxes</h3>
+    ${p.lat ? `<div class="tp-media">${satelliteThumb(l, { fallback: houseSVG({ ...l, PropertyType: /condo|co-op/i.test(pc.LandUse || "") ? "Condo" : "Single Family", demo: {} }) })}</div>` : ""}
+    ${records ? `<h3 class="tp-h">Public records &amp; taxes</h3>
     <p class="not-mls">County property records · not from BeachesMLS</p>
-    <div class="tp-facts">${facts.map(([k, v]) => `<div><small>${k}</small><div>${v}</div></div>`).join("")}</div>
-    <div class="tp-links">
-      ${taxBillLink(p.county, pc.ParcelId, pc.AltKey) ? `<a class="btn" href="${esc(taxBillLink(p.county, pc.ParcelId, pc.AltKey))}" target="_blank" rel="noopener noreferrer">Tax bills &amp; payment status ↗</a>` : ""}
-      ${pc.Links?.appraiser ? `<a class="btn btn-ghost" href="${esc(pc.Links.appraiser)}" target="_blank" rel="noopener noreferrer">Owner &amp; full property record ↗</a>` : ""}
-    </div>
-    ${SEARCH_ONLY_TAX_SITES.has(p.county) ? taxHint(p.county, pc.ParcelId) : ""}
+    ${records}` : ""}
 
     <div class="tp-agent">
       <p><b>Want to see it in person?</b><br>A licensed local agent will reach out, usually within the hour.</p>
-      <button class="btn" type="button" data-tp="tour">Request a tour</button>
+      <button class="btn${adVisit ? " btn-ghost" : ""}" type="button" data-tp="tour">Request a tour</button>
     </div>
     <button type="button" class="linkbtn" data-tp="clear">← Look up another home</button>
   </div>`;
@@ -2861,12 +2955,13 @@ function panelClick(e) {
     const l = S.byId.get(home.dataset.key);
     if (l) { window.open(`#/home/${l.ListingId}`, "_blank", "noopener"); return; }
     $("#tpAddr").value = home.dataset.address;
-    panelLookup(home.dataset.address, home.dataset.key);
+    panelLookup(home.dataset.address, /^P-/.test(home.dataset.key || "") ? home.dataset.key : "");
     return;
   }
   const act = e.target.closest("[data-tp]")?.dataset.tp;
   const p = panel.property;
-  if (act === "clear") { $("#tpAddr").value = ""; renderPanelHome(); $("#tpAddr").focus(); }
+  if (act === "clear") { panel.seq++; $("#tpAddr").value = ""; renderPanelHome(); $("#tpAddr").focus(); }
+  if (act === "draft") { const d = readDraft(); if (d) openReviewForm({ ...d.home, onReviewChange: () => panelLookup(d.home.UnparsedAddress) }); }
   if (act === "review" && p) openReviewForm(panelListing(p));
   if (act === "tour" && p) {
     contactAgent(`Tour request: ${p.address}`, isEs ? `Me gustaría visitar ${p.address}.` : `I'd like to tour ${p.address}.`, p.address);
@@ -3303,6 +3398,22 @@ function renderCalc(l) {
 }
 
 /* ---------------- review form ---------------- */
+// An unfinished review stays in this browser for 7 days (signing in can reload the page on some phones, and people get
+// interrupted). Never the certification: that's ticked when posting.
+const DRAFT = "toured.reviewDraft";
+function readDraft(listingId = "") {
+  try {
+    const d = JSON.parse(localStorage.getItem(DRAFT) || "null");
+    return d && Date.now() - d.at < 7 * 864e5 && d.home?.ListingId && (!listingId || d.home.ListingId === listingId) ? d : null;
+  } catch { return null; }
+}
+const clearDraft = () => { try { localStorage.removeItem(DRAFT); } catch { /* private mode */ } };
+function saveDraft(l, form) {
+  const fields = Object.fromEntries([...new FormData(form)].filter(([k]) => k !== "certified"));
+  if (!["title", "body", "pros", "cons"].some((k) => String(fields[k] || "").trim())) return;
+  const { ListingId, UnparsedAddress, StreetAddress, PostalCode, County, Latitude, Longitude } = l;
+  try { localStorage.setItem(DRAFT, JSON.stringify({ at: Date.now(), home: { ListingId, UnparsedAddress, StreetAddress, PostalCode, County, Latitude, Longitude }, fields })); } catch { /* full or private mode */ }
+}
 function openReviewForm(l, existing = null) {
   const form = $("#reviewForm");
   if (!existing) step("reviewOpen");
@@ -3357,6 +3468,12 @@ function openReviewForm(l, existing = null) {
     form.title.value = existing.title || ""; form.body.value = existing.body || "";
     form.pros.value = existing.pros || ""; form.cons.value = existing.cons || "";
   }
+  const draft = existing ? null : readDraft(l.ListingId);
+  for (const [k, v] of Object.entries(draft?.fields || {})) {
+    if (k.startsWith("rate-")) { const r = form.querySelector(`#r-${CSS.escape(k.slice(5))}-${CSS.escape(v)}`); if (r) r.checked = true; }
+    else if (form.elements[k] && (k !== "tourDate" || v >= minDate)) form.elements[k].value = v;
+  }
+  form.oninput = existing ? null : () => saveDraft(l, form);
   form.onsubmit = async (e) => {
     if (e.submitter?.value !== "ok") return;
     e.preventDefault();
@@ -3383,7 +3500,7 @@ function openReviewForm(l, existing = null) {
         ? await store.updateReview(existing.id, input, { listing: l, user: S.user })
         : await store.addReview(input, { listing: l, user: S.user });
       $("#reviewModal").close();
-      if (!existing) { step("reviewSent"); if (!saved?.held && !saved?.waitFor) step("reviewLive"); }
+      if (!existing) { clearDraft(); setTimeout(() => engaged("review"), 1000); step("reviewSent"); if (!saved?.held && !saved?.waitFor) step("reviewLive"); }
       S.summaries = store.getReviewSummaries(S.listings);
       if (l.onReviewChange) l.onReviewChange(l);
       else { renderDetail(l); ($("#reviewList") || $("#reviews"))?.scrollIntoView({ behavior: "smooth" }); }
@@ -3769,15 +3886,14 @@ async function renderVisits() {
   };
   // Which ad accounts are told about these actions (IDs set in Netlify, netlify/lib/ads.mjs).
   const adStatus = () => {
-    const a = S.features?.ads || {}, on = [a.ga4 && "Google Analytics", a.googleAds && `Google Ads (${Object.keys(a.labels || {}).length ? Object.values(AD_EVENTS).filter((e) => a.labels[e.key]).map((e) => e.label.toLowerCase()).join(", ") : "no conversion labels yet"})`, a.reddit && "Reddit"].filter(Boolean);
-    const off = [!a.ga4 && "GA4_ID", !a.googleAds && "GOOGLE_ADS_ID", a.googleAds && !Object.keys(a.labels || {}).length && "GOOGLE_ADS_LABELS", !a.reddit && "REDDIT_PIXEL_ID"].filter(Boolean);
-    return `<b>Ad tags:</b> ${on.length ? `on for ${esc(on.join(", "))}.` : "off."}${off.length ? ` Not set in Netlify: ${off.map((x) => `<code>${x}</code>`).join(", ")}.` : ""}`;
+    const names = Object.values(AD_EVENTS).filter((e) => e.google).map((e) => e.label.toLowerCase()).join(", ");
+    return `<b>Ad tags:</b> Google Ads (${GOOGLE_TAG}) is told once per visit about: ${esc(names)}.${S.features?.ads?.reddit ? " Reddit's pixel is on for visitors from Reddit ads." : ""} Visitors who send a do-not-track signal, turned it off on the privacy page or are in Europe aren't reported.`;
   };
   const tour = d.funnel.find((r) => r.step === "tourSent")?.all || 0;
   const ended = d.exits.reduce((a, x) => a + x.n, 0);
   const maxDay = Math.max(1, ...d.byDay.map((x) => x.visits));
   el.innerHTML = `${adminTabs()}<h1>Visits</h1>
-    <p class="muted">How far visits get on iToured, what got in the way, and where they ended. Anonymous totals: no names, accounts, IP addresses, cookies or typed text are kept. Your own visits on devices where you've signed in as admin, preview copies, browsers that ask not to be tracked and most automated visitors (bots, test browsers) are left out. A visit ends when the page is closed or left and not opened again within 30 minutes. Counts are approximate.</p>
+    <p class="muted">How far visits get on iToured, what got in the way, and where they ended. Anonymous totals: no names, accounts, IP addresses, cookies or typed text are kept in these counts (Google's ad tag, separate from them, sets its own cookies). Your own visits on devices where you've signed in as admin, preview copies, browsers that ask not to be tracked and most automated visitors (bots, test browsers) are left out. A visit ends when the page is closed or left and not opened again within 30 minutes. Counts are approximate.</p>
     <div class="seg ins-range">${[7, 30, 90].map((x) => `<button type="button" data-visdays="${x}" aria-pressed="${x === days}">Last ${x} days</button>`).join("")}</div>
     <div class="ins-stats"><div><b>${n(V)}</b><span>visits</span></div><div><b>${pct(d.visits.phone, V)}</b><span>on phones</span></div><div><b>${pct(d.funnel.find((r) => r.step === "listing")?.all, V)}</b><span>opened a home</span></div><div><b>${n(tour)}</b><span>visits that sent a tour request</span></div></div>
     <div class="ins-days" aria-label="Visits per day">${d.byDay.map((x) => `<span title="${x.day}: ${x.visits} visits" style="height:${Math.round((x.visits / maxDay) * 100)}%"></span>`).join("")}</div>
@@ -3787,7 +3903,7 @@ async function renderVisits() {
       ${d.funnel.map((r, i) => { const prev = i ? d.funnel[i - 1] : null;
         return `<tr><td>${esc(STEPS[r.step])}</td><td><b>${n(r.all)}</b></td><td>${pct(r.all, V)}</td><td>${prev ? (prev.all ? `${Math.max(0, Math.round((1 - r.all / prev.all) * 100))}%` : "–") : ""}</td><td>${n(r.phone)} <small class="muted">${pct(r.phone, d.visits.phone)}</small></td><td>${n(r.computer)} <small class="muted">${pct(r.computer, d.visits.computer)}</small></td></tr>`; }).join("")}
       </tbody></table></div>` : `<p class="muted">No data yet.</p>`}</section>
-    <section class="ins-card ins-wide"><h2>From visit to tour request, by ad</h2>
+    <section class="ins-card ins-wide"><h2>What visitors did, by ad</h2>
       <p class="muted ins-note">Told from the ad's link. Google marks its search and YouTube ads the same way, so a YouTube ad counts as "Google ad" unless its link says utm_source=youtube. The small numbers are the share of that column's visits. Counted since Dec 22, 2026; earlier visits aren't in this table.</p>
       ${byAd(d.sourceFunnel)}
       <p class="muted ins-note">${adStatus()}</p></section>
@@ -4471,7 +4587,8 @@ const interest = new Set(); // homes opened, or "save"
 function engaged(what) { interest.add(what); maybeOfferInstall(); }
 /** Offers the app if this visitor has shown interest and is looking at the search page with nothing open. */
 function maybeOfferInstall() {
-  if (!install.eligible || !install.ready || !(interest.has("save") || interest.size >= (visit.returning ? 1 : 2))) return;
+  if (!install.eligible || !install.ready || !(interest.has("save") || interest.has("review") || interest.size >= (visit.returning ? 1 : 2))) return;
+  if (adVisit && !interest.has("review")) return; // the ads ask for a review: nothing gets in its way until it's posted
   if (S.partial || $("#view-search").hidden || document.querySelector("dialog[open]") || document.body.classList.contains("asst-open")) return;
   if (!$("#toast").hidden) return void setTimeout(maybeOfferInstall, 800); // after the "Saved" message, not behind it
   install.ready();

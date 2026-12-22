@@ -827,7 +827,14 @@ body.dock-open .mobile-map-btn, body.dock-open .asst-bubble { display: none; }
 .tp-help { margin: -4px 0 0; color: var(--ink-3); font-size: 14px; }
 .tp-box { height: 44px; }
 .tp-go { width: 100%; }
-.tp-result { margin-top: 14px; }
+.tp-suggest { position: absolute; z-index: 20; top: calc(100% + 6px); left: 0; right: 0; margin: 0; padding: 6px; list-style: none; background: var(--card, #fff); border: 1px solid var(--line); border-radius: var(--radius-sm); box-shadow: 0 8px 24px rgba(0, 0, 0, .14); }
+.tp-suggest button { width: 100%; min-height: 44px; padding: 8px 10px; border: 0; border-radius: 6px; background: none; color: var(--ink); font: inherit; font-size: 14px; text-align: left; cursor: pointer; }
+.tp-suggest button:hover, .tp-suggest button:focus-visible { background: var(--brand-tint); }
+.tp-help-top { margin: 0; }
+.tp-write { min-height: 52px; font-size: 17px; }
+.tp-draft { margin-bottom: 14px; padding: 12px; background: var(--brand-tint); border-radius: var(--radius-sm); display: grid; gap: 8px; }
+.tp-draft p { margin: 0; font-size: 14px; }
+.tp-result { margin-top: 14px; scroll-margin: calc(var(--topbar-h, 64px) + 12px) 0 90px; }
 .tp-status { display: flex; align-items: center; gap: 8px; color: var(--ink-2); }
 .tp-spinner { width: 16px; height: 16px; border-radius: 50%; border: 2px solid var(--line); border-top-color: var(--brand); animation: tp-spin .8s linear infinite; }
 @keyframes tp-spin { to { transform: rotate(360deg); } }

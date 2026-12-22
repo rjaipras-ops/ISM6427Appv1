@@ -83,13 +83,13 @@ export const SOURCES = {
 };
 
 export const AD_SOURCES = ["googleAd", "youtubeAd", "redditAd", "otherAd"];
-/** The steps counted per source (Admin > Visits, "From visit to tour request, by ad"). */
-export const SOURCE_FUNNEL = ["arrive", "results", "search", "listing", "save", "signup", "reviewSent", "tourOpen", "tourSent"];
+/** The steps counted per source (Admin > Visits, "What visitors did, by ad"). */
+export const SOURCE_FUNNEL = ["arrive", "results", "search", "lookup", "listing", "save", "signup", "reviewOpen", "reviewSent", "tourOpen", "tourSent"];
 
 /* ---------- ad links ---------- */
 // The parameters ad platforms and campaign links add to an address. They aren't filters: kept in the address while the
 // visitor filters, left out of shared links and of the first-homes request.
-const TRACKING = /^(utm_\w+|gclid|gbraid|wbraid|gclsrc|gad_\w+|dclid|rdt_cid|fbclid|msclkid|ttclid|srsltid|_gl)$/i;
+const TRACKING = /^(utm_\w+|gclid|gbraid|wbraid|gclsrc|gad_\w+|dclid|rdt_cid|ad_device|ad_loc|fbclid|msclkid|ttclid|srsltid|_gl)$/i;
 const parts = (search) => String(search || "").replace(/^\?/, "").split("&").filter(Boolean);
 const isTracking = (p) => TRACKING.test(p.split("=")[0]);
 /** Only the ad parameters of an address query: "gclid=...&utm_source=...". */

@@ -40,5 +40,7 @@ Open items go to `open-questions.md`.
 ## Ad measurement tags (Dec 22, 2026)
 - Tags get an action's name only (js/adevents.js): never the listing, area, price, search, name, email, phone or message.
 - No personalized ads, customer lists, lookalikes or retargeting (housing ads; Google and Reddit both restrict them).
-- Load only after an ad click, never with Global Privacy Control or the privacy page's opt-out. New tags or events go in the
+- Google's tag loads on every page (owner's decision, Dec 22), never with Global Privacy Control, the privacy page's opt-out or a
+  European time zone. It must not see a home's address: page title and address are hidden from it (js/adtags.js). Reddit's pixel
+  only after a Reddit ad click. New tags or events go in the
   privacy page's "Ad measurement" bullet first.

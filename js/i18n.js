@@ -353,7 +353,14 @@ export const ES = {
   "Thanks! A local agent will be in touch soon.": "¡Gracias! Un agente local se comunicará con usted pronto.",
 
   // Look up, saved, misc
-  "Look up any home": "Busque cualquier casa", "Find a home": "Buscar una casa", "e.g. 1020 SE 9th Ave, Fort Lauderdale": "p. ej. 1020 SE 9th Ave, Fort Lauderdale",
+  "Look up any home": "Busque cualquier casa", "Find a home": "Buscar una casa", "e.g. 523 Jackson Ave, Greenacres": "p. ej. 523 Jackson Ave, Greenacres",
+  "Any home in Florida, for sale or not.": "Cualquier casa en Florida, esté en venta o no.", "Enter an address": "Escriba una dirección", "Homes with tour reviews": "Casas con reseñas de visitas", "Est. tax (current owner)": "Impuesto est. (dueño actual)", "Est. tax after a sale": "Impuesto est. tras una venta", "Tour reviews, property taxes and county records for any home in Florida.": "Reseñas de visitas, impuestos y registros del condado de cualquier casa en Florida.",
+  "Which home did you tour?": "¿Qué casa visitó?", "Enter the address and tell the next buyer what the photos didn't show.": "Escriba la dirección y cuéntele al próximo comprador lo que las fotos no mostraban.",
+  "Find the home": "Buscar la casa", "Write a review": "Escribir una reseña", "Homes for sale": "Casas en venta", "Which address?": "¿Qué dirección?",
+  "Loading county records…": "Cargando los registros del condado…", "Finish your review": "Terminar su reseña", "You started a review of": "Empezó una reseña de",
+  "County records for this home aren't available right now. You can still write a review.": "Los registros del condado de esta casa no están disponibles ahora mismo. Igual puede escribir una reseña.",
+  "We couldn't find that address. Check the spelling, or include the city and ZIP.": "No encontramos esa dirección. Revise la ortografía o incluya la ciudad y el código postal.",
+  "iToured covers homes in Florida.": "iToured cubre casas en Florida.",
   "See tour reviews, property taxes, sale history and county records for any home, whether it's for sale or not. Toured a home? You can review it here too.":
     "Vea reseñas de visitas, impuestos, historial de ventas y registros del condado de cualquier casa, esté en venta o no. ¿Visitó una casa? También puede reseñarla aquí.",
   "← Look up another home": "← Buscar otra casa", "Which unit?": "¿Qué unidad?", "See the full iToured listing ↗": "Ver el anuncio completo en iToured ↗",

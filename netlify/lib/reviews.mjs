@@ -176,7 +176,8 @@ export async function createReview(input, user) {
   errors.push(...tourErrors);
 
   const rows = await allReviews();
-  if (rows.some((r) => r.listingId === listingId && r.userId === user.id)) errors.push("You've already reviewed this home.");
+  // (The same house counts once, whether it was found as a listing, by county record or by address.)
+  if (rows.some((r) => r.userId === user.id && (r.listingId === listingId || (hk && reviewHomeKey(r) === hk)))) errors.push("You've already reviewed this home.");
   const dayAgo = Date.now() - 864e5;
   if (rows.filter((r) => r.userId === user.id && Date.parse(r.createdAt) > dayAgo).length >= MAX_PER_DAY) errors.push("You've posted a lot of reviews today. Please try again tomorrow.");
   if (errors.length) return { errors };

@@ -9,8 +9,9 @@ import { join } from "node:path";
 process.env.IDX_CACHE_DIR = mkdtempSync(join(tmpdir(), "ads-"));
 const V = await import("../js/visits.js");
 const F = await import("../js/filters.js");
-const { AD_EVENTS } = await import("../js/adevents.js");
+const { AD_EVENTS, GOOGLE_TAG } = await import("../js/adevents.js");
 const { adConfig } = await import("../netlify/lib/ads.mjs");
+const read = (p) => readFileSync(new URL(`../${p}`, import.meta.url), "utf8");
 const J = await import("../netlify/lib/journey.mjs");
 const { filteredStarter } = await import("../netlify/functions/idx-listings.mjs");
 const { decodeIndex } = await import("../js/decode.js");
@@ -29,6 +30,7 @@ test("ad links are told from their click ID or campaign tags; ordinary links are
 test("ad parameters and filters are told apart, and none of the filters is mistaken for one", () => {
   const q = "?q=Boca%20Raton&utm_source=reddit&types=Condo&rdt_cid=9_a&priceMax=500000&gad_source=1";
   assert.equal(V.trackingOnly(q), "utm_source=reddit&rdt_cid=9_a&gad_source=1");
+  assert.equal(V.trackingOnly("?ad_device=m&ad_loc=1&types=Condo"), "ad_device=m&ad_loc=1");
   assert.equal(V.withoutTracking(q), "q=Boca%20Raton&types=Condo&priceMax=500000");
   for (const k of Object.keys(F.defaults())) assert.equal(V.trackingOnly(`${k}=1`), "", k);
   // index.html asks for the first homes before js/visits.js loads: the same list of names.
@@ -36,21 +38,31 @@ test("ad parameters and filters are told apart, and none of the filters is mista
   assert.ok(readFileSync(new URL("../index.html", import.meta.url), "utf8").includes(list), "index.html has the same tracking names");
 });
 
-test("tag settings: only well-formed IDs and known labels, nothing when none is set", () => {
+test("the Reddit pixel's ID must be well formed; nothing without it", () => {
   assert.equal(adConfig({}), null);
-  assert.equal(adConfig({ GA4_ID: "<script>", GOOGLE_ADS_ID: "123", REDDIT_PIXEL_ID: "x" }), null);
-  assert.deepEqual(adConfig({ GA4_ID: " G-ABC123DEF4 ", GOOGLE_ADS_ID: "AW-123456789", GOOGLE_ADS_LABELS: "tour=AbC-D_efG12, signup=xyzXYZ123; bogus=aaaaaaaa, save=!", REDDIT_PIXEL_ID: "a2_abc123def" }),
-    { ga4: "G-ABC123DEF4", googleAds: "AW-123456789", labels: { tour: "AbC-D_efG12", signup: "xyzXYZ123" }, reddit: "a2_abc123def" });
+  assert.equal(adConfig({ REDDIT_PIXEL_ID: "<script>" }), null);
+  assert.deepEqual(adConfig({ REDDIT_PIXEL_ID: " a2_abc123def " }), { reddit: "a2_abc123def" });
 });
 
-test("every action sent to the ad platforms is a counted step, and carries no details", () => {
+test("Google Ads is told of the three review and tour actions, with their exact labels, and no details", () => {
+  assert.equal(GOOGLE_TAG, "AW-11400407398");
+  assert.deepEqual(Object.fromEntries(Object.entries(AD_EVENTS).filter(([, e]) => e.google).map(([k, e]) => [k, e.google])),
+    { reviewSent: "EvI9COmwqdIdEObSkbwq", reviewOpen: "h5G-COywqdIdEObSkbwq", tourSent: "yyO1CNzAs9AaEObSkbwq" });
   for (const step of Object.keys(AD_EVENTS)) assert.ok(step in V.STEPS, step);
-  const src = readFileSync(new URL("../js/adtags.js", import.meta.url), "utf8");
-  assert.ok(!/ListingId|displayName|UnparsedAddress|search_term|document\.title/.test(src));
+  const src = read("js/adtags.js");
+  assert.ok(!/ListingId|displayName|UnparsedAddress|search_term/.test(src));
   assert.match(src, /ad_personalization: "denied"/);
+  assert.match(src, /if \(!hideTitle\(\)\) return/); // a listing page's title is its address, and Google's tag reads it
+  assert.ok(!/gtag\("config"/.test(src)); // not supported with gtm.js
   assert.match(src, /"sandbox", "allow-scripts"\)/); // no allow-same-origin: Reddit's script must not see the page
-  const privacy = readFileSync(new URL("../privacy.html", import.meta.url), "utf8");
-  for (const w of ["Google Analytics", "Google Ads", "Reddit", "Global Privacy Control", "30 days"]) assert.ok(privacy.includes(w), w);
+  const privacy = read("privacy.html");
+  for (const w of ["Google Ads", "advertising cookies", "Reddit", "Global Privacy Control", "30 days"]) assert.ok(privacy.includes(w), w);
+});
+
+test("every page has the tag once: the app starts it itself, the other pages load js/adtags-page.js", async () => {
+  const n = (s) => s.split("adtags-page.js").length - 1;
+  for (const p of ["about.html", "faq.html", "how-it-works.html", "privacy.html", "terms.html", "netlify/lib/seo.mjs"]) assert.equal(n(read(p)), 1, p);
+  assert.equal(n(read("index.html")), 0); // also the template of the /homes/ pages
 });
 
 test("steps are counted per ad, the source once per visit", async () => {

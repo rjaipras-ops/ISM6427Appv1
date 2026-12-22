@@ -73,13 +73,24 @@ own phone before a batch goes live.
    (/api/idx/starter with the filters, js/filters.js rules on the server) instead of waiting for the full 4 MB file, which now
    loads after the first homes. Test server, iPhone 13, 4G: Boca Raton condos 9.3 s → 1.2 s, slow 4G 28 s → 2.7 s; home page and
    listing links unchanged (about 1.2 s). Searches that need page-only data (school zones, commute, below area...) still wait.
-8. Ad parameters (utm_*, gclid, rdt_cid...) stay in the address while filters change; shared links drop them. Tour request emails
-   carry the ad link. Admin > Visits has "From visit to tour request, by ad" (new steps: created an account, review published).
-9. Conversion tags for GA4, Google Ads and Reddit (js/adtags.js, js/adevents.js, ad-pixel.html, netlify/lib/ads.mjs), OFF until the
-   owner sets GA4_ID, GOOGLE_ADS_ID, GOOGLE_ADS_LABELS, REDDIT_PIXEL_ID in Netlify (set them before the deploy). Only for
-   visitors who clicked an ad in the last 30 days; once per visit, only after the action worked; no listing, search or contact
-   details; the Reddit pixel runs in a sealed frame. Off with Global Privacy Control, for admin devices, in European time zones
-   and with the new "Turn off ad measurement" button on the privacy page. Tested with stand-in IDs only.
+8. Ad parameters (utm_*, gclid, rdt_cid, ad_device, ad_loc...) stay in the address while filters change; shared links drop them.
+   Tour request emails carry the ad link. Admin > Visits has "What visitors did, by ad" (new steps: created an account, review
+   published; Look up and started a review are in the table).
+9. Google Ads tag on every page (owner's brief, Dec 22): js/adtags.js, js/adevents.js (tag AW-11400407398 and the labels: public
+   values), js/adtags-page.js for the city, review and information pages. Tells Google "Posted a tour review" (the one it bids on),
+   "Started a tour review" and "Tour request sent", once per visit, only after the action worked; edits and failed sends aren't
+   told. Uses gtm.js with no "config" (Google's current snippet), loaded after the page is up. No home, search or contact details:
+   Google's script ignores page_title and reads document.title (a home's address), so hideTitle() answers "iToured". Off with Global
+   Privacy Control, for admin devices, previews, European time zones and "Turn off ad measurement" on the privacy page. Enhanced
+   conversions stay OFF. No Google Analytics. Reddit's pixel stays off unless REDDIT_PIXEL_ID is set in Netlify. Checked with
+   Google's real script on the test server (recording requests blocked). Privacy page wording: the owner approves it before the
+   deploy. After the deploy: live check, then tell the owner the campaign can be unpaused.
+9b. Look up never waits for county records: a home for sale is matched in the browser, any other address is confirmed in under a
+   second (/api/property/lookup?quick=1), "Write a review" shows at once and the records fill in below, or say they aren't available.
+   Reviews written by address only have the key "A-<address>" and meet the house's other reviews by address. Suggestions of homes for
+   sale while typing. The page no longer waits for the 4 MB listings file. An unfinished review is kept 7 days in the browser.
+   Visitors from an ad see "Which home did you tour?" / "Find the home" / "Write a review" and no "Add to home screen" pop-up until
+   they've posted a review.
 10. The "Add to home screen" pop-up waits for interest: a save, two homes opened (one on a return visit), and only back on the
    list with nothing open (it was on every phone visit, the owner's Dec 17 choice; changed on their Dec 22 request).
 11. Fixes: an error shown after posting a review (or no photos) when the listing's details hadn't loaded yet; the results heading
