@@ -839,15 +839,21 @@ async function runAiSearch(text, phrase) {
 }
 
 // Admin: how an AI step went today, from its counts ("Working", "Partly working: 8 of 11 worked", "Failing").
-function aiTally(r, last) {
+// Today's tally (Florida days). With no tries yet today, that's what it says, with yesterday's tally and how the
+// last try went: one old timeout isn't "Failing".
+function aiTally(r, last, yesterday) {
   const ok = r?.ok || 0, failed = r?.failed || 0;
-  if (!ok && !failed) return last ? (last.ok ? `<b class="ai-ok">Working</b>` : `<b class="ai-bad">Failing</b> (last error: ${esc(String(last.code))})`) : "<b>Not used yet today</b>";
+  if (!ok && !failed) {
+    const y = yesterday && (yesterday.ok || yesterday.failed) ? ` · yesterday ${yesterday.ok || 0} of ${(yesterday.ok || 0) + (yesterday.failed || 0)} worked` : "";
+    const lt = last ? ` · the last one ${last.ok ? "worked" : `failed (${esc(String(last.code))})`}` : "";
+    return `<b>Not used yet today</b>${y}${lt}`;
+  }
   const err = last && !last.ok && last.code ? `; last error: ${esc(String(last.code))}` : "";
   if (!failed) return `<b class="ai-ok">Working</b> (${ok} of ${ok} today)`;
   if (!ok) return `<b class="ai-bad">Failing</b> (0 of ${failed} worked today${err})`;
   return `<b class="ai-warn">Partly working</b> (${ok} of ${ok + failed} worked today${err})`;
 }
-const aiSearchLine = (s) => !s ? "" : `<p class="ai-status">AI search (first reading): ${!s.enabled ? `<b class="ai-bad">Off</b> (no AI key set)` : aiTally(s, s.lastError ? { ok: false, code: s.lastError.code } : null)}${s.lastError ? ` · last error ${esc(fmtDateTime(s.lastError.at))}` : ""}. When it fails, visitors get the simpler phrase search.</p>`;
+const aiSearchLine = (s) => !s ? "" : `<p class="ai-status">AI search (first reading): ${!s.enabled ? `<b class="ai-bad">Off</b> (no AI key set)` : aiTally(s, s.lastError ? { ok: false, code: s.lastError.code } : null, s.yesterday)}${s.lastError ? ` · last error ${esc(fmtDateTime(s.lastError.at))}` : ""}. When it fails, visitors get the simpler phrase search.</p>`;
 
 function hideSearchNote() { const n = $("#nlNote"); n.hidden = true; n.dataset.kind = ""; }
 function showSearchNote(r) {
@@ -3417,13 +3423,13 @@ async function renderHealth() {
   const e = d.errors, a = d.ai, l = a?.last, f = d.feed;
   const syncAge = f?.lastSyncTimestamp ? Math.round((Date.now() - Date.parse(f.lastSyncTimestamp)) / 60000) : null;
   const feedOk = syncAge != null && syncAge < 6 * 60;
-  const aiState = !a ? "Unknown" : !a.enabled ? `<b class="ai-bad">Off</b> (no AI key set)` : aiTally(a.results, l);
+  const aiState = !a ? "Unknown" : !a.enabled ? `<b class="ai-bad">Off</b> (no AI key set)` : aiTally(a.results, l, a.yesterday);
   const list = (o) => Object.entries(o || {}).sort((x, y) => y[1] - x[1]).map(([k, n]) => `${esc(PAGE_NAMES[k] || k)} ${n}`).join(", ");
   el.innerHTML = `${adminTabs()}<h1>Site health</h1>
     <p class="muted">Problems on itoured.com in one place. Visitors' errors are anonymous: the error, where in the code and the kind of page, never who or what they typed.</p>
     <ul class="health-list">
       <li><span>Listings feed (BeachesMLS)</span>${f?.lastSyncTimestamp ? `${feedOk ? `<b class="ai-ok">Updating</b>` : `<b class="ai-bad">Not updated for ${Math.round(syncAge / 60)} hours</b>`} · last update ${esc(fmtDateTime(f.lastSyncTimestamp))} · ${fmtN(f.activeCount || 0)} active listings` : `<b class="ai-bad">No update yet</b>`}</li>
-      ${d.aiSearch ? `<li><span>AI search (first reading)</span>${!d.aiSearch.enabled ? `<b class="ai-bad">Off</b> (no AI key set)` : aiTally(d.aiSearch, d.aiSearch.lastError ? { ok: false, code: d.aiSearch.lastError.code } : null)}</li>` : ""}
+      ${d.aiSearch ? `<li><span>AI search (first reading)</span>${!d.aiSearch.enabled ? `<b class="ai-bad">Off</b> (no AI key set)` : aiTally(d.aiSearch, d.aiSearch.lastError ? { ok: false, code: d.aiSearch.lastError.code } : null, d.aiSearch.yesterday)}</li>` : ""}
       <li><span>AI reasoning (second look)</span>${aiState}${a ? ` · used ${a.today} of ${a.dailyLimit} times today` : ""}${l ? ` · last try ${esc(fmtDateTime(l.at))}` : ""}</li>
       <li><span>Visitors' browser errors</span>${e.total ? `<b class="ai-bad">${fmtN(e.total)} in the last ${e.days} days</b> (${e.errors.length} different)` : `<b class="ai-ok">None in the last ${e.days} days</b>`}</li>
       <li><span>Problem reports from visitors</span>${!rep ? "Couldn't load" : rep.open ? `<b class="ai-bad">${fmtN(rep.open)} open</b>${rep.reports.length > rep.open ? ` · ${fmtN(rep.reports.length - rep.open)} fixed` : ""} · see below` : `<b class="ai-ok">None open</b>${rep.reports.length ? ` · ${fmtN(rep.reports.length)} fixed` : ""}`}</li>
@@ -3501,7 +3507,7 @@ async function renderInsights() {
     <div class="seg ins-range">${[7, 30, 90].map((n) => `<button type="button" data-insdays="${n}" aria-pressed="${n === days}">Last ${n} days</button>`).join("")}</div>
     <div class="ins-stats"><div><b>${d.searches.toLocaleString("en-US")}</b><span>searches</span></div><div><b>${d.typedCount.toLocaleString("en-US")}</b><span>typed requests</span></div><div><b>${d.views.toLocaleString("en-US")}</b><span>homes opened</span></div></div>
     ${d.ai ? (() => { const a = d.ai, l = a.last;
-      const state = !a.enabled ? `<b class="ai-bad">Off</b> (no AI key set)` : aiTally(a.results, l);
+      const state = !a.enabled ? `<b class="ai-bad">Off</b> (no AI key set)` : aiTally(a.results, l, a.yesterday);
       return `${aiSearchLine(d.aiSearch)}<p class="ai-status">AI reasoning (second look): ${state} · ${esc((l && l.model) || a.model)} · used ${a.today} of ${a.dailyLimit} times today${l ? ` · last try ${esc(fmtDateTime(l.at))}${l.ms ? `, ${(l.ms / 1000).toFixed(1)} s` : ""}${l.lookups ? `, ${l.lookups} listing lookup${l.lookups === 1 ? "" : "s"}` : ""}` : ""}</p>`; })() : ""}
     <div class="ins-days" aria-label="Activity per day">${d.byDay.map((x) => `<span title="${x.day}: ${x.searches} searches, ${x.views} homes opened" style="height:${Math.round(((x.searches + x.views) / maxDay) * 100)}%"></span>`).join("")}</div>
     ${(() => {

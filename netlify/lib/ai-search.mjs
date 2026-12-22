@@ -9,7 +9,7 @@
 //   AI_SEARCH_DAILY_LIMIT / AI_SEARCH_PER_VISITOR  optional caps (defaults below).
 
 import { createHash } from "node:crypto";
-import { getJSON, setJSON } from "./store.mjs";
+import { getJSON, setJSON, flDay } from "./store.mjs";
 import { BLOCKED } from "../../js/nlsearch.js";
 import { OPT_KEYS } from "../../js/filters.js";
 import { reasonWithTools, SECOND_LOOK, LOOKUPS } from "./reasoner.mjs";
@@ -208,19 +208,20 @@ async function callGemini(text) {
 
 /** How the first reading went today (Admin): counts and the last error. Codes only, never the request text. */
 async function noteResult(ok, code = null) {
-  const key = `ai-search/results-${new Date().toISOString().slice(0, 10)}`;
+  const key = `ai-search/results-${flDay()}`;
   const r = (await getJSON(key).catch(() => null)) || { ok: 0, failed: 0 };
   if (ok) r.ok += 1; else { r.failed += 1; r.lastError = { at: new Date().toISOString(), code }; }
   await setJSON(key, r).catch(() => {});
 }
 export async function aiSearchStatus() {
-  const r = (await getJSON(`ai-search/results-${new Date().toISOString().slice(0, 10)}`).catch(() => null)) || { ok: 0, failed: 0 };
-  return { enabled: aiSearchEnabled(), ...r };
+  const r = (await getJSON(`ai-search/results-${flDay()}`).catch(() => null)) || { ok: 0, failed: 0 };
+  const y = (await getJSON(`ai-search/results-${flDay(-1)}`).catch(() => null)) || { ok: 0, failed: 0 };
+  return { enabled: aiSearchEnabled(), ...r, yesterday: { ok: y.ok || 0, failed: y.failed || 0 } };
 }
 
 /** Daily caps so the feature can't run up a bill: one total, one per visitor. */
 async function underLimit(visitor) {
-  const key = `ai-search/usage-${new Date().toISOString().slice(0, 10)}`;
+  const key = `ai-search/usage-${flDay()}`;
   const u = (await getJSON(key).catch(() => null)) || { total: 0, by: {} };
   const id = createHash("sha256").update(String(visitor || "unknown")).digest("hex").slice(0, 12);
   if (u.total >= DAILY_LIMIT() || (u.by[id] || 0) >= PER_VISITOR()) return false;

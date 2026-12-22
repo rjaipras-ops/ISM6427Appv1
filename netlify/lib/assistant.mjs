@@ -13,7 +13,7 @@
 //   ASSISTANT_PER_VISITOR    replies a day per visitor (default 40)
 
 import { createHash } from "node:crypto";
-import { getJSON, setJSON } from "./store.mjs";
+import { getJSON, setJSON, flDay } from "./store.mjs";
 import { FILTER_GUIDE, sanitize, parseJSON, guardPatch } from "./ai-search.mjs";
 import { reasonWithTools, SECOND_LOOK, LOOKUPS } from "./reasoner.mjs";
 import { SEARCH_TOOLS, makeToolRunner, descriptionSafetyNet } from "./search-tools.mjs";
@@ -104,7 +104,7 @@ export function describeFilters(current) {
 }
 
 async function underLimit(visitor) {
-  const key = `assistant/usage-${new Date().toISOString().slice(0, 10)}`;
+  const key = `assistant/usage-${flDay()}`;
   const u = (await getJSON(key).catch(() => null)) || { total: 0, by: {} };
   const id = createHash("sha256").update(String(visitor || "unknown")).digest("hex").slice(0, 12);
   if (u.total >= DAILY_LIMIT() || (u.by[id] || 0) >= PER_VISITOR()) return false;

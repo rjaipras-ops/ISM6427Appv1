@@ -13,7 +13,7 @@
 // Environment (Netlify): GROQ_API_KEY (optional), REASONER_GEMINI_KEY (optional), GROQ_MODEL (optional), REASONER_GEMINI_MODEL
 // (optional), REASONER_DAILY_LIMIT (optional). Never logs what visitors type.
 
-import { getJSON, setJSON } from "./store.mjs";
+import { getJSON, setJSON, flDay } from "./store.mjs";
 
 const GROQ_API = () => process.env.GROQ_API_BASE || "https://api.groq.com";
 const GEMINI_API = () => process.env.GEMINI_API_BASE || "https://generativelanguage.googleapis.com";
@@ -26,7 +26,7 @@ const DAILY = () => Number(process.env.REASONER_DAILY_LIMIT) || 150;
 export const reasonerEnabled = () => Boolean(groqKey() || geminiKey());
 const GEMINI_MODELS = () => [...new Set([process.env.REASONER_GEMINI_MODEL, "gemini-3.8-flash", "gemini-3.6-flash", "gemini-3.5-flash-lite"].filter(Boolean))];
 export const reasonerName = () => (groqKey() ? `groq:${process.env.GROQ_MODEL || "openai/gpt-oss-120b"}` : `gemini:${GEMINI_MODELS()[0]}`);
-const today = () => new Date().toISOString().slice(0, 10);
+const today = () => flDay();
 
 /** Saves how the last attempt went (no visitor text): model, OK or error code, time, and how many lookups it made. */
 async function note(model, ok, code = null, ms = null, lookups = null) {
@@ -42,7 +42,8 @@ export async function reasonerStatus() {
   const usage = (await getJSON(`reasoner/usage-${today()}`).catch(() => null)) || { total: 0 };
   return { enabled: reasonerEnabled(), model: reasonerName(), today: usage.total, dailyLimit: DAILY(),
     last: (await getJSON("reasoner/status").catch(() => null)) || null,
-    results: (await getJSON(`reasoner/results-${today()}`).catch(() => null)) || { ok: 0, failed: 0 } };
+    results: (await getJSON(`reasoner/results-${today()}`).catch(() => null)) || { ok: 0, failed: 0 },
+    yesterday: (await getJSON(`reasoner/results-${flDay(-1)}`).catch(() => null)) || { ok: 0, failed: 0 } };
 }
 
 async function underCap() {

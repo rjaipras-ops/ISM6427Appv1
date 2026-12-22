@@ -89,3 +89,6 @@ export async function readIndex() {
 }
 export async function indexTag() { const st = await getState(); return `${st.mode}-${st.version || 0}`; }
 export const setIndex = (idx) => setJSON("index", idx);
+
+// Days run on Florida time (America/New_York), so "today" on the admin page starts at midnight there, not at 7 PM.
+export const flDay = (offsetDays = 0) => new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York" }).format(new Date(Date.now() + offsetDays * 864e5));

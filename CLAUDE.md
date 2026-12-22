@@ -57,6 +57,9 @@ own phone before a batch goes live.
    review it here. How it works".
 8. "verified tours" → "certified tours"; "leave a verified review" → "write a tour review" (reviewers self-certify).
 9. Listing pages built for Google have one h1 (the address); the search list heading is an h2 there.
+10. Admin AI lines: days counted on Florida time (they reset at 7 PM before), and with no tries yet today the line says
+    "Not used yet today · yesterday 5 of 6 worked · the last one failed (timeout)" instead of "Failing" (Dec 21 screenshot:
+    the second look worked live, 2 of 4 test requests used it in about 2.5 s).
 
 Not a site change (already active, no deploy needed): the daily site check on GitHub
 (.github/workflows/site-check.yml) runs the smoke test against itoured.com at 11:23 UTC, opens or updates a
