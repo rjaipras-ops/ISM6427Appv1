@@ -41,60 +41,7 @@ own phone before a batch goes live.
 
 ## Pending for the next deploy
 
-1. Listings sync runs every minute instead of every 5 (netlify/functions/idx-sync-scheduled.mjs), so a full re-pull after
-   new index fields takes about 70 minutes instead of 6 hours (new listings and changes wait during one). Same work per
-   re-pull; the extra runs with nothing due only read the sync state (estimate: about 15 credits a month). Site health
-   says "Refreshing every listing since …" during a re-pull instead of "Not updated for N hours".
-2. "See 25,840 homes": the Filters button shows how many homes match and changes with every filter, also while a slider
-   moves (counted in the browser, no requests; "No homes match" at zero; Spanish). The same button is at the bottom of
-   the Status, County, Price, Beds & baths, Home type and Seller signals menus, which now fit the screen on phones
-   (Seller signals ran under the tab bar and off the right edge; the chat button hides while a menu is open). The list's
-   count has commas.
-
-3. Admin > Visits says what each problem was: the error message, how many seconds the homes took (first or return visit), or
-   the filters on when a search found nothing (never typed text), each with the browser type, and a link to Site health.
-   "Left before homes showed" no longer counts visits that opened on a home page, Look up or Saved (the old, wrong count
-   is hidden and starts again). Privacy page updated ("Visit steps").
-
-4. Phones, map group open: the big button at the bottom is now "☰ List 5 homes" (it was "Full list", which got tapped by
-   mistake); "Return to full list" is a small white button at the top right, away from "✕ Close group". Both stay while the
-   map shows only the group. The green bar above a group's list says "Return to full list" too. Computers keep "List N
-   homes" next to "Close group".
-
-5. Open map groups show each home's price (a building: its lowest price and "+8"), also zoomed out, where they used to be
-   dots; on phones tapping one opens a small card at the bottom of the map (photo, price, facts, address, "Courtesy of")
-   that swipes through the group ("3 of 29") with that home's price in orange, instead of the card that covered the group.
-   Back from a home returns to the same group and card. Phones fan out up to 12 pins (bigger groups zoom in; computers 20
-   and the same pop-up card as before). Short phones: the filter chips are one sliding row while the map is open.
-6. The Map button, chat button and map card sit above the "Add to home screen" pop-up whatever its height (on narrow phones
-   it covered the Map button).
-
-7. Links with a search in them (ad links, shared searches) show their homes and exact count from a small answer
-   (/api/idx/starter with the filters, js/filters.js rules on the server) instead of waiting for the full 4 MB file, which now
-   loads after the first homes. Test server, iPhone 13, 4G: Boca Raton condos 9.3 s → 1.2 s, slow 4G 28 s → 2.7 s; home page and
-   listing links unchanged (about 1.2 s). Searches that need page-only data (school zones, commute, below area...) still wait.
-8. Ad parameters (utm_*, gclid, rdt_cid, ad_device, ad_loc...) stay in the address while filters change; shared links drop them.
-   Tour request emails carry the ad link. Admin > Visits has "What visitors did, by ad" (new steps: created an account, review
-   published; Look up and started a review are in the table).
-9. Google Ads tag on every page (owner's brief, Dec 22): js/adtags.js, js/adevents.js (tag AW-11400407398 and the labels: public
-   values), js/adtags-page.js for the city, review and information pages. Tells Google "Posted a tour review" (the one it bids on),
-   "Started a tour review" and "Tour request sent", once per visit, only after the action worked; edits and failed sends aren't
-   told. Uses gtm.js with no "config" (Google's current snippet), loaded after the page is up. No home, search or contact details:
-   Google's script ignores page_title and reads document.title (a home's address), so hideTitle() answers "iToured". Off with Global
-   Privacy Control, for admin devices, previews, European time zones and "Turn off ad measurement" on the privacy page. Enhanced
-   conversions stay OFF. No Google Analytics. Reddit's pixel stays off unless REDDIT_PIXEL_ID is set in Netlify. Checked with
-   Google's real script on the test server (recording requests blocked). Privacy page wording approved by
-   the owner on Dec 22; the batch is on hold until they say to push it. After the deploy: live check, then tell the owner the campaign can be unpaused.
-9b. Look up never waits for county records: a home for sale is matched in the browser, any other address is confirmed in under a
-   second (/api/property/lookup?quick=1), "Write a review" shows at once and the records fill in below, or say they aren't available.
-   Reviews written by address only have the key "A-<address>" and meet the house's other reviews by address. Suggestions of homes for
-   sale while typing. The page no longer waits for the 4 MB listings file. An unfinished review is kept 7 days in the browser.
-   Visitors from an ad see "Which home did you tour?" / "Find the home" / "Write a review" and no "Add to home screen" pop-up until
-   they've posted a review.
-10. The "Add to home screen" pop-up waits for interest: a save, two homes opened (one on a return visit), and only back on the
-   list with nothing open (it was on every phone visit, the owner's Dec 17 choice; changed on their Dec 22 request).
-11. Fixes: an error shown after posting a review (or no photos) when the listing's details hadn't loaded yet; the results heading
-   no longer squeezed into four lines on computers.
+Nothing yet.
 
 Not a site change (already active, no deploy needed): the daily site check on GitHub
 (.github/workflows/site-check.yml) runs the smoke test against itoured.com at 11:23 UTC, opens or updates a
@@ -103,7 +50,21 @@ Not a site change (already active, no deploy needed): the daily site check on Gi
 Held back by the owner (Dec 10): the rental income filter (reported rent and gross yield; must now use index schema 12, since 11 is the description costs),
 commit 7569754, pending the owner's IDX research. See knowledge/idx-compliance-expert/open-questions.md.
 
-(Last deploy, Dec 22 2026: costs read from the description (club joining fee in Cash needed to buy, lot rent in the
+(Last deploy, Dec 22 2026, second: listings sync every minute (a full re-pull takes about 70 minutes); "See N homes" live count
+on the Filters button and the filter menus; Admin > Visits problem details and "What visitors did, by ad"; map groups on
+phones ("List N homes" big, "Return to full list" small and apart, a price on every pin, a small swipe card); buttons
+clear the install pop-up, which now waits for interest (a save or two homes opened); search links answer from
+/api/idx/starter with the filters; ad parameters stay in the address, and tour request emails carry the ad link; Look up never
+waits for county records (?quick=1), reviews by address only (key "A-<address>"), review drafts kept 7 days.
+Google Ads tag on every page (js/adtags.js, js/adevents.js with tag AW-11400407398 and the labels: public values;
+js/adtags-page.js for the city, review and information pages): tells Google "Posted a tour review" (the one it bids on),
+"Started a tour review" and "Tour request sent", once per visit, only after the action worked. gtm.js with no "config". No home,
+search or contact details: hideTitle() makes document.title answer "iToured". Off with Global Privacy Control, for admin
+devices, previews, European time zones and "Turn off ad measurement" on the privacy page. Enhanced conversions must stay
+OFF in Google Ads. No Google Analytics. Reddit's pixel stays off unless REDDIT_PIXEL_ID is set in Netlify.
+Known, not fixed: "Open house this week" always finds 0 homes (normalize.mjs sets OpenHouse: null); the home page jumps on
+phones when homes load (.home-about, layout shift about 0.7); listings with no city have titles like "Street, , FL".
+Before that, Dec 22 2026: costs read from the description (club joining fee in Cash needed to buy, lot rent in the
 monthly cost; index schema 11 re-pull: it restarted the unfinished schema 10 one and takes about 6 hours at one run every
 5 minutes, about 800 listings a run; the "about 20 minutes" estimated for earlier re-pulls was wrong), auction badge, opening bid note and passed auction date, floor
 and single-family/condo data checks, "Below area" without non-comparable homes, Recommended order newest first, the "No
@@ -200,6 +161,7 @@ Deploy log (billing period from Dec 12, 2026):
 - Dec 21 2026, second (lot slider to 100 acres, slider bubbles, smoother map, SE fixes, last sold filter, Broward sales, search box filters)
 - Dec 21 2026, third (seller review opt-out with held reviews, nearby reviews, AI search fallthrough and Admin counts, lighter logo font, edge-cached settings)
 - Dec 22 2026 (description costs, auction labels, floor and type checks, fairer below-area, newest-first Recommended, empty reviews message, pitch line, certified wording, one h1, Admin AI lines, error log fixes, print layout)
+- Dec 22 2026, second (See N homes, phone map groups with prices and swipe card, fast search and ad links, Google Ads tag, faster Look up, install pop-up after interest, Admin visits by ad)
 
 Previous period (to Dec 11): Nov 25, Nov 26, Nov 27, Dec 3 (x2), Dec 9 (x2), Dec 10 (x3), Dec 11 (x2).
 
