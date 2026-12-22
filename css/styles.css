@@ -355,7 +355,37 @@ code { background: var(--line-2); padding: 1px 5px; border-radius: 4px; font-siz
 /* Zoomed out: price pills collapse to dots so the map stays readable */
 .zoomed-out .pin { font-size: 0; padding: 0; width: 12px; height: 12px; }
 .zoomed-out .pin.has-reviews::after { content: none; }
-.zoomed-out .pin.is-hot { font-size: 12px; padding: 3px 7px; width: auto; height: auto; }
+.zoomed-out .pin.is-hot, .zoomed-out .is-fanned .pin { font-size: 12px; padding: 3px 7px; width: auto; height: auto; }
+.zoomed-out .is-fanned .pin-stack b { display: inline; }
+.zoomed-out .is-fanned .pin.has-reviews::after { content: " ★"; }
+#map.fan-on .leaflet-marker-icon.is-fanned:has(.is-hot) { z-index: 900001 !important; }
+/* Phones, open map group: the small card at the bottom (js/app.js openFanDock) */
+.fan-dock { position: absolute; left: 0; right: 0; bottom: 22px; z-index: 600; }
+.fan-dock[hidden] { display: none; }
+.fd-strip { display: flex; gap: 8px; overflow-x: auto; scroll-snap-type: x mandatory; padding: 4px 20px 8px; scrollbar-width: none; overscroll-behavior-x: contain; }
+.fd-strip::-webkit-scrollbar { display: none; }
+.fd-card { flex: 0 0 100%; max-width: 420px; height: 112px; scroll-snap-align: center; scroll-snap-stop: always; display: flex; overflow: hidden; background: #fff; color: var(--ink);
+  text-decoration: none; border-radius: 14px; box-shadow: 0 3px 14px rgba(0,0,0,.26); }
+.fd-photo { flex: 0 0 108px; position: relative; overflow: hidden; background: var(--line-2); }
+.fd-body { flex: 1; min-width: 0; padding: 6px 12px; display: flex; flex-direction: column; justify-content: center; }
+.fd-body > * { flex: none; }
+.fd-price { font-size: 18px; line-height: 1.2; }
+.fd-stars { font-size: 13px; }
+.fd-card .facts { font-size: 14px; gap: 10px; flex-wrap: nowrap; overflow: hidden; }
+.fd-card .addr { font-size: 13px; }
+.fd-card .courtesy { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; font-size: 12px; line-height: 1.25; margin-top: 3px; } /* the brokerage's name wraps instead of being cut */
+.fd-card .courtesy span { white-space: normal; }
+.fd-card .mls-logo { height: 13px; padding: 0; margin-right: 5px; vertical-align: -2px; }
+.fd-close { display: block; margin: 0 20px 2px auto; min-height: 36px; padding: 6px 14px; border: 0; border-radius: 999px; background: var(--ink); color: #fff; font: inherit; font-weight: 600; font-size: 13px;
+  box-shadow: var(--shadow); cursor: pointer; }
+.fd-close b { margin-left: 6px; }
+body.dock-open .mobile-map-btn, body.dock-open .asst-bubble { display: none; }
+@media (max-width: 860px) { body.has-install-bar .fan-dock { bottom: calc(var(--install-h, 72px) + 8px); } }
+/* Short phones, on the map: the filter chips are one row that slides, so the map keeps its height. */
+@media (max-width: 860px) and (max-height: 700px) {
+  body:has(#view-search.show-map:not([hidden])) .chips { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+  body:has(#view-search.show-map:not([hidden])) .chips > * { flex: none; }
+}
 .leaflet-popup-content { margin: 0; width: 240px !important; }
 .leaflet-popup-content-wrapper { padding: 0; overflow: hidden; border-radius: var(--radius); }
 .map-pop a { text-decoration: none; color: inherit; display: block; }
@@ -1140,7 +1170,7 @@ body.on-search .globalfoot { display: none; }
 @media (display-mode: standalone) {
   html { overscroll-behavior-y: none; }
 }
-@media (max-width: 860px) { body.has-install-bar #mobileMapBtn { bottom: calc(var(--tabbar-h) + env(safe-area-inset-bottom) + 84px); } }
+@media (max-width: 860px) { body.has-install-bar #mobileMapBtn { bottom: calc(var(--tabbar-h) + env(safe-area-inset-bottom) + var(--install-h, 72px) + 12px); } }
 /* Form fields never wider than their dialog (small phones) */
 .field, .field-row > * { min-width: 0; }
 .field-row { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
@@ -1443,7 +1473,7 @@ body.on-search .globalfoot { display: none; }
   border-radius: 12px; padding: 12px 14px; margin: 0 0 18px; }
 .keep-saves p { margin: 0; flex: 1 1 240px; }
 /* Phones: the chat button and the install prompt never overlap */
-@media (max-width: 860px) { body.has-install-bar .asst-bubble { bottom: calc(var(--tabbar-h) + env(safe-area-inset-bottom) + 84px); } }
+@media (max-width: 860px) { body.has-install-bar .asst-bubble { bottom: calc(var(--tabbar-h) + env(safe-area-inset-bottom) + var(--install-h, 72px) + 12px); } }
 /* Recently reviewed homes (top of the search page) */
 .recent-reviews { margin: 4px 0 18px; }
 .recent-reviews h2 { font-size: 18px; margin: 0 0 10px; }

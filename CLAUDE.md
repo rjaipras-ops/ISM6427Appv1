@@ -61,6 +61,14 @@ own phone before a batch goes live.
    map shows only the group. The green bar above a group's list says "Return to full list" too. Computers keep "List N
    homes" next to "Close group".
 
+5. Open map groups show each home's price (a building: its lowest price and "+8"), also zoomed out, where they used to be
+   dots; on phones tapping one opens a small card at the bottom of the map (photo, price, facts, address, "Courtesy of")
+   that swipes through the group ("3 of 29") with that home's price in orange, instead of the card that covered the group.
+   Back from a home returns to the same group and card. Phones fan out up to 12 pins (bigger groups zoom in; computers 20
+   and the same pop-up card as before). Short phones: the filter chips are one sliding row while the map is open.
+6. The Map button, chat button and map card sit above the "Add to home screen" pop-up whatever its height (on narrow phones
+   it covered the Map button).
+
 Not a site change (already active, no deploy needed): the daily site check on GitHub
 (.github/workflows/site-check.yml) runs the smoke test against itoured.com at 11:23 UTC, opens or updates a
 "Site check failed" issue (mentioning the owner) when anything fails and closes it when the site passes again.

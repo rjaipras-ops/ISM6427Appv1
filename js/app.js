@@ -1393,12 +1393,24 @@ function initMap() {
     const spiderfy = L.MarkerCluster.prototype._animationSpiderfy;
     L.MarkerCluster.prototype._animationSpiderfy = function (children, positions) {
       try {
-        const m = this._group._map, order = fanOrder(children.map((c) => m.latLngToLayerPoint(c.getLatLng())), positions);
+        const m = this._group._map;
+        positions = roomForPrices(positions, m.latLngToLayerPoint(this._latlng), m.getSize());
+        const order = fanOrder(children.map((c) => m.latLngToLayerPoint(c.getLatLng())), positions);
         positions = order.map((j) => positions[j]);
       } catch { /* keep the library's order */ }
       return spiderfy.call(this, children, positions);
     };
     L.MarkerCluster.prototype._fanOrdered = true;
+  }
+  // Phones: tapping a home in an open group shows the small card at the bottom (openFanDock), not the pop-up card,
+  // which would cover the whole group.
+  if (!L.Marker.prototype._fanDock) {
+    const open = L.Marker.prototype._openPopup;
+    L.Marker.prototype._openPopup = function (e) {
+      if (isPhone() && fanOpen && fanPins.includes(this)) { L.DomEvent.stop(e); openFanDock(this); return; }
+      open.call(this, e);
+    };
+    L.Marker.prototype._fanDock = true;
   }
   // Cluster nearby pins so tens of thousands of listings stay fast. Far out (a city or more on screen) nearby
   // pins are grouped; from neighborhood zoom in, only pins that would sit on top of each other are (about a
@@ -1414,13 +1426,13 @@ function initMap() {
       })
     : L.layerGroup()).addTo(map);
   // Tapping a group fans its pins out in place at the current zoom. Only a big group (too many pins to fan out
-  // readably) zooms in, and only as far as it takes to split it.
-  const FAN_MAX = 20;
+  // readably, with prices on them) zooms in, and only as far as it takes to split it.
+  const fanMax = () => (isPhone() ? 12 : 20);
   markerLayer.on?.("clusterclick", (e) => {
     const c = e.layer;
     if (markersLoading) return; // pins are still being added (a moment): fanning out now breaks the map library
     if (markerLayer._spiderfied === c) markerLayer.unspiderfy(); // tapping the fan's (faded) center closes it
-    else if (c.getChildCount() <= FAN_MAX || map.getZoom() >= map.getMaxZoom()) c.spiderfy();
+    else if (c.getChildCount() <= fanMax() || map.getZoom() >= map.getMaxZoom()) c.spiderfy();
     else c.zoomToBounds({ padding: [40, 40] });
   });
   // While a group is fanned out, the other pins fade so the fanned ones stand out. Each fanned pin gets a dot on
@@ -1444,14 +1456,17 @@ function initMap() {
     fanIds = [...markers].filter(([, m]) => fanned.has(m)).map(([id]) => id);
     $("#fanList").textContent = listNLabel(fanIds.length);
     if (fanBar) fanBar.hidden = false;
+    fanPins = e.markers;
     fanOpen = true; mapBtnLabel(); step("mapGroup");
+    keepOnMap(fanPins.map((m) => m.getLatLng()));
   });
   markerLayer.on?.("unspiderfied", (e) => {
     e.markers.forEach((m) => m._icon?.classList.remove("is-fanned"));
     fanSpots?.remove(); fanSpots = null;
     $("#map").classList.remove("fan-on");
     if (fanBar) fanBar.hidden = true;
-    fanOpen = false; mapBtnLabel();
+    fanOpen = false; closeFanDock(); fanPins = [];
+    mapBtnLabel();
   });
   $("#fanClose")?.addEventListener("click", () => { map.closePopup(); markerLayer.unspiderfy?.(); });
   // Only this group's homes in the list (a "Map group" chip shows all again). Not saved with the search.
@@ -1473,12 +1488,15 @@ function initMap() {
     if ($("#view-search").classList.contains("show-map")) $("#mobileMapBtn").click(); // phones: show the list
     $(".list-wrap")?.scrollTo?.(0, 0); window.scrollTo(0, 0);
   });
-  document.addEventListener("keydown", (e) => { if (e.key === "Escape" && markerLayer._spiderfied) markerLayer.unspiderfy(); });
+  document.addEventListener("keydown", (e) => {
+    if (e.key !== "Escape" || !markerLayer._spiderfied) return;
+    if (!$("#fanDock").hidden) closeFanDock(); else markerLayer.unspiderfy();
+  });
   const zoomClass = () => $("#map").classList.toggle("zoomed-out", map.getZoom() < 12);
   map.on("zoomend", zoomClass); zoomClass();
   // "Search as I move the map": only real moves of a visible map. On phones the map is hidden when
   // the list is shown, and a hidden map reports a zero-size area that would empty the list.
-  map.on("moveend", () => { if (S.f.bounds && mapVisible()) setFilters({ bounds: boundsArr() }, { fromMap: true }); });
+  map.on("moveend", () => { if (ownMove) { ownMove = false; return; } if (S.f.bounds && mapVisible()) setFilters({ bounds: boundsArr() }, { fromMap: true }); });
   // "View on iToured map": pins near the edge are redrawn as the map moves, so keep the home's highlight.
   map.on("moveend zoomend", () => setTimeout(() => {
     if (mapFocusId && location.hash.startsWith("#/map/")) $(pinSel(mapFocusId))?.classList.add("is-hot");
@@ -1514,8 +1532,12 @@ function flushMarkers() {
   return true;
 }
 const markerCache = new Map(); // ListingId -> { l, key, m }: pins reused while the home is unchanged
+let drawnRows = [];
 function renderMarkers(rows, fit) {
   if (!map) return;
+  // Back from a home opened out of an open group: the same homes are on the map, so the group (and its card) stays.
+  if (fanOpen && !fit && rows.length === drawnRows.length && rows.every((l, i) => l === drawnRows[i])) return;
+  drawnRows = rows;
   markerLayer.unspiderfy?.(); // a fanned-out group can't stay open while its pins are replaced
   markerLayer.clearLayers(); markers.clear();
   if (focusPin) { focusPin.remove(); focusPin = null; }
@@ -1614,6 +1636,7 @@ document.addEventListener("click", (e) => {
   hot(m.stackFocus || m.stackIds[0]);
 });
 function hot(id, scroll = false) {
+  if (!id && dockAt >= 0) id = dockHomes[dockAt][0].ListingId; // the small card's home stays highlighted
   $$(".pin.is-hot, .card.is-hot").forEach((e) => e.classList.remove("is-hot"));
   // The home opened with "View on iToured map" stays highlighted while you hover other pins.
   if (mapFocusId && location.hash.startsWith("#/map/")) $(pinSel(mapFocusId))?.classList.add("is-hot");
@@ -1697,7 +1720,7 @@ const listingHref = (l) => l.Source === "mls"
   ? `/homes/${l.ListingId}-${slugify(l.AddressHidden ? `${l.City} fl ${l.PostalCode}` : `${l.StreetAddress} ${l.City} fl ${l.PostalCode}`)}`
   : `#/home/${l.ListingId}`;
 document.addEventListener("click", (e) => {
-  const a = e.target.closest("a.card[data-id]");
+  const a = e.target.closest("a.card[data-id], a.fd-card[data-id]");
   if (!a || e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
   if (e.target.closest("button")) return; // save button etc. handle themselves
   e.preventDefault();
@@ -2191,7 +2214,7 @@ function route() {
   renderResults({ fitMap: firstSearchRender && !S.f.bounds && !focus });
   if (firstSearchRender) fittedLoc = locSig(S.f);
   firstSearchRender = false;
-  setTimeout(() => { map?.invalidateSize(); if (focus) showHomeOnMap(focus); }, 0);
+  setTimeout(() => { map?.invalidateSize(); showDockAgain(); if (focus) showHomeOnMap(focus); }, 0);
 }
 
 // "View on iToured map" from a listing page: the search map, centered on the home at street level, its pin
@@ -2208,6 +2231,92 @@ function mapBtnLabel() {
   b.textContent = !onMap ? "Map" : n ? listNLabel(n) : "List";
   b.classList.toggle("is-group", onMap && n > 0);
   $("#mapFull").hidden = !(fanOpen || S.group);
+  if (!onMap) closeFanDock();
+}
+const isPhone = () => matchMedia("(max-width: 860px)").matches;
+
+/* An open map group: every pin shows its price (also zoomed out, where other pins are dots). On phones, tapping one
+   opens a small card at the bottom of the map; swiping it goes through the group's homes, with each home's pin
+   highlighted, so the group stays in view. */
+let fanPins = [], ownMove = false;
+/** Fan positions with room for the prices: small groups get wider, and on phones the group is fitted to the map. */
+function roomForPrices(positions, center, size) {
+  const span = (k) => Math.max(...positions.map((p) => p[k])) - Math.min(...positions.map((p) => p[k])) || 1;
+  let sx = positions.length < 9 || !isPhone() ? 1.25 : 1, sy = 1;
+  if (isPhone()) { sx = Math.min(sx, Math.max(0.75, (size.x - 100) / span("x"))); sy = Math.min(1, Math.max(0.6, (size.y - 170) / span("y"))); }
+  return positions.map((p) => L.point(center.x + (p.x - center.x) * sx, center.y + (p.y - center.y) * sy));
+}
+/** Moves the map just enough that these points (with their prices) aren't cut off or under the buttons. The visitor
+ *  didn't move it, so "Search as I move the map" ignores it. When they don't all fit, `first` is the one that must. */
+function keepOnMap(latlngs, first = null) {
+  if (!latlngs.length || !mapVisible()) return;
+  const size = map.getSize(), pt = (x) => map.latLngToContainerPoint(x), pts = latlngs.map(pt), dock = $("#fanDock");
+  const bottom = !dock.hidden ? size.y - dock.offsetTop : isPhone() ? 84 : 12;
+  const shift = (vals, from, to) => {
+    const lo = Math.min(...vals), hi = Math.max(...vals);
+    if (hi - lo > to - from) return (lo + hi) / 2 - (from + to) / 2;
+    return lo < from ? lo - from : hi > to ? hi - to : 0;
+  };
+  const by = [["x", 50, size.x - 50], ["y", Math.min(70, size.y - bottom - 20), size.y - bottom - 18]].map(([k, from, to]) => {
+    const all = shift(pts.map((p) => p[k]), from, to);
+    return Math.round(all + (first ? shift([pt(first)[k] - all], from, to) : 0));
+  });
+  if (by[0] || by[1]) { ownMove = true; map.panBy(by, { duration: 0.25 }); }
+}
+const pinHomes = (m) => (m.stackIds || [...markers].filter(([, x]) => x === m).map(([id]) => id)).map((id) => S.byId.get(id)).filter(Boolean);
+let dockHomes = [], dockAt = -1; // the small card: [home, its pin], and which one is showing
+function openFanDock(m) {
+  const dock = $("#fanDock");
+  if (dock.hidden) {
+    dockHomes = fanPins.map((x) => [x, pinHomes(x)]).filter(([, h]) => h.length).sort((a, b) => a[1][0].ListPrice - b[1][0].ListPrice)
+      .flatMap(([x, homes]) => homes.map((l) => [l, x]));
+    if (!dockHomes.length) return;
+    dock.innerHTML = `<button class="fd-close" type="button" aria-label="Close this card"><span id="fdCount"></span> <b aria-hidden="true">✕</b></button>
+      <div class="fd-strip">${dockHomes.map(([l]) => `<a class="fd-card" href="${listingHref(l)}" data-id="${l.ListingId}" draggable="false"><div class="fd-photo"></div><div class="fd-body">
+        <b class="fd-price">${fmt$(l.ListPrice)}${S.summaries[l.ListingId] ? ` <span class="star">★</span><span class="fd-stars">${S.summaries[l.ListingId].avg.toFixed(1)}</span>` : ""}${l.demo.StandardStatus !== "Active" ? ' <span class="stack-pend">Pending</span>' : ""}</b>
+        <div class="facts">${factsHTML(l, "card")}</div><p class="addr">${esc(l.UnparsedAddress)}</p>
+        ${isMls(l) ? `<p class="courtesy">${mlsMark()}<span>Courtesy of ${esc(l.ListOfficeName)}</span></p>` : `<p class="courtesy"><span>${esc(l.ListOfficeName)}</span></p>`}</div></a>`).join("")}</div>`;
+    dock.hidden = false; dockAt = -1;
+    document.body.classList.add("dock-open");
+    const strip = $(".fd-strip", dock);
+    let frame = 0;
+    strip.addEventListener("scroll", () => { cancelAnimationFrame(frame); frame = requestAnimationFrame(() => { if (strip.offsetWidth) showDockHome(Math.round(strip.scrollLeft / dockStep(strip))); }); }, { passive: true });
+    $(".fd-close", dock).addEventListener("click", closeFanDock);
+  }
+  const i = dockHomes[dockAt]?.[1] === m ? dockAt : dockHomes.findIndex(([, x]) => x === m);
+  const strip = $(".fd-strip", dock);
+  strip.scrollTo({ left: i * dockStep(strip), behavior: "instant" });
+  showDockHome(i);
+}
+const dockStep = (strip) => (strip.children[1] ? strip.children[1].offsetLeft - strip.children[0].offsetLeft : strip.offsetWidth) || 1;
+/** Some browsers forget how far the strip was swiped while a home's page was open. */
+function showDockAgain() {
+  const strip = $(".fd-strip");
+  if (strip && dockAt >= 0) strip.scrollTo({ left: dockAt * dockStep(strip), behavior: "instant" });
+}
+function showDockHome(i) {
+  i = Math.max(0, Math.min(dockHomes.length - 1, i));
+  if ($("#fanDock").hidden || i === dockAt) return;
+  dockAt = i;
+  const [l, m] = dockHomes[i];
+  $("#fdCount").textContent = `${i + 1} of ${dockHomes.length}`;
+  // Photos for this card and the ones next to it only: a building can have a hundred homes.
+  for (let k = i - 1; k <= i + 2; k++) {
+    const box = $(".fd-strip").children[k]?.querySelector(".fd-photo"), h = dockHomes[k]?.[0];
+    if (!box || box.firstChild) continue;
+    box.innerHTML = h.primaryPhotoUrl ? `<div class="card-photo"><div class="sat-fallback">${houseSVG(h)}</div><img src="${esc(h.primaryPhotoUrl)}" alt="Photo of ${esc(h.StreetAddress)}" decoding="async" onerror="this.closest('.card-photo').classList.add('photo-failed')"></div>`
+      : satelliteThumb(h, { fallback: houseSVG(h) });
+  }
+  hot(l.ListingId);
+  keepOnMap(fanPins.map((x) => x.getLatLng()), m.getLatLng());
+}
+function closeFanDock() {
+  const dock = $("#fanDock");
+  if (dock.hidden) return;
+  dock.hidden = true; dock.innerHTML = ""; dockHomes = []; dockAt = -1;
+  document.body.classList.remove("dock-open");
+  hot(null);
+  if (fanOpen) keepOnMap(fanPins.map((x) => x.getLatLng()));
 }
 function showHomeOnMap(l) {
   if (!map) return;
@@ -4327,12 +4436,19 @@ function installInstructions() {
   if (/SamsungBrowser/.test(ua)) return "Add iToured to your home screen: tap the menu (☰), then “Add page to” → “Home screen”.";
   return "Add iToured to your home screen: open the browser menu (⋮), then “Install app” or “Add to Home screen”.";
 }
+let installSize = null;
 function showInstallBar(text, { button = false } = {}) {
   $("#installText").textContent = text;
   $("#installBtn").hidden = !button;
   $("#installHave").hidden = button; // only where the browser can't tell us it's installed (iPhones and others)
   $("#installBar").hidden = false;
   document.body.classList.add("has-install-bar");
+  // The Map button, chat button and map card sit above it: its height depends on the phone's width and the language.
+  installSize ||= new ResizeObserver(([x]) => {
+    const h = x.target.offsetHeight;
+    if (h) document.documentElement.style.setProperty("--install-h", `${Math.max(h, ($(".tabbar")?.getBoundingClientRect().top || 0) - x.target.getBoundingClientRect().top)}px`);
+  });
+  installSize.observe($("#installBar"));
   step("installShown");
 }
 function hideInstallBar(remember) {
