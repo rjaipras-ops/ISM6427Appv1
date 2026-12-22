@@ -56,6 +56,11 @@ own phone before a batch goes live.
    "Left before homes showed" no longer counts visits that opened on a home page, Look up or Saved (the old, wrong count
    is hidden and starts again). Privacy page updated ("Visit steps").
 
+4. Phones, map group open: the big button at the bottom is now "☰ List 5 homes" (it was "Full list", which got tapped by
+   mistake); "Return to full list" is a small white button at the top right, away from "✕ Close group". Both stay while the
+   map shows only the group. The green bar above a group's list says "Return to full list" too. Computers keep "List N
+   homes" next to "Close group".
+
 Not a site change (already active, no deploy needed): the daily site check on GitHub
 (.github/workflows/site-check.yml) runs the smoke test against itoured.com at 11:23 UTC, opens or updates a
 "Site check failed" issue (mentioning the owner) when anything fails and closes it when the site passes again.

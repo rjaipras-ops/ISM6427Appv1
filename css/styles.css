@@ -318,10 +318,17 @@ code { background: var(--line-2); padding: 1px 5px; border-radius: 4px; font-siz
 #map.fan-on .leaflet-marker-icon.is-fanned { z-index: 900000 !important; }
 .map-fan-bar { position: absolute; top: 12px; left: 50%; transform: translateX(-50%); z-index: 501; display: flex; gap: 8px; }
 .map-fan-bar[hidden] { display: none; }
-/* Narrow maps: the two buttons sit right of the zoom buttons instead of over them. */
-@media (max-width: 480px) {
-  .map-fan-bar { left: 54px; right: 8px; transform: none; justify-content: center; gap: 6px; }
+.map-full { display: none; }
+/* Phones: "☰ List N homes" is the big button at the bottom, so the top has "Close group" by the zoom buttons and a
+   small "Return to full list" at the far right. */
+@media (max-width: 860px) {
+  .map-fan-bar { left: 54px; transform: none; }
   .map-fan-bar .map-fan-close { padding: 8px 11px; font-size: 13px; }
+  .map-fan-bar #fanList { display: none; }
+  .map-full:not([hidden]) { display: block; position: absolute; top: 13px; right: 8px; z-index: 501; max-width: 132px; background: #fff; color: var(--ink);
+    border: 1px solid var(--line); border-radius: 16px; padding: 7px 10px; box-shadow: var(--shadow); font: inherit; font-weight: 600; font-size: 12px; line-height: 1.25; cursor: pointer; }
+  .map-wrap:has(.map-full:not([hidden])) .map-toggle { display: none; }
+  .mobile-map-btn.is-group { font-size: 17px; padding: 15px 24px; white-space: nowrap; }
 }
 .map-fan-close {
   background: var(--ink); color: #fff; border: 0; padding: 9px 16px; border-radius: 999px; box-shadow: var(--shadow);

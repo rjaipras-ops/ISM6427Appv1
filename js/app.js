@@ -1112,8 +1112,8 @@ function wireEvents() {
 
   $("#boundsToggle").addEventListener("change", (e) => setFilters({ bounds: e.target.checked ? boundsArr() : null }, { fromMap: true }));
   $("#mobileMapBtn").addEventListener("click", () => {
-    // While a map group is open, this button says "Full list" and shows every home (not just a map group).
-    if (fanOpen && S.group) { S.group = null; renderResults({ fitMap: false }); }
+    // While a map group is open, this button says "☰ List 5 homes" and lists that group.
+    if (fanOpen) { $("#fanList").click(); return; }
     const on = $("#view-search").classList.toggle("show-map");
     if (on) { window.scrollTo(0, 0); step("map"); }
     mapBtnLabel();
@@ -1427,7 +1427,7 @@ function initMap() {
   // its home's real spot and a line to it, so the true locations stay visible. Ways back: the "✕ Close group"
   // button at the top of the map, a tap on the map, or Esc.
   const fanBar = $("#fanBar");
-  let fanSpots = null, fanIds = [];
+  let fanSpots = null;
   markerLayer.on?.("spiderfied", (e) => {
     e.markers.forEach((m) => m._icon?.classList.add("is-fanned"));
     fanSpots?.remove();
@@ -1442,7 +1442,7 @@ function initMap() {
     // "☰ List N homes": the homes in this group (a building pin holds several), for showing them in the list.
     const fanned = new Set(e.markers);
     fanIds = [...markers].filter(([, m]) => fanned.has(m)).map(([id]) => id);
-    $("#fanList").textContent = `☰ List ${fanIds.length} home${fanIds.length === 1 ? "" : "s"}`;
+    $("#fanList").textContent = listNLabel(fanIds.length);
     if (fanBar) fanBar.hidden = false;
     fanOpen = true; mapBtnLabel(); step("mapGroup");
   });
@@ -1456,11 +1456,19 @@ function initMap() {
   $("#fanClose")?.addEventListener("click", () => { map.closePopup(); markerLayer.unspiderfy?.(); });
   // Only this group's homes in the list (a "Map group" chip shows all again). Not saved with the search.
   $("#groupFull")?.addEventListener("click", clearGroup);
+  // Phones, on the map while a group is open or listed: back to the list of every home.
+  $("#mapFull")?.addEventListener("click", () => {
+    map.closePopup(); markerLayer.unspiderfy?.(); fanOpen = false;
+    if (S.group) clearGroup();
+    mapBtnLabel();
+    if ($("#view-search").classList.contains("show-map")) $("#mobileMapBtn").click();
+    window.scrollTo(0, 0);
+  });
   $("#fanList")?.addEventListener("click", () => {
     if (!fanIds.length) return;
     S.group = new Set(fanIds);
     map.closePopup(); markerLayer.unspiderfy?.();
-    fanOpen = false; mapBtnLabel(); // the group closes with an animation: don't let the phone button read it as "Full list"
+    fanOpen = false; // the group closes with an animation: the phone button below must not read it as still open
     renderResults({ fitMap: false });
     if ($("#view-search").classList.contains("show-map")) $("#mobileMapBtn").click(); // phones: show the list
     $(".list-wrap")?.scrollTo?.(0, 0); window.scrollTo(0, 0);
@@ -2060,6 +2068,7 @@ function renderResults({ fitMap = false } = {}) {
   $("#listTitle").textContent = S.f.q ? (/^\d/.test(S.f.q.trim()) ? `Homes matching "${S.f.q.trim()}"` : `${titleCase(S.f.q)} homes for sale`)
     : S.f.counties.length === 1 ? `${S.f.counties[0]} County homes for sale` : "South Florida homes for sale";
   $("#groupBar").hidden = !S.group;
+  mapBtnLabel();
   if (S.group) $("#groupBarText").textContent = `Map group: ${rows.length} home${rows.length === 1 ? "" : "s"}`;
   $("#chips").innerHTML = (S.group ? `<button class="chip chip-group" type="button" data-group-clear aria-label="Show all homes again">Map group (${S.group.size}) <b>✕</b></button>` : "") + chipsFor(S.f).map((c) =>
     `<button class="chip" type="button" data-clear='${esc(JSON.stringify(c.clear))}' aria-label="Remove filter ${esc(c.label)}">${esc(c.label)} <b>✕</b></button>`).join("");
@@ -2189,12 +2198,16 @@ function route() {
 // highlighted and its card open. On phones the map view opens. A home outside the current filters
 // gets a temporary pin (removed the next time the pins are drawn).
 let focusPin = null, mapFocusId = null;
-// Phone Map / List button. While a map group is fanned out, the map already has "☰ List N homes",
-// so this one says "Full list" to tell the two apart.
-let fanOpen = false;
+// Phone Map / List button. While a map group is open (or its homes are the ones listed) it says "☰ List 5 homes",
+// and a smaller "Return to full list" sits at the top right of the map, away from it. fanIds: the open group's homes.
+let fanOpen = false, fanIds = [];
+const listNLabel = (n) => `☰ List ${n} home${n === 1 ? "" : "s"}`;
 function mapBtnLabel() {
   const b = $("#mobileMapBtn"); if (!b) return;
-  b.textContent = !$("#view-search")?.classList.contains("show-map") ? "Map" : fanOpen ? "Full list" : "List";
+  const onMap = !!$("#view-search")?.classList.contains("show-map"), n = fanOpen ? fanIds.length : S.group ? S.results?.length || 0 : 0;
+  b.textContent = !onMap ? "Map" : n ? listNLabel(n) : "List";
+  b.classList.toggle("is-group", onMap && n > 0);
+  $("#mapFull").hidden = !(fanOpen || S.group);
 }
 function showHomeOnMap(l) {
   if (!map) return;
