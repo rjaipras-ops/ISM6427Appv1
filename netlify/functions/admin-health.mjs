@@ -11,7 +11,7 @@ export default async (req) => {
   if (!isAdmin(await sessionUser(req))) return json({ error: "Not allowed" }, { status: 403 });
   const days = new URL(req.url).searchParams.get("days");
   const [errors, ai, aiSearch, state] = await Promise.all([errorSummary(days), reasonerStatus().catch(() => null), aiSearchStatus().catch(() => null), getState().catch(() => null)]);
-  return json({ errors, ai, aiSearch, feed: state ? { lastSyncTimestamp: state.lastSyncTimestamp || null, activeCount: state.activeCount || 0, mode: state.mode || null } : null });
+  return json({ errors, ai, aiSearch, feed: state ? { lastSyncTimestamp: state.lastSyncTimestamp || null, activeCount: state.activeCount || 0, mode: state.mode || null, phase: state.phase || null, refreshStartedAt: state.phase === "initial" ? state.runStartedAt || null : null } : null });
 };
 
 export const config = { path: "/api/admin/health" };

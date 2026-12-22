@@ -3423,12 +3423,14 @@ async function renderHealth() {
   const e = d.errors, a = d.ai, l = a?.last, f = d.feed;
   const syncAge = f?.lastSyncTimestamp ? Math.round((Date.now() - Date.parse(f.lastSyncTimestamp)) / 60000) : null;
   const feedOk = syncAge != null && syncAge < 6 * 60;
+  // A full re-pull (after new index fields): homes stay up and are refreshed one by one; new listings and changes wait for it.
+  const refreshing = f?.phase === "initial" && f?.lastSyncTimestamp;
   const aiState = !a ? "Unknown" : !a.enabled ? `<b class="ai-bad">Off</b> (no AI key set)` : aiTally(a.results, l, a.yesterday);
   const list = (o) => Object.entries(o || {}).sort((x, y) => y[1] - x[1]).map(([k, n]) => `${esc(PAGE_NAMES[k] || k)} ${n}`).join(", ");
   el.innerHTML = `${adminTabs()}<h1>Site health</h1>
     <p class="muted">Problems on itoured.com in one place. Visitors' errors are anonymous: the error, where in the code and the kind of page, never who or what they typed.</p>
     <ul class="health-list">
-      <li><span>Listings feed (BeachesMLS)</span>${f?.lastSyncTimestamp ? `${feedOk ? `<b class="ai-ok">Updating</b>` : `<b class="ai-bad">Not updated for ${Math.round(syncAge / 60)} hours</b>`} · last update ${esc(fmtDateTime(f.lastSyncTimestamp))} · ${fmtN(f.activeCount || 0)} active listings` : `<b class="ai-bad">No update yet</b>`}</li>
+      <li><span>Listings feed (BeachesMLS)</span>${f?.lastSyncTimestamp ? `${refreshing ? `<b class="ai-warn">Refreshing every listing</b>${f.refreshStartedAt ? ` since ${esc(fmtDateTime(f.refreshStartedAt))}` : ""} (takes about an hour; new listings and changes show when it's done)` : feedOk ? `<b class="ai-ok">Updating</b>` : `<b class="ai-bad">Not updated for ${Math.round(syncAge / 60)} hours</b>`} · last update ${esc(fmtDateTime(f.lastSyncTimestamp))} · ${fmtN(f.activeCount || 0)} active listings` : `<b class="ai-bad">No update yet</b>`}</li>
       ${d.aiSearch ? `<li><span>AI search (first reading)</span>${!d.aiSearch.enabled ? `<b class="ai-bad">Off</b> (no AI key set)` : aiTally(d.aiSearch, d.aiSearch.lastError ? { ok: false, code: d.aiSearch.lastError.code } : null, d.aiSearch.yesterday)}</li>` : ""}
       <li><span>AI reasoning (second look)</span>${aiState}${a ? ` · used ${a.today} of ${a.dailyLimit} times today` : ""}${l ? ` · last try ${esc(fmtDateTime(l.at))}` : ""}</li>
       <li><span>Visitors' browser errors</span>${e.total ? `<b class="ai-bad">${fmtN(e.total)} in the last ${e.days} days</b> (${e.errors.length} different)` : `<b class="ai-ok">None in the last ${e.days} days</b>`}</li>

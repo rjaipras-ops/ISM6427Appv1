@@ -41,7 +41,10 @@ own phone before a batch goes live.
 
 ## Pending for the next deploy
 
-Nothing yet.
+1. Listings sync runs every minute instead of every 5 (netlify/functions/idx-sync-scheduled.mjs), so a full re-pull after
+   new index fields takes about 70 minutes instead of 6 hours (new listings and changes wait during one). Same work per
+   re-pull; the extra runs with nothing due only read the sync state (estimate: about 15 credits a month). Site health
+   says "Refreshing every listing since …" during a re-pull instead of "Not updated for N hours".
 
 Not a site change (already active, no deploy needed): the daily site check on GitHub
 (.github/workflows/site-check.yml) runs the smoke test against itoured.com at 11:23 UTC, opens or updates a
@@ -51,7 +54,8 @@ Held back by the owner (Dec 10): the rental income filter (reported rent and gro
 commit 7569754, pending the owner's IDX research. See knowledge/idx-compliance-expert/open-questions.md.
 
 (Last deploy, Dec 22 2026: costs read from the description (club joining fee in Cash needed to buy, lot rent in the
-monthly cost; index schema 11 re-pull, about 20 minutes), auction badge, opening bid note and passed auction date, floor
+monthly cost; index schema 11 re-pull: it restarted the unfinished schema 10 one and takes about 6 hours at one run every
+5 minutes, about 800 listings a run; the "about 20 minutes" estimated for earlier re-pulls was wrong), auction badge, opening bid note and passed auction date, floor
 and single-family/condo data checks, "Below area" without non-comparable homes, Recommended order newest first, the "No
 tour reviews yet" message, the pitch line above results, "certified" wording, one h1 on listing pages, Admin AI lines on
 Florida days, and the Site health error log fixes (early downloads, Netlify's monitor script, non-error values) plus
