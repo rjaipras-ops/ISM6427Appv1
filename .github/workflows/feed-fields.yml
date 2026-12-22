@@ -10,7 +10,7 @@ on:
         required: false
         default: "bed|bath|unit|room|rent|income|lease"
       kind:
-        description: "Listings to sample: income (multi-family) or condo"
+        description: "Listings to sample: income (multi-family) or condo; or openhouse, nocity"
         required: false
         default: "income"
       values:
