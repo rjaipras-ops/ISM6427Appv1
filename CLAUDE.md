@@ -51,6 +51,11 @@ own phone before a batch goes live.
    (Seller signals ran under the tab bar and off the right edge; the chat button hides while a menu is open). The list's
    count has commas.
 
+3. Admin > Visits says what each problem was: the error message, how many seconds the homes took (first or return visit), or
+   the filters on when a search found nothing (never typed text), each with the browser type, and a link to Site health.
+   "Left before homes showed" no longer counts visits that opened on a home page, Look up or Saved (the old, wrong count
+   is hidden and starts again). Privacy page updated ("Visit steps").
+
 Not a site change (already active, no deploy needed): the daily site check on GitHub
 (.github/workflows/site-check.yml) runs the smoke test against itoured.com at 11:23 UTC, opens or updates a
 "Site check failed" issue (mentioning the owner) when anything fails and closes it when the site passes again.

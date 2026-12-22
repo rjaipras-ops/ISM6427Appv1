@@ -6,7 +6,7 @@
 // A visit ends when the page is hidden (closed, another app or tab) and not shown again within 30
 // minutes. Where it ended is sent when the page is hidden; if the visitor comes back, it is replaced
 // the next time the page is hidden, so only the real end stays counted.
-import { STEPS, SIGNALS, SCREENS, WHY, loadBucket, sourceOf } from "./visits.js";
+import { STEPS, SIGNALS, SCREENS, WHY, TIMED_SCREENS, loadBucket, sourceOf } from "./visits.js";
 
 const KEY = "toured.visit", GAP = 30 * 60e3, SLOW_MS = 5000;
 let st = null, ctx = () => ({}), off = false;
@@ -14,8 +14,13 @@ const device = () => (matchMedia("(max-width: 860px)").matches ? "phone" : "comp
 const standalone = () => matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
 const save = () => { try { sessionStorage.setItem(KEY, JSON.stringify(st)); } catch { /* private mode */ } };
 // steps / signals: not sent yet; sent: already counted. exit / loadSent: what the server has for this visit.
-const fresh = (source, loadDone = false) => ({ hiddenAt: 0, steps: ["arrive"], signals: [], sent: [], exit: null,
-  load: null, loadDone, awayWhileLoading: false, loadSent: null, source, entry: where().screen, entrySent: false });
+// details: for a problem, what it was ({ slow: "7 s, first visit" }), sent with it.
+const fresh = (source, loadDone = false) => {
+  const entry = where().screen;
+  return { hiddenAt: 0, steps: ["arrive"], signals: [], details: {}, sent: [], exit: null, load: null,
+    loadDone: loadDone || !!window.__SEO_LISTING__ || !TIMED_SCREENS.includes(entry), // (/homes/ pages arrive with the home on them)
+    awayWhileLoading: false, loadSent: null, source, entry, entrySent: false };
+};
 
 function optedOut() {
   // The site owner's own visits, browsers that ask not to be tracked (Global Privacy Control), preview copies
@@ -49,17 +54,26 @@ export function step(name) {
   if (off || !st || !(name in STEPS) || st.sent.includes(name) || st.steps.includes(name)) return;
   st.steps.push(name); save();
 }
-/** Counts something that got in the way (a key of SIGNALS) once per visit. */
-export function signal(name) {
+/** Counts something that got in the way (a key of SIGNALS) once per visit. `detail`: what it was, never typed text. */
+export function signal(name, detail = "") {
   if (off || !st || !(name in SIGNALS) || st.sent.includes("!" + name) || st.signals.includes(name)) return;
-  st.signals.push(name); save();
+  st.signals.push(name);
+  if (detail) (st.details ||= {})[name] = String(detail).slice(0, 160);
+  save();
 }
-/** The first search results are on screen (homes, or "no homes match"): how long that took since the page started opening. */
+// "7 s, first visit, 3g connection" (the connection only where the browser says it's slow).
+function slowDetail(ms) {
+  let back = false;
+  try { back = !!localStorage.getItem("itoured.feedAt"); } catch { /* private mode */ }
+  const net = navigator.connection?.effectiveType;
+  return `${Math.min(60, Math.round(ms / 1000))} s, ${back ? "return visit" : "first visit"}${net && net !== "4g" ? `, ${net} connection` : ""}`;
+}
+/** The first homes are on screen (results, "no homes match", or a home page): how long that took since the page started opening. */
 export function homesShown() {
   if (off || !st || st.loadDone) return;
   st.loadDone = true;
   const ms = performance.now();
-  if (!st.awayWhileLoading) { st.load = loadBucket(ms); if (ms > SLOW_MS) signal("slow"); }
+  if (!st.awayWhileLoading) { st.load = loadBucket(ms); if (ms > SLOW_MS) signal("slow", slowDetail(ms)); }
   save();
 }
 /** The visitor is the site owner: stop counting, on this device for good. */
@@ -77,14 +91,14 @@ function where() {
 /** The page is being hidden or closed: sends what's new since the last time. */
 function flush() {
   if (off || !st) return;
-  if (window.__touredErrors) signal("error"); // counted by js/errlog.js
+  if (window.__touredErrors) signal("error", window.__touredErrorMsg); // counted by js/errlog.js
   const now = where(), ev = { kind: "journey", device: device() };
   if (st.steps.length) ev.steps = st.steps;
-  if (st.signals.length) ev.signals = st.signals;
+  if (st.signals.length) { ev.signals = st.signals; if (Object.keys(st.details || {}).length) ev.details = st.details; }
   if (!st.entrySent) { st.entrySent = true; ev.entry = st.entry; ev.source = st.source; }
   // Load time: "left before homes showed" while they're still loading; nothing if the visitor was away meanwhile.
   if (!st.loadDone) st.awayWhileLoading = true;
-  const load = st.loadDone ? st.load : "left";
+  const load = st.loadDone ? st.load : "quit";
   if (load !== st.loadSent) { if (load) ev.load = load; if (st.loadSent) ev.undoLoad = st.loadSent; st.loadSent = load; }
   const exit = `${now.screen}|${now.why}`;
   if (exit !== st.exit) {
@@ -95,7 +109,7 @@ function flush() {
   st.hiddenAt = Date.now();
   if (Object.keys(ev).length > 2) {
     st.sent.push(...st.steps, ...st.signals.map((s) => "!" + s));
-    st.steps = []; st.signals = [];
+    st.steps = []; st.signals = []; st.details = {};
     try {
       fetch("/api/insights", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(ev), keepalive: true }).catch(() => {});
     } catch { /* ignore */ }

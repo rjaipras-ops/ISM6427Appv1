@@ -1213,6 +1213,11 @@ body.on-search .globalfoot { display: none; }
 .vis-table tr.vis-flag td:nth-child(2) { color: var(--brand-ink, #0f5f4c); font-weight: 600; }
 .ins-list small, .vis-table small { font-weight: 400; }
 .vis-of { font-size: 12px; margin: 6px 0 0; }
+.ins-list .vis-detail { display: block; padding: 0 6px 8px 16px; font-size: 13px; }
+.vis-detail ul { list-style: none; margin: 0; padding: 0; }
+.vis-detail li { padding: 2px 0; }
+.vis-detail li span { min-width: 0; overflow-wrap: anywhere; }
+.vis-detail .linkbtn { padding: 8px 0; font-size: 13px; }
 @media (max-width: 600px) {
   .ins-range button { flex: 1; padding-left: 4px; padding-right: 4px; white-space: nowrap; font-size: 14px; }
   .vis-table { font-size: 13px; }

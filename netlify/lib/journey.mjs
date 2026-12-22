@@ -4,12 +4,13 @@
 // approximate: two visits saving at the same instant can overwrite one tick.
 
 import { getJSON, setJSON } from "./store.mjs";
+import { cleanMessage, browserFamily } from "./errors.mjs";
 import { STEPS, SIGNALS, SCREENS, WHY, SOURCES, LOADS, DEVICES, FUNNEL } from "../../js/visits.js";
 
-const KEEP_DAYS = 120;
+const KEEP_DAYS = 120, MAX_DETAILS = 40; // different details kept per problem and day
 const AUTOMATED = /bot|crawl|spider|slurp|preview|headless|lighthouse|curl|wget|python|scrap/i;
 const day = (d = new Date()) => d.toISOString().slice(0, 10);
-const empty = () => ({ steps: { phone: {}, computer: {} }, signals: {}, exits: {}, entries: {}, sources: {}, loads: {} });
+const empty = () => ({ steps: { phone: {}, computer: {} }, signals: {}, exits: {}, entries: {}, sources: {}, loads: {}, details: {} });
 const add = (t, k, n) => { t[k] = Math.max(0, (t[k] || 0) + n); if (!t[k]) delete t[k]; };
 const names = (list, known, max = 30) => (Array.isArray(list) ? [...new Set(list.slice(0, max))].filter((k) => typeof k === "string" && Object.hasOwn(known, k)) : []);
 const exitKey = (x) => (x && Object.hasOwn(SCREENS, x.screen) && Object.hasOwn(WHY, x.why) ? `${x.screen}|${x.why}` : null);
@@ -28,7 +29,15 @@ export async function recordVisit(ev, { userAgent = "" } = {}) {
   const key = `visits/${day()}`, d = { ...empty(), ...((await getJSON(key)) || {}) };
   d.steps = { ...empty().steps, ...d.steps };
   for (const s of steps) add(d.steps[device], s, 1);
-  for (const s of signals) add(d.signals, s, 1);
+  for (const s of signals) {
+    add(d.signals, s, 1);
+    // What it was ("7 s, first visit", an error's message, the filters on), with the browser family. Emails and long
+    // numbers are masked, as in Site health.
+    const text = cleanMessage(typeof ev.details?.[s] === "string" ? ev.details[s] : "").slice(0, 160);
+    if (!text) continue;
+    const t = (d.details[s] ||= {}), k = `${text} · ${browserFamily(userAgent)}`;
+    if (t[k] || Object.keys(t).length < MAX_DETAILS) add(t, k, 1);
+  }
   // A visit that came back takes back the end it sent before (on the day it was sent, if that's today).
   if (undo && undo !== exit) add(d.exits, undo, -1);
   if (exit && exit !== undo) add(d.exits, exit, 1);
@@ -52,7 +61,8 @@ export async function visitSummary(days = 30) {
     out.byDay.push({ day: d, visits: (x?.steps?.phone?.arrive || 0) + (x?.steps?.computer?.arrive || 0) });
     if (!x) continue;
     for (const dev of Object.keys(DEVICES)) for (const [k, v] of Object.entries(x.steps?.[dev] || {})) add(out.steps[dev], k, v);
-    for (const t of ["signals", "exits", "entries", "sources", "loads"]) for (const [k, v] of Object.entries(x[t] || {})) add(out[t], k, v);
+    for (const t of ["signals", "exits", "entries", "sources", "loads"]) for (const [k, v] of Object.entries(x[t] || {})) if (t !== "loads" || Object.hasOwn(LOADS, k)) add(out[t], k, v);
+    for (const [s, t] of Object.entries(x.details || {})) for (const [k, v] of Object.entries(t)) add((out.details[s] ||= {}), k, v);
   }
   out.byDay.reverse();
   const total = (k) => (out.steps.phone[k] || 0) + (out.steps.computer[k] || 0);
@@ -63,5 +73,6 @@ export async function visitSummary(days = 30) {
   const sorted = (t) => Object.entries(t).sort((a, b) => b[1] - a[1]);
   out.exits = sorted(out.exits).slice(0, 25).map(([k, n]) => { const [screen, why] = k.split("|"); return { screen, why, n }; });
   for (const t of ["signals", "entries", "sources", "loads"]) out[t] = sorted(out[t]);
+  for (const s of Object.keys(out.details)) out.details[s] = sorted(out.details[s]).slice(0, 10);
   return out;
 }

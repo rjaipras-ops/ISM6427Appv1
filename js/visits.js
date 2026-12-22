@@ -77,7 +77,11 @@ export const SOURCES = {
 };
 
 /** How long the first homes took to show (once per visit). */
-export const LOADS = { fast: "Under 2 seconds", ok: "2 to 5 seconds", slow: "5 to 10 seconds", vslow: "Over 10 seconds", left: "Left before homes showed" };
+export const LOADS = { fast: "Under 2 seconds", ok: "2 to 5 seconds", slow: "5 to 10 seconds", vslow: "Over 10 seconds", quit: "Left before homes showed" };
+// "quit" was "left" until Dec 22, 2026: that count also took in visits that opened straight on a home page, Look up
+// or Saved and were fine, so it isn't shown any more.
+/** The screens whose first homes are timed (the others have none to wait for). */
+export const TIMED_SCREENS = ["search", "map", "listing"];
 
 export const DEVICES = { phone: "Phone", computer: "Computer" };
 

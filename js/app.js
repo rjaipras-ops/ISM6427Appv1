@@ -173,6 +173,11 @@ function starterUseful() {
   if (h !== "#/" && h !== "#") return false;
   return !filtersActive(S.f);
 }
+// The filters that are on, for the visit steps: their names and picked values, never what someone typed.
+function filterNames(f) {
+  const typed = [f.q && "typed words", f.keyword && "a keyword", f.commuteQ && "commute time"].filter(Boolean);
+  return [...typed, ...chipsFor({ ...f, q: "", keyword: "", softQ: "", softLabel: "", commuteQ: "" }).map((c) => c.label)].join(", ");
+}
 function filtersActive(f) { return !!(f.q || chipsFor(f).length || f.sort !== defaults().sort); }
 // The full listings file arrived: every view is redrawn from it.
 function applyFull(full) {
@@ -2044,7 +2049,7 @@ function renderResults({ fitMap = false } = {}) {
     $("#emptyLookup").hidden = !addr;
     $("#emptyLookup").dataset.address = addr ? S.f.q.trim() : "";
   }
-  if (S.listings.length && !schoolWait) { homesShown(); if (rows.length) step("results"); else signal("zero"); } // (visit steps)
+  if (S.listings.length && !schoolWait) { homesShown(); if (rows.length) step("results"); else signal("zero", filterNames(S.f)); } // (visit steps)
   const reviewed = rows.filter((l) => S.summaries[l.ListingId]).length;
   $("#resultCount").textContent = schoolWait ? (S.f.schoolGrade && !schoolGradesLoaded() ? "Checking school zones…" : S.f.noFloodZone && !flood.loaded ? "Checking flood zones…" : (S.f.parkMax != null || S.f.awayBusy) && !places.loaded ? "Checking parks and roads…" : (S.f.soldFrom != null || S.f.soldTo != null) && !lastSale.sales ? "Checking sale records…" : "Checking descriptions…")
     : `${fmtN(rows.length)} home${rows.length === 1 ? "" : "s"}${reviewed ? ` · ${reviewed} with tour reviews` : ""}${S.f.schoolGrade && schools.failed ? " · school data unavailable right now" : ""}${(S.f.parkMax != null || S.f.awayBusy) && places.unavailable ? " · park and traffic data isn't available yet" : ""}`;
@@ -2138,7 +2143,7 @@ function route() {
   }
   if (m && S.byId.has(m[1])) {
     const l = S.byId.get(m[1]);
-    show("view-detail"); renderDetail(l); window.scrollTo(0, 0); step("listing");
+    show("view-detail"); renderDetail(l); window.scrollTo(0, 0); step("listing"); homesShown();
     if (insight.lastView !== l.ListingId) { insight.lastView = l.ListingId; sendInsight({ kind: "view", listingId: l.ListingId, city: l.City }); }
     return;
   }
@@ -3596,6 +3601,15 @@ async function renderVisits() {
   const table = (title, rows, note = "", of = V, ofLabel = "of visits") => `<section class="ins-card"><h2>${title}</h2>${note ? `<p class="muted ins-note">${note}</p>` : ""}${rows.length
     ? `<ol class="ins-list">${rows.map(([label, x]) => `<li>${bar(x, rows[0][1])}<span class="ins-k">${esc(label)}</span><b>${n(x)} <small class="muted">${pct(x, of)}</small></b></li>`).join("")}</ol><p class="muted vis-of">% ${ofLabel}</p>`
     : `<p class="muted">No data yet.</p>`}</section>`;
+  // Problems, each with what it was. Older counts (and kinds without details) show the number only.
+  const DETAILED = ["error", "slow", "zero"];
+  const top = d.signals[0]?.[1];
+  const problems = `<section class="ins-card"><h2>Problems during visits</h2><p class="muted ins-note">Things that went wrong or got in the way, once per visit, and what each one was.</p>${d.signals.length
+    ? `<ol class="ins-list">${d.signals.map(([k, x]) => {
+      const rows = d.details?.[k] || [], older = x - rows.reduce((a, [, c]) => a + c, 0);
+      return `<li>${bar(x, top)}<span class="ins-k">${esc(SIGNALS[k] || k)}</span><b>${n(x)} <small class="muted">${pct(x, V)}</small></b></li>${DETAILED.includes(k)
+        ? `<li class="vis-detail"><ul>${rows.map(([t, c]) => `<li><span>${esc(t)}</span><b>${n(c)}</b></li>`).join("")}${older > 0 ? `<li class="muted"><span>Counted before details were kept</span><b>${n(older)}</b></li>` : ""}</ul>${k === "error" ? `<button type="button" class="linkbtn" data-admview="health">See where each error happened</button>` : ""}</li>` : ""}`;
+    }).join("")}</ol><p class="muted vis-of">% of visits</p>` : `<p class="muted">No data yet.</p>`}</section>`;
   const tour = d.funnel.find((r) => r.step === "tourSent")?.all || 0;
   const ended = d.exits.reduce((a, x) => a + x.n, 0);
   const maxDay = Math.max(1, ...d.byDay.map((x) => x.visits));
@@ -3616,9 +3630,9 @@ async function renderVisits() {
       ${d.exits.map((x) => `<tr${x.why !== "none" ? ` class="vis-flag"` : ""}><td>${esc(SCREENS[x.screen] || x.screen)}</td><td>${esc(WHY[x.why] || x.why)}</td><td><b>${n(x.n)}</b></td><td>${pct(x.n, ended)}</td></tr>`).join("")}
       </tbody></table></div>` : `<p class="muted">No data yet.</p>`}</section>
     <div class="ins-grid">
-      ${table("Problems during visits", d.signals.map(([k, x]) => [SIGNALS[k] || k, x]), "Things that went wrong or got in the way, once per visit.")}
+      ${problems}
       ${table("Other things people did", d.other.map((r) => [STEPS[r.step] || r.step, r.all]))}
-      ${table("How fast the first homes showed", d.loads.map(([k, x]) => [LOADS[k] || k, x]), "From opening the page to the first homes on screen, once per visit.", d.loads.reduce((a, [, x]) => a + x, 0), "of timed visits")}
+      ${table("How fast the first homes showed", d.loads.map(([k, x]) => [LOADS[k] || k, x]), "From opening the page to the first homes on screen, once per visit. Visits that started on Look up, Saved or another page aren't timed.", d.loads.reduce((a, [, x]) => a + x, 0), "of timed visits")}
       ${table("How visits started", d.sources.map(([k, x]) => [SOURCES[k] || k, x]), "Only the kind of site a visitor came from is kept, never its address.")}
       ${table("First screen", d.entries.map(([k, x]) => [SCREENS[k] || k, x]))}
     </div>`;

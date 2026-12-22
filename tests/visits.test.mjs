@@ -33,9 +33,9 @@ test("a visit's steps, problems, end and load time are counted; unknown names ar
     entry: "search", source: "search", load: "ok", exit: { screen: "listing", why: "none" } }, { userAgent: PHONE }), true);
   // The same visit comes back, opens the tour form and leaves with it open: its first end is taken back.
   assert.equal(await J.recordVisit({ kind: "journey", device: "phone", steps: ["tourOpen"], exit: { screen: "listing", why: "tourForm" }, undo: { screen: "listing", why: "none" } }, { userAgent: PHONE }), true);
-  assert.equal(await J.recordVisit({ kind: "journey", device: "computer", steps: ["arrive"], entry: "search", source: "direct", load: "left", exit: { screen: "search", why: "loading" } }, { userAgent: PC }), true);
+  assert.equal(await J.recordVisit({ kind: "journey", device: "computer", steps: ["arrive"], entry: "search", source: "direct", load: "quit", exit: { screen: "search", why: "loading" } }, { userAgent: PC }), true);
   // That one came back after all: "left before homes showed" and its end are taken back.
-  assert.equal(await J.recordVisit({ kind: "journey", device: "computer", steps: ["results"], undoLoad: "left", exit: { screen: "search", why: "none" }, undo: { screen: "search", why: "loading" } }, { userAgent: PC }), true);
+  assert.equal(await J.recordVisit({ kind: "journey", device: "computer", steps: ["results"], undoLoad: "quit", exit: { screen: "search", why: "none" }, undo: { screen: "search", why: "loading" } }, { userAgent: PC }), true);
   const s = await J.visitSummary(7);
   assert.deepEqual(s.visits, { all: 2, phone: 1, computer: 1 });
   assert.deepEqual(s.funnel.map((r) => [r.step, r.all]), [["arrive", 2], ["results", 2], ["listing", 1], ["tourOpen", 1], ["tourSent", 0]]);
@@ -60,6 +60,21 @@ test("automated browsers and junk are left out; take-backs never go below zero",
   assert.deepEqual(s.loads, [["ok", 1]]);
   assert.equal(s.visits.all, 2);
   assert.equal(s.exits.some((x) => x.why === "signin"), false);
+});
+
+test("problems keep what they were, masked and with the browser; old load counts aren't shown", async () => {
+  const send = (o) => J.recordVisit({ kind: "journey", device: "phone", ...o }, { userAgent: PHONE });
+  await send({ signals: ["error"], details: { error: "Load failed for me@example.com 5615550199", slow: "not a problem of this visit" } });
+  await send({ signals: ["error", "slow"], details: { error: "Load failed for me@example.com 5615550199", slow: "7 s, first visit" } });
+  await send({ signals: ["slow"], details: { slow: { a: 1 } } });
+  assert.equal(await send({ load: "left" }), false);
+  const d = (await J.visitSummary(7)).details;
+  assert.deepEqual(d.error, [["Load failed for [email] # · Safari (phone)", 2]]);
+  assert.deepEqual(d.slow, [["7 s, first visit · Safari (phone)", 1]]);
+  for (let i = 0; i < 60; i++) await send({ signals: ["zero"], details: { zero: `${i}+ beds` } });
+  const s = await J.visitSummary(7);
+  assert.equal(s.details.zero.length, 10);
+  assert.equal(s.signals.find(([k]) => k === "zero")[1], 61);
 });
 
 test("the browser only sends names from the shared list, and the privacy page describes the counts", () => {
