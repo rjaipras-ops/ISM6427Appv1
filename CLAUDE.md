@@ -41,7 +41,13 @@ own phone before a batch goes live.
 
 ## Pending for the next deploy
 
-Nothing yet.
+- "Open house this week" works: open houses read from the feed's OpenHouse list once an hour with the sync
+  (netlify/lib/openhouses.mjs, js/openhouse.js; no index re-pull), day and time on cards and listing pages in the home's
+  own time zone, only times (never the agent's remarks). Homes show within about an hour of the deploy.
+- The home page no longer jumps on phones while homes load (places held for the MLS line, count, filter chips and cards;
+  layout shift 0.74 to about 0).
+- Listings with no city from the MLS show their county, or just the ZIP, instead of ", ," (js/place.js; never a guessed
+  city; page addresses unchanged).
 
 Not a site change (already active, no deploy needed): the daily site check on GitHub
 (.github/workflows/site-check.yml) runs the smoke test against itoured.com at 11:23 UTC, opens or updates a
@@ -62,8 +68,6 @@ js/adtags-page.js for the city, review and information pages): tells Google "Pos
 search or contact details: hideTitle() makes document.title answer "iToured". Off with Global Privacy Control, for admin
 devices, previews, European time zones and "Turn off ad measurement" on the privacy page. Enhanced conversions must stay
 OFF in Google Ads. No Google Analytics. Reddit's pixel stays off unless REDDIT_PIXEL_ID is set in Netlify.
-Known, not fixed: "Open house this week" always finds 0 homes (normalize.mjs sets OpenHouse: null); the home page jumps on
-phones when homes load (.home-about, layout shift about 0.7); listings with no city have titles like "Street, , FL".
 Before that, Dec 22 2026: costs read from the description (club joining fee in Cash needed to buy, lot rent in the
 monthly cost; index schema 11 re-pull: it restarted the unfinished schema 10 one and takes about 6 hours at one run every
 5 minutes, about 800 listings a run; the "about 20 minutes" estimated for earlier re-pulls was wrong), auction badge, opening bid note and passed auction date, floor

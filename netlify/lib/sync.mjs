@@ -21,6 +21,7 @@ import { toRow, INDEX_FIELDS, INDEX_FLAGS } from "./index-format.mjs";
 const NOPIN_BIT = 1 << INDEX_FLAGS.indexOf("NoPin");
 import { warmParcels } from "./detail.mjs";
 import { isWrongPoint, CHECKS_KEY } from "./geocheck.mjs";
+import { refreshOpenHouses, OPEN_EVERY_MS, OPEN_KEY } from "./openhouses.mjs";
 
 const OVERLAP_MS = 5 * 60 * 1000;
 const INDEX_LAT = INDEX_FIELDS.indexOf("Latitude"), INDEX_LNG = INDEX_FIELDS.indexOf("Longitude");
@@ -81,7 +82,7 @@ export async function runSync({ budgetMs, force = false, reason = "scheduled" } 
 
   if (cfg.mock) {
     log("MOCK MODE: SPARK_API_BEARER_TOKEN is not set. Serving sample listings; no MLS data is being fetched.");
-    const { mockRecords } = await import("./mock.mjs");
+    const { mockRecords, mockOpenHouses } = await import("./mock.mjs");
     const now = new Date().toISOString();
     const index = {};
     for (const rec of mockRecords()) {
@@ -92,6 +93,7 @@ export async function runSync({ budgetMs, force = false, reason = "scheduled" } 
     for (const rec of mockRecords()) if (index[String(rec.ListingKey)]) await remarks.set(String(rec.ListingKey), searchText(rec));
     await remarks.flush();
     await setIndex(index);
+    await setJSON(OPEN_KEY, { at: now, homes: mockOpenHouses(index) });
     state = {
       ...state, mode, phase: "idle", next: null, lastSyncTimestamp: now, initialCompletedAt: state.initialCompletedAt || now,
       lastReconcileAt: now, activeCount: Object.keys(index).length, version: (state.version || 0) + 1,
@@ -191,8 +193,19 @@ export async function runSync({ budgetMs, force = false, reason = "scheduled" } 
     await setJSON("reconcile-keys", [...seen]);
   }
 
+  // Open houses: the whole list, at most once an hour, when this run has time to spare (openhouses.mjs).
+  let openChanged = false;
+  if (!error && !(Date.now() - Date.parse(state.openHousesAt || 0) < OPEN_EVERY_MS) && hardDeadline - Date.now() > 6000) {
+    try {
+      const oh = await refreshOpenHouses(index, { deadline: hardDeadline });
+      openChanged = oh.changed;
+      state.openHousesAt = new Date().toISOString();
+      log(`open houses: ${Object.keys(oh.homes).length} listings`);
+    } catch (e) { log("open houses not read:", e.message); } // the next run tries again; ended ones stop showing by themselves
+  }
+
   state.activeCount = Object.keys(index).length;
-  if (stats.upserted || stats.removed || finished) state.version = (state.version || 0) + 1;
+  if (openChanged || stats.upserted || stats.removed || finished) state.version = (state.version || 0) + 1;
   state.lastRun = {
     startedAt: new Date(started).toISOString(), finishedAt: new Date().toISOString(), reason, phase,
     completedPhase: finished, ...stats, ms: Date.now() - started, error,

@@ -55,3 +55,7 @@
   and a condo or AssociationYN true. Both fields are in RESO_SELECT; they fill in with the schema 9 re-pull.
 - Wrong-map-point listings are no longer removed: the sync sets the NoPin index flag and detail.mjs returns listing.NoPin.
   The browser keeps them off the map and out of location filters (js/filters.js); a place search finds them.
+- Open houses (Dec 22, 2026): `/OpenHouse` works with our key: about 700 records on 400 listings, one page of 1,000,
+  3 seconds. Times are UTC (`OpenHouseStartTime`, `OpenHouseEndTime`); there is no OpenHouseDate. A few dates are typing
+  mistakes (years away), so netlify/lib/openhouses.mjs keeps 90 days, 12 hours at most, starting 7 am to 8 pm local.
+- About 460 active listings have `City` null; the county is usually filled ("Other" on some). The site shows the county.

@@ -68,3 +68,6 @@ worth confirming the placement with BeachesMLS.
     records only) show them? (c) Is the field set by the seller on the listing input form, and what is its default? (d) May reviews of an
     opted-out home be collected while it is listed (shown nowhere) and published only after it leaves the market? The
     rule's wording turns off the feature that "allows third-parties to write" reviews, not only their display.
+15. (Dec 22, 2026) Open houses: the IDX feed's OpenHouse list (all "Public") is shown as day and time only, on the listing's
+    card and page. Agents' open house remarks are not shown (they may hold gate codes or phone numbers). Any rule on how
+    open houses must be displayed, or on showing the remarks?

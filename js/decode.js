@@ -2,6 +2,8 @@
 // (js/store.js) and by the server when it applies an ad link's filters (netlify/functions/idx-listings.mjs), so both
 // start from exactly the same homes.
 import { checkLot } from "./lotsize.js";
+import { addressOf } from "./place.js";
+import { openHouseFrom } from "./openhouse.js";
 
 const MIN_HOME_PRICE = 10000;
 const MIN_LAND_PRICE = 5000; // South Florida land under $5,000 is a lease or a typo ("$1,500 for 2 acres in Miami")
@@ -61,9 +63,9 @@ export function decodeIndex(data) {
     l.Source = "mls";
     l.ListingKey = l.ListingId;
     l.StateOrProvince = "FL";
-    l.UnparsedAddress = l.AddressHidden ? `${l.City}, FL ${l.PostalCode}` : `${l.StreetAddress}, ${l.City}, FL ${l.PostalCode}`;
+    l.UnparsedAddress = addressOf(l);
     l.PricePerSqFt = l.LivingArea ? Math.round(l.ListPrice / l.LivingArea) : 0;
-    l.demo.OpenHouse = null;
+    l.demo.OpenHouse = data.openHouses?.[l.ListingId] ? openHouseFrom(data.openHouses[l.ListingId], l.County) : null;
     // Unknown beds/baths are null (a multi-family "0 beds" or any home's "0 baths" means missing).
     if (l.PropertyType === "Land") { l.BedroomsTotal = null; l.BathroomsTotalInteger = null; }
     else {

@@ -213,6 +213,8 @@ code { background: var(--line-2); padding: 1px 5px; border-radius: 4px; font-siz
 
 .chips { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 6px; }
 .chips:empty { display: none; }
+.has-search .chips:empty { display: block; height: 27px; }
+.has-search .list-pitch { display: none; } /* a search link: the chips are about to appear */
 .chip {
   display: inline-flex; align-items: center; gap: 6px;
   background: var(--line-2); border: 0; border-radius: 999px; padding: 4px 6px 4px 12px;
@@ -263,6 +265,9 @@ code { background: var(--line-2); padding: 1px 5px; border-radius: 4px; font-siz
 }
 .badge-new { background: var(--brand); color: #fff; }
 .badge-reduced { background: var(--accent); color: #fff; }
+.open-house { background: #fff; border: 1.5px solid var(--line); border-radius: var(--radius); padding: 12px 18px; margin: 16px 0 6px; }
+.open-house ul { list-style: none; margin: 4px 0; padding: 0; display: flex; flex-wrap: wrap; gap: 4px 18px; }
+.open-house li { font-weight: 600; }
 .badge-open { background: #fff; color: var(--brand-ink); }
 .badge-pending { background: #3d4a55; color: #fff; }
 .save-btn {
@@ -528,7 +533,7 @@ body.dock-open .mobile-map-btn, body.dock-open .asst-bubble { display: none; }
 .share-btn { display: inline-flex; align-items: center; gap: 6px; min-height: 40px; padding: 0 14px; border: 1px solid var(--line); border-radius: 999px; background: var(--card); color: var(--ink); font: inherit; font-weight: 600; font-size: 14px; cursor: pointer; }
 .share-btn:hover { border-color: var(--brand); color: var(--brand-ink); }
 .share-ico { display: inline-flex; }
-.list-tools { display: flex; align-items: center; gap: 10px; }
+.list-tools { display: flex; align-items: center; gap: 10px; min-height: 40px; }
 .about-actions .share-btn { border-radius: var(--radius-sm); }
 .share-body h2 { margin: 0 0 4px; }
 .share-what { margin: 0 0 12px; }
@@ -1625,7 +1630,7 @@ mark.hl-m { background: var(--hl); color: inherit; border-radius: 3px; padding: 
 .gal-nopin b { display: block; font-size: 16px; color: var(--ink); margin-bottom: 6px; }
 .nopin-tag { background: #eef1f4; color: #47525e; }
 /* Only the first homes are loaded (the full listings file is on its way) */
-.cards-wait { grid-column: 1 / -1; padding: 28px 8px; color: var(--ink-2); font-size: 15px; text-align: center; }
+.cards-wait { grid-column: 1 / -1; min-height: 100vh; padding: 28px 8px; color: var(--ink-2); font-size: 15px; text-align: center; }
 
 /* Small phones (iPhone SE): five-option rows like Days on market fit without the Filters panel scrolling sideways. */
 @media (max-width: 360px) { .seg button { flex: 1 1 auto; min-width: 0; padding: 7px 3px; font-size: 13px; letter-spacing: -.01em; white-space: normal; line-height: 1.15; } }

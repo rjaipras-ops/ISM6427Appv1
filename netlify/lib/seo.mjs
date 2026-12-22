@@ -10,6 +10,7 @@
 // of the sitemap; listings not displayable on the internet never reach the index at all.
 
 import { checkLot } from "../../js/lotsize.js";
+import { addressOf, hasCity } from "../../js/place.js";
 import { readIndex as getIndex, indexTag } from "./store.mjs";
 import { allReviews, statusOf, reviewHomeKey, offList, isOff, waiting } from "./reviews.mjs";
 import { getSettings } from "./moderation.mjs";
@@ -35,7 +36,7 @@ export function rowToListing(key, row) {
     const v = Boolean(flags & (1 << bit));
     if (b) l.demo[b] = v; else l[a] = v;
   });
-  l.Address = l.AddressHidden ? `${l.City}, FL ${l.PostalCode}` : `${l.StreetAddress}, ${l.City}, FL ${l.PostalCode}`;
+  l.Address = addressOf(l);
   return l;
 }
 
@@ -104,7 +105,7 @@ function describe(l) {
   if (l.LivingArea) parts.push(`${Number(l.LivingArea).toLocaleString("en-US")} sq ft`);
   else if (l.demo?.LotSizeSquareFeet) parts.push(`${+(l.demo.LotSizeSquareFeet / 43560).toFixed(2)} acre`);
   const kind = (l.PropertyType || "home").toLowerCase();
-  return `${parts.join(", ")} ${kind} for sale in ${l.City}, FL ${l.PostalCode}${l.Neighborhood && l.Neighborhood !== l.City ? ` (${l.Neighborhood})` : ""}, listed at ${money(l.ListPrice)}.`;
+  return `${parts.join(", ")} ${kind} for sale in ${addressOf(l, { street: false })}${l.Neighborhood && l.Neighborhood !== l.City ? ` (${l.Neighborhood})` : ""}, listed at ${money(l.ListPrice)}.`;
 }
 
 /** Full HTML for a listing page: the app's index.html with SEO head tags and a readable summary. */
@@ -130,7 +131,7 @@ export function renderListingPage(appHtml, l, { canonical, reviews = [] }) {
     offers: { "@type": "Offer", price: l.ListPrice, priceCurrency: "USD", availability: "https://schema.org/InStock" },
     about: {
       "@type": TYPE_SCHEMA[l.PropertyType] || "SingleFamilyResidence",
-      address: { "@type": "PostalAddress", streetAddress: l.AddressHidden ? undefined : l.StreetAddress, addressLocality: l.City, addressRegion: "FL", postalCode: l.PostalCode, addressCountry: "US" },
+      address: { "@type": "PostalAddress", streetAddress: l.AddressHidden ? undefined : l.StreetAddress, addressLocality: hasCity(l) ? l.City : undefined, addressRegion: "FL", postalCode: l.PostalCode, addressCountry: "US" },
       numberOfRooms: l.BedroomsTotal || undefined,
       floorSize: l.LivingArea ? { "@type": "QuantitativeValue", value: l.LivingArea, unitCode: "FTK" } : undefined,
       geo: l.NoPin ? undefined : { "@type": "GeoCoordinates", latitude: l.Latitude, longitude: l.Longitude }, // wrong MLS point: left out

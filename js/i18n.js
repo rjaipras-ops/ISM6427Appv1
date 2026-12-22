@@ -188,7 +188,7 @@ export const ES = {
   "The state's statewide parcel data doesn't list this unit separately, so its values and tax estimate aren't shown here. The county's own records for this unit:":
     "Los datos estatales de parcelas no listan esta unidad por separado, así que sus valores y el estimado de impuestos no se muestran aquí. Los registros del condado para esta unidad:",
   "County records are slow right now. Still trying…": "Los registros del condado están lentos ahora mismo. Seguimos intentando…",
-  "Sending…": "Enviando…", "Loading all homes…": "Cargando todas las casas…", "Check with the listing agent": "Consulte con el agente del anuncio", "Listing details are typed in by the listing agent. See something else wrong?": "Los datos del anuncio los escribe el agente del anuncio. ¿Ve algo más que esté mal?", "Not on the map": "No está en el mapa", "Not given": "No indicada",
+  "Sending…": "Enviando…", "Loading all homes…": "Cargando todas las casas…", "Loading listings…": "Cargando anuncios…", "Times come from the listing agent. Check before you go.": "Los horarios los da el agente del anuncio. Confirme antes de ir.", "Check with the listing agent": "Consulte con el agente del anuncio", "Listing details are typed in by the listing agent. See something else wrong?": "Los datos del anuncio los escribe el agente del anuncio. ¿Ve algo más que esté mal?", "Not on the map": "No está en el mapa", "Not given": "No indicada",
   "The map location in this listing doesn't match its address, so this home isn't on the map, and its flood zone, schools and nearby places aren't shown.": "La ubicación en el mapa de este anuncio no coincide con su dirección, así que esta casa no aparece en el mapa y no se muestran su zona de inundación, escuelas ni lugares cercanos.",
   "The map location in this listing doesn't match its address, so the map, flood zone, schools and nearby places are left off. Open the address in Google Maps, or ask the listing agent.": "La ubicación en el mapa de este anuncio no coincide con su dirección, así que no se muestran el mapa, la zona de inundación, las escuelas ni los lugares cercanos. Abra la dirección en Google Maps o pregunte al agente del anuncio.",
   "Condos have an association, but this listing doesn't give the HOA fee. The monthly cost estimate leaves it out.": "Los condominios tienen asociación, pero este anuncio no indica la cuota de HOA. El costo mensual estimado no la incluye.",
@@ -388,6 +388,7 @@ const COUNT_NOTES = {
 };
 const LEVEL_ES = { Visitor: "Visitante", Scout: "Explorador", Contributor: "Colaborador", "Top Reviewer": "Reseñador destacado" };
 export const PATTERNS = [
+  [/^Open (today|\S+) (\d.*[ap]m)$/, (m, day, t) => `Casa abierta ${day === "today" ? "hoy" : day} ${t}`],
   [/^See ([\d,]+) homes?$/, (m, n) => `Ver ${n} ${n === "1" ? "casa" : "casas"}`],
   [/^([\d,]+) homes?$/, (m, n) => `${n} ${n === "1" ? "casa" : "casas"}`],
   // the result count with its extra notes, e.g. "57041 homes · 22 with tour reviews"

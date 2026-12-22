@@ -597,6 +597,7 @@ export async function loadFeed() {
   const res = await fetch("data/listings.json");
   if (!res.ok) throw new Error(`Could not load listings (${res.status})`);
   const data = await res.json();
+  for (const l of data.listings) l.demo.OpenHouse = null; // (their dates are made up)
   return { mode: "demo", lastSyncTimestamp: data.generated, version: 0, listings: data.listings };
 }
 

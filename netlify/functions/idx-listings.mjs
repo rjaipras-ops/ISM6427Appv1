@@ -9,6 +9,7 @@ import { runSync } from "../lib/sync.mjs";
 import { idxConfig } from "../lib/config.mjs";
 import { INDEX_FIELDS, INDEX_FLAGS } from "../lib/index-format.mjs";
 import { searchRemarks, searchRemarksAny } from "../lib/remarks.mjs";
+import { savedOpenHouses } from "../lib/openhouses.mjs";
 import { mortgageRate } from "../lib/rates.mjs";
 import { decodeIndex } from "../../js/decode.js";
 import { defaults, fromQuery, matches, sortListings, starterQuery, setPhraseKeys, PHRASE_FILTERS, MOTIVATED_PHRASES } from "../../js/filters.js";
@@ -66,7 +67,7 @@ export async function filteredStarter(m, search, { rate = mortgageRate, n = STAR
   const f = fromQuery(search), filters = starterQuery(f);
   if (!filters) return null;
   const summaries = {};
-  const listings = (m.listings ||= decodeIndex({ fields: m.head.fields, flags: m.head.flags, rows: m.rows }));
+  const listings = (m.listings ||= decodeIndex({ fields: m.head.fields, flags: m.head.flags, rows: m.rows, openHouses: m.openHouses }));
   const rowOf = (m.rowOf ||= new Map(m.rows.map((r) => [r[COL("ListingId")], r])));
   for (const l of listings) if (m.reviewed?.has(l.ListingId) && !l.CommentsOff) summaries[l.ListingId] = { count: 1, avg: 0 };
   // The page estimates payments with this week's average rate unless the visitor picked one.
@@ -125,8 +126,8 @@ export default async (req) => {
     // Netlify's CDN keeps a copy for a few minutes, so most visitors never start this function.
     "Netlify-CDN-Cache-Control": "public, durable, s-maxage=300, stale-while-revalidate=600", Vary: "Accept-Encoding" };
   if (bodyMemo?.etag !== etag) {
-    const index = current ? await getIndex() : {};
-    bodyMemo = { etag, head: {
+    const [index, openHouses] = current ? await Promise.all([getIndex(), savedOpenHouses()]) : [{}, {}];
+    bodyMemo = { etag, openHouses, head: {
       mode: cfg.mock ? "mock" : "live",
       lastSyncTimestamp: current ? state.lastSyncTimestamp : null,
       version: state.version || 0,
@@ -151,7 +152,7 @@ export default async (req) => {
       if (!r) return new Response(null, { status: 204, headers }); // the page then waits for the full file, as for any search
       ({ rows, ...extra } = r);
     } else rows = starterRows(m.rows, { reviewed: m.reviewed, id });
-    const body = Buffer.from(JSON.stringify({ ...m.head, starter: true, total: m.head.count, count: rows.length, ...extra, ...dictEncode(m.head.fields, rows) }));
+    const body = Buffer.from(JSON.stringify({ ...m.head, starter: true, total: m.head.count, count: rows.length, openHouses: Object.fromEntries(rows.map((r) => [r[COL("ListingId")], m.openHouses[r[COL("ListingId")]]]).filter((x) => x[1])), ...extra, ...dictEncode(m.head.fields, rows) }));
     // An older copy (up to 6 hours, like the copy a returning visitor's browser keeps) is sent at once while a new one
     // is made: ad clicks can be an hour apart, and the full, current file replaces these homes seconds later.
     headers["Netlify-CDN-Cache-Control"] = "public, durable, s-maxage=300, stale-while-revalidate=21600";
@@ -160,7 +161,7 @@ export default async (req) => {
   }
   if (v2) {
     if (!m.v2) {
-      const body = Buffer.from(JSON.stringify({ ...m.head, ...dictEncode(m.head.fields, m.rows) }));
+      const body = Buffer.from(JSON.stringify({ ...m.head, openHouses: m.openHouses, ...dictEncode(m.head.fields, m.rows) }));
       m.v2 = { json: body };
     }
     if (brOk) {

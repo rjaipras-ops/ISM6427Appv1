@@ -1,5 +1,6 @@
 // Search filter model (Realtor.com-style), matching, sorting and URL sync.
 import { monthlyCost } from "./payment.js";
+import { openThisWeek } from "./openhouse.js";
 
 export const PRICE_STEPS = [0, 100e3, 150e3, 200e3, 250e3, 300e3, 350e3, 400e3, 450e3, 500e3, 600e3, 700e3, 800e3, 900e3, 1e6, 1.25e6, 1.5e6, 2e6, 3e6, 5e6, 10e6];
 export const SQFT_STEPS = [0, 750, 1000, 1250, 1500, 1750, 2000, 2500, 3000, 3500, 4000, 5000, 7500];
@@ -310,7 +311,7 @@ export function matches(l, f, summary, kwKeys, motivatedKeys) {
   if (!soldOk(l, f)) return false;
   if (f.photosMin != null && !((l.photoCount || 0) >= f.photosMin)) return false; // photo count from the MLS feed
 
-  if (f.openHouse && !d.OpenHouse) return false;
+  if (f.openHouse && !openThisWeek(d.OpenHouse)) return false;
   if (f.priceReduced && !d.PriceReduced) return false;
   if (need("newConstruction") && !d.NewConstructionYN) return false;
   // Type of sale: the kinds ticked are shown (a home of any one of them); "Hide auctions" leaves auctions out.
@@ -512,7 +513,7 @@ export function chipsFor(f) {
   if (f.photosMin != null) add(`${f.photosMin}+ photos`, { photosMin: null });
   if (f.soldFrom != null || f.soldTo != null) add(`${f.soldMode === "hide" ? "Not last sold" : "Last sold"} ${soldRange(f)}`, { soldFrom: null, soldTo: null, soldMode: "" });
   const flags = {
-    openHouse: "Open house", priceReduced: "Price reduced", newConstruction: "New construction",
+    openHouse: "Open house this week", priceReduced: "Price reduced", newConstruction: "New construction",
     foreclosure: "Foreclosure", shortSale: "Short sale", auction: "Auctions", hideAuction: "No auctions", virtualTour: "Virtual tour", hideSenior: "No 55+", seniorOnly: "55+ communities",
     noPool: "No pool", petsOk: "Description: pets allowed", rentalsOk: "Description: rentals allowed", assumable: "Description: assumable loan",
     pool: "Pool", waterfront: "Waterfront", view: "View", fireplace: "Fireplace", centralAir: "Central air",

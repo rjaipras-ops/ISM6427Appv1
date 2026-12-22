@@ -33,6 +33,7 @@
     var m = location.hash.match(/^#\/home\/([\w-]+)/) || location.pathname.match(/^\/homes\/(\w+)/), started = false, answered = false;
     // The search in the address (an ad or shared link), without ad tracking parameters (js/visits.js withoutTracking).
     var q = m ? "" : location.search.slice(1).split("&").filter(function (p) { return p && !/^(utm_\w+|gclid|gbraid|wbraid|gclsrc|gad_\w+|dclid|rdt_cid|ad_device|ad_loc|fbclid|msclkid|ttclid|srsltid|_gl)(=|$)/i.test(p); }).join("&");
+    if (q) document.documentElement.classList.add("has-search"); // holds the place of the filter chips (js/app.js renderResults)
     window.__itStart = fetch("/api/idx/starter" + (m ? "?id=" + encodeURIComponent(m[1]) : q ? "?" + q : ""), { headers: { Accept: "application/json" } });
     // The full file (4 MB) starts here only when the first homes aren't coming or are late; otherwise the page asks for
     // it once they're on screen, so it doesn't slow them down.
@@ -48,6 +49,8 @@
   <link rel="modulepreload" href="js/app.js" />
   <link rel="modulepreload" href="js/store.js" />
   <link rel="modulepreload" href="js/decode.js" />
+  <link rel="modulepreload" href="js/place.js" />
+  <link rel="modulepreload" href="js/openhouse.js" />
   <link rel="modulepreload" href="js/spots.js" />
   <link rel="modulepreload" href="js/filters.js" />
   <link rel="modulepreload" href="js/payment.js" />
@@ -237,7 +240,8 @@
       <div class="fan-dock" id="fanDock" role="region" aria-label="Homes in this group" hidden></div>
     </section>
     <section class="list-wrap" aria-label="Results">
-      <div class="feed-banner" id="feedBanner" hidden></div>
+      <!-- These hold their place while the homes load, so nothing jumps when they arrive. -->
+      <div class="feed-banner feed-live" id="feedBanner"><img class="mls-logo" src="assets/beachesmls-logo.jpg" alt="BeachesMLS"> <span>Loading listings…</span></div>
       <div class="recent-strip" id="recentStrip" hidden></div>
       <section class="recent-reviews" id="recentReviews" aria-labelledby="recentReviewsTitle" hidden></section>
       <div class="group-bar" id="groupBar" hidden><span id="groupBarText"></span><button type="button" class="group-full" id="groupFull">Return to full list</button></div>
@@ -245,7 +249,7 @@
       <div class="list-head">
         <div>
           <h1 class="list-title" id="listTitle">South Florida homes for sale</h1>
-          <p class="muted" id="resultCount"></p>
+          <p class="muted" id="resultCount">Loading all homes…</p>
         </div>
         <div class="list-tools">
           <button class="share-btn save-search" type="button" id="saveSearchBtn" aria-pressed="false" hidden><span class="share-ico"></span><span class="share-txt">Save search</span></button>
@@ -266,7 +270,7 @@
           </label>
         </div>
       </div>
-      <div class="cards" id="cards"></div>
+      <div class="cards" id="cards"><div class="cards-wait"><span class="nl-spin" aria-hidden="true"></span></div></div>
       <div class="empty" id="empty" hidden>
         <h2>No homes match these filters</h2>
         <p>Try widening the price range or removing a feature.</p>

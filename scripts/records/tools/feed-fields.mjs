@@ -11,6 +11,21 @@ import { idxConfig, ACTIVE } from "../../../netlify/lib/config.mjs";
 
 const cfg = idxConfig();
 if (cfg.mock) throw new Error("SPARK_API_BEARER_TOKEN is not set");
+// KIND=openhouse-read: runs the site's own open house reader on the live feed and the live listings. Counts only.
+if (process.env.KIND === "openhouse-read") {
+  process.env.IDX_CACHE_DIR = `${process.env.RUNNER_TEMP || "/tmp"}/openhouse-check`;
+  const { refreshOpenHouses } = await import("../../../netlify/lib/openhouses.mjs");
+  const { decodeIndex } = await import("../../../js/decode.js");
+  const { openThisWeek } = await import("../../../js/openhouse.js");
+  const live = await (await fetch("https://itoured.com/api/idx/listings")).json();
+  const id = live.fields.indexOf("ListingId"), t0 = Date.now();
+  const { homes } = await refreshOpenHouses(Object.fromEntries(live.rows.map((r) => [r[id], r])), { deadline: Date.now() + 60000 });
+  console.log(`Read in ${((Date.now() - t0) / 1000).toFixed(1)} s: ${Object.keys(homes).length} homes on the site, ${Object.values(homes).flat().length} open houses, ${JSON.stringify(homes).length} bytes`);
+  const l = decodeIndex({ ...live, openHouses: homes });
+  const hours = {}; for (const x of l) { const w = openThisWeek(x.demo.OpenHouse); if (w) { const h = new Intl.DateTimeFormat("en-US", { timeZone: x.demo.OpenHouse.tz, hour: "numeric" }).format(w.s); hours[h] = (hours[h] || 0) + 1; } }
+  console.log(`This week: ${Object.values(hours).reduce((a, b) => a + b, 0)}; local start hours: ${JSON.stringify(hours)}`);
+  process.exit(0);
+}
 // KIND=openhouse: is the feed's OpenHouse resource open to our key, how many are upcoming, and which fields are filled?
 // KIND=nocity: what do listings with no city have instead? Both print counts, field names and pick-list words only.
 if (process.env.KIND === "openhouse" || process.env.KIND === "nocity") {

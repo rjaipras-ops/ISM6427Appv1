@@ -5,6 +5,7 @@
 //
 // The `demo` object name is kept for compatibility with js/filters.js, which reads
 // filterable details from it. For MLS listings it holds real MLS values (Source: "mls").
+import { addressOf } from "../../js/place.js";
 import { hasBigUpfrontFee, lotRent, describedAsCondo } from "../../js/remarks.js";
 
 const PHOTO_SIZES_LARGE = ["Uri1600", "Uri1280", "Uri2048", "Uri1024", "UriLarge"];
@@ -142,6 +143,7 @@ export function normalizeListing(rec, { syncedAt } = {}) {
     : [rec.StreetNumber, rec.StreetName, rec.UnitNumber && `#${rec.UnitNumber}`].filter(Boolean).join(" ");
   const city = titleCase(rec.City);
   const county = String(rec.CountyOrParish || "").replace(/\s+county$/i, "");
+  const where = addressOf({ City: city, County: county }, { street: false, state: rec.StateOrProvince || "FL", zip: false }); // no city given: its county
   const photos = normalizePhotos(rec);
   const price = Number(rec.ListPrice) || 0;
   const living = Number(rec.LivingArea) || 0;
@@ -160,7 +162,7 @@ export function normalizeListing(rec, { syncedAt } = {}) {
     MlsNumber: rec.ListingId ? String(rec.ListingId) : null,
     Source: "mls",
     ListPrice: price,
-    UnparsedAddress: showAddress ? `${titleCase(street)}, ${city}, ${rec.StateOrProvince || "FL"} ${rec.PostalCode || ""}`.trim() : `Address withheld, ${city}, ${rec.StateOrProvince || "FL"}`,
+    UnparsedAddress: showAddress ? `${titleCase(street)}, ${where} ${rec.PostalCode || ""}`.trim() : `Address withheld, ${where}`,
     StreetAddress: showAddress ? titleCase(street) : "Address withheld",
     AddressHidden: !showAddress,
     // The seller said no to consumer comments and reviews on this listing (IDX rule): no tour reviews shown.
@@ -203,7 +205,6 @@ export function normalizeListing(rec, { syncedAt } = {}) {
       // Condos always have an association; a townhouse or house whose listing says it has one. No fee given → unknown.
       HoaMissing: !hoaFee(rec) && (type === "Condo" || yes(rec.AssociationYN)),
       ArchitecturalStyle: list(rec.ArchitecturalStyle) || null,
-      OpenHouse: null,
       TaxAnnualAmount: Number(rec.TaxAnnualAmount) || null,
       PoolPrivateYN: yes(rec.PoolPrivateYN),
       WaterfrontYN: yes(rec.WaterfrontYN),

@@ -40,6 +40,17 @@ function sampleMedia(l) {
 
 const SUBTYPE = { "Single Family": "SingleFamilyResidence", Condo: "Condominium", Townhouse: "Townhouse", "Multi-Family": "Duplex", "Mobile/Manufactured": "ManufacturedHome" };
 
+/** Sample open houses (test mode): some this week, a few on two days, a few only after that. */
+export function mockOpenHouses(index) {
+  const homes = {}, day = Math.floor(Date.now() / 864e5) * 1440;
+  Object.keys(index).forEach((k, i) => {
+    if (i % 9) return;
+    const at = (d, h, len) => [day + d * 1440 + h * 60, day + d * 1440 + (h + len) * 60]; // (UTC: 17:00 is noon in Florida)
+    homes[k] = i % 4 === 3 ? [at(12, 18, 3)] : i % 2 ? [at(1 + (i % 5), 17, 3), at(2 + (i % 5), 16, 2.5)] : [at(1 + (i % 5), 18, 3)];
+  });
+  return homes;
+}
+
 /** Sample listings as RESO Property records (with $expand=Media). */
 export function mockRecords() {
   const now = new Date().toISOString();

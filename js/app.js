@@ -7,6 +7,8 @@ import {
   PHRASE_FILTERS, setPhraseKeys, phraseKeysLoaded, searchChecks, keywordTerms, OPT_KEYS, optKeys, optScore, floorInfo,
   parseLot, fmtLotInput, starterQuery, addrNorm,
 } from "./filters.js";
+import { addressOf, placeOf } from "./place.js";
+import { openThisWeek, upcoming, slotDay, slotTime } from "./openhouse.js";
 import { monthlyCost, parseMoney, PAY_DEFAULTS } from "./payment.js";
 import { dataIssues, dataIssueCounts } from "./datacheck.js";
 import { upfrontFees, lotRent, openingBid } from "./remarks.js";
@@ -34,7 +36,6 @@ const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "
 const fmt$ = (n) => "$" + Math.round(n).toLocaleString("en-US");
 const fmtN = (n) => Math.round(n).toLocaleString("en-US");
 const fmtDate = (iso) => new Date(iso + (iso.length === 10 ? "T12:00:00" : "")).toLocaleDateString(LOCALE, { month: "short", day: "numeric", year: "numeric" });
-const weekday = (iso) => new Date(iso + "T12:00:00").toLocaleDateString(LOCALE, { weekday: "short", month: "short", day: "numeric" });
 const stars = (v, size = "") => {
   const full = Math.round(v * 2) / 2;
   let s = "";
@@ -59,7 +60,7 @@ document.addEventListener("click", (e) => {
   if (kind === "listing") {
     const l = S.byId?.get(b.dataset.id);
     if (!l) return;
-    const where = l.AddressHidden ? `${l.City}, FL` : `${l.StreetAddress}, ${l.City}`;
+    const where = l.AddressHidden ? addressOf(l, { zip: false }) : [l.StreetAddress, placeOf(l)].filter(Boolean).join(", ");
     const path = listingHref(l);
     share({
       title: `${fmt$(l.ListPrice)} · ${where}`,
@@ -110,6 +111,7 @@ const S = {
 /* ---------------- boot ---------------- */
 init().catch((e) => {
   console.error(e);
+  $("#feedBanner").hidden = true; $("#resultCount").textContent = "";
   $("#cards").innerHTML = `<div class="empty"><h2>Couldn't load listings</h2><p>${esc(e.message)}. If you opened index.html directly, serve the folder instead (e.g. <code>npx serve .</code>).</p></div>`;
 });
 
@@ -1646,7 +1648,7 @@ function stackPopupHTML(m) {
     <div class="stack-list">${homes.map((l) => `<button class="stack-row${l.demo.StandardStatus !== "Active" ? " is-pending" : ""}" type="button" data-stack-pick="${l.ListingId}">
       <span class="stack-price">${fmt$(l.ListPrice)}${S.summaries[l.ListingId] ? ' <span class="star">★</span>' : ""}${l.demo.StandardStatus !== "Active" ? ' <span class="stack-pend">Pending</span>' : ""}</span>
       <span class="stack-facts facts">${factsHTML(l, "card")}</span>
-      <span class="stack-addr">${esc(l.AddressHidden ? l.City : l.StreetAddress)}</span></button>`).join("")}</div></div>`;
+      <span class="stack-addr">${esc(l.AddressHidden ? placeOf(l) || "Florida" : l.StreetAddress)}</span></button>`).join("")}</div></div>`;
 }
 document.addEventListener("click", (e) => {
   const pick = e.target.closest("[data-stack-pick]"), back = e.target.closest("[data-stack-back]");
@@ -1729,11 +1731,12 @@ function badgesFor(l) {
   if (d.StandardStatus === "Pending") b.push(`<span class="badge badge-pending">Pending</span>`);
   else if (d.StandardStatus === "Active Under Contract") b.push(`<span class="badge badge-pending">Under contract</span>`);
   if (d.Auction) b.push(`<span class="badge badge-auction" title="Sold at auction: the price may be an opening bid">Auction</span>`);
+  const open = openThisWeek(d.OpenHouse);
+  if (open) b.push(`<span class="badge badge-open">Open ${slotDay(open, d.OpenHouse.tz, LOCALE, { short: true })} ${slotTime(open, d.OpenHouse.tz)}</span>`);
   if (d.DaysOnMarket <= 7) b.push(`<span class="badge badge-new">New · ${d.DaysOnMarket === 0 ? "today" : d.DaysOnMarket + "d"}</span>`);
   const cut = cutPct(l);
   if (d.PriceReduced || cut >= 1) b.push(`<span class="badge badge-reduced" title="Down ${cut.toFixed(1)}% from the original list price">↓ ${shortMoney(d.OriginalListPrice - l.ListPrice)}${cut >= 1 ? ` · ${Math.round(cut)}%` : ""}</span>`);
   if (l.areaDiff != null && l.areaDiff <= -10) b.push(`<span class="badge badge-below" title="Price per sq ft is ${-l.areaDiff}% below the median for ${esc(l.PropertyType)} homes in ${esc(l.areaMedian.by)}">${-l.areaDiff}% below area</span>`);
-  if (d.OpenHouse) b.push(`<span class="badge badge-open">Open ${weekday(d.OpenHouse.date).split(",")[0]}</span>`);
   return b.slice(0, 3).join("");
 }
 
@@ -2053,6 +2056,7 @@ function stopSlideCount() { clearTimeout(slideCount.timer); slideCount.timer = 0
 let cardsDrawn = false, cardsDraw = 0, optScores = new Map();
 function renderResults({ fitMap = false } = {}) {
   stopSlideCount();
+  document.documentElement.classList.remove("has-search");
   // Only the first homes are here so far: a search waits for the full file (its results need every home), unless
   // they are that search's own first homes (picked and counted by the server with the same rules).
   const ready = starterShown();
@@ -2086,7 +2090,7 @@ function renderResults({ fitMap = false } = {}) {
   // Page opening: draw the first cards now and the rest of the 200 right after the first paint (faster
   // first homes on phones). Later draws put all 200 in at once, so the browser can restore the scroll spot.
   const now = cardsDrawn ? 200 : 24, draw = ++cardsDraw;
-  cards.innerHTML = rows.slice(0, now).map((l) => cardHTML(l)).join("");
+  cards.innerHTML = !rows.length && schoolWait ? `<div class="cards-wait"><span class="nl-spin" aria-hidden="true"></span></div>` : rows.slice(0, now).map((l) => cardHTML(l)).join("");
   if (rows.length > now) requestAnimationFrame(() => setTimeout(() => {
     if (draw === cardsDraw) cards.insertAdjacentHTML("beforeend", rows.slice(now, 200).map((l) => cardHTML(l)).join(""));
   }, 0));
@@ -2149,7 +2153,7 @@ function renderRecentReviews() {
       <div class="rr-body">
         <span class="rr-stars" aria-label="${r.ratings.overall} out of 5">${"★".repeat(Math.round(r.ratings.overall))}<span>${"★".repeat(5 - Math.round(r.ratings.overall))}</span></span>
         ${r.title ? `<b class="rr-title">“${esc(r.title)}”</b>` : ""}
-        <span class="rr-addr">${fmt$(l.ListPrice)} · ${esc(l.StreetAddress || l.UnparsedAddress)}, ${esc(l.City)}</span>
+        <span class="rr-addr">${fmt$(l.ListPrice)} · ${esc([l.StreetAddress || l.UnparsedAddress, placeOf(l)].filter(Boolean).join(", "))}</span>
         ${isMls(l) ? `<span class="rr-courtesy">${mlsMark()} Courtesy of ${esc(l.ListOfficeName)}</span>` : ""}
       </div></a>`).join("")}</div>`;
 }
@@ -2387,8 +2391,10 @@ function markHomeOnMap() {
 function renderDetail(l) {
   const mls = isMls(l);
   const extra = mls ? S.details.get(l.ListingId) : null;
+  const openHouse = l.demo.OpenHouse; // (comes with the listings file, not with the details)
   if (extra) Object.assign(l, extra.fields, { Parcel: extra.parcel ?? l.Parcel });
   const d = l.demo;
+  d.OpenHouse = openHouse;
   // All reviews of this home, including ones from earlier listings (marked as such).
   const reviews = store.getReviewsForHome(l).map((r) => (r.listingId !== l.ListingId ? { ...r, earlier: true } : r));
   const s = S.summaries[l.ListingId];
@@ -2514,7 +2520,7 @@ function renderDetail(l) {
         <div class="addr-actions">
           ${l.AddressHidden ? "" : `<button class="linkbtn" type="button" data-copy-addr="${esc(l.UnparsedAddress)}">Copy address</button><span aria-hidden="true">·</span>`}
           ${l.NoPin ? "" : `<a class="linkbtn" href="#/map/${esc(l.ListingId)}">View on iToured map</a><span aria-hidden="true">·</span>`}
-          <a class="linkbtn" href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(l.AddressHidden ? `${l.City}, FL ${l.PostalCode || ""}` : l.UnparsedAddress)}" target="_blank" rel="noopener noreferrer">Open in Google Maps ↗</a>
+          <a class="linkbtn" href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(l.AddressHidden ? addressOf(l) : l.UnparsedAddress)}" target="_blank" rel="noopener noreferrer">Open in Google Maps ↗</a>
         </div>
         <div class="status-line">
           <span><span class="dot ${statusDot}"></span> ${d.StandardStatus} ${est}</span>
@@ -2523,7 +2529,7 @@ function renderDetail(l) {
         </div>
         ${sellerSignalsHTML(l)}
         ${dataCheckHTML(l)}
-        ${d.OpenHouse ? `<div class="cta-review open-house" data-f="openHouse" style="background:#fff;border:1.5px solid var(--line)"><p><b>Open house</b> · ${weekday(d.OpenHouse.date)}, ${fmtTime(d.OpenHouse.start)}–${fmtTime(addHours(d.OpenHouse.start, d.OpenHouse.durationHrs))} ${est}</p><span class="muted">Tour it, then come back to review it</span></div>` : ""}
+        ${upcoming(d.OpenHouse).length ? `<div class="open-house" data-f="openHouse"><b>Open house</b><ul>${upcoming(d.OpenHouse).map((x) => `<li>${slotDay(x, d.OpenHouse.tz, LOCALE)}, ${slotTime(x, d.OpenHouse.tz)}</li>`).join("")}</ul><small class="muted">Times come from the listing agent. Check before you go.</small></div>` : ""}
         <section class="section" id="keyfacts">
           <h2>Key facts</h2>
           <div class="keyfacts">${keyFacts.map(([k, v]) => `<div class="kf" data-f="${HL_FACT[k] || ""}"><div><small>${k}</small><strong>${v}</strong></div></div>`).join("")}</div>
@@ -2562,7 +2568,7 @@ function renderDetail(l) {
         <div class="side-card calc" id="calc"></div>
       </aside>
     </div>
-    <div class="tour-bar" id="tourBar"><div class="tour-bar-text"><b>${fmt$(l.ListPrice)}</b><span>${esc(l.AddressHidden ? l.City : `${l.StreetAddress}, ${l.City}`)}</span></div>
+    <div class="tour-bar" id="tourBar"><div class="tour-bar-text"><b>${fmt$(l.ListPrice)}</b><span>${esc([!l.AddressHidden && l.StreetAddress, placeOf(l)].filter(Boolean).join(", "))}</span></div>
       <button class="btn" type="button" id="reqTourBar">Request a tour</button></div>`;
   fitRemarks();
   requestAnimationFrame(fitRemarks); // after fonts and layout settle
@@ -3101,7 +3107,7 @@ function floodHTML(l) {
   return floodSection(l, "Flood zone (from the listing)", zone ? `${esc(zone)}${note}` : `<span class="muted">Not stated in the listing</span>`);
 }
 function floodSection(l, zoneLabel, zoneHTML) {
-  const fema = `https://msc.fema.gov/portal/search?AddressQuery=${encodeURIComponent(l.AddressHidden ? `${l.City}, FL` : l.UnparsedAddress || "")}`;
+  const fema = `https://msc.fema.gov/portal/search?AddressQuery=${encodeURIComponent(l.AddressHidden ? addressOf(l, { zip: false }) : l.UnparsedAddress || "")}`;
   const e = S.elevation?.get(l.ListingId);
   const elev = e === undefined ? `<span class="muted">Loading…</span>`
     : e === null ? `<span class="muted">Not available</span>`
@@ -3238,8 +3244,6 @@ document.addEventListener("click", async (e) => {
   try { await navigator.clipboard.writeText(b.dataset.copy); toast("Parcel number copied"); }
   catch { toast(`Parcel number: ${b.dataset.copy}`); }
 });
-const fmtTime = (hm) => { const [h, m] = hm.split(":").map(Number); return `${((h + 11) % 12) + 1}${m ? ":" + String(m).padStart(2, "0") : ""}${h < 12 ? "am" : "pm"}`; };
-const addHours = (hm, n) => { const [h, m] = hm.split(":").map(Number); return `${h + n}:${String(m).padStart(2, "0")}`; };
 
 function reviewSummaryHTML(s) {
   if (!s) return "";
@@ -3323,7 +3327,7 @@ function nearbyReviewsHTML(l) {
           <h3>Tour reviews nearby</h3>
           <p class="muted">Reviews of other homes within a quarter mile, not this one.</p>
           <ul>${items.slice(0, 3).map(({ x, s, m, r }) => `<li>
-            <a href="#/home/${esc(x.ListingId)}"><b>${esc(x.AddressHidden ? x.City : x.StreetAddress)}</b></a>
+            <a href="#/home/${esc(x.ListingId)}"><b>${esc(x.AddressHidden ? placeOf(x) || "Florida" : x.StreetAddress)}</b></a>
             <span class="muted nb-where">${where(m)}</span>
             <div class="nb-score">${stars(s.avg)} <b>${s.avg.toFixed(1)}</b> <span class="muted">(${s.count} tour${s.count > 1 ? "s" : ""})</span></div>
             <p class="nb-quote" translate="no">“${esc(r.title)}”</p>
@@ -3724,7 +3728,7 @@ document.addEventListener("click", (e) => {
 const FEATURE_LABELS = { pool: "Pool", waterfront: "Waterfront", view: "View", fireplace: "Fireplace", centralAir: "Central air", basement: "Basement",
   gated: "Gated community", solar: "Solar panels", ev: "EV charging", impactWindows: "Impact windows", boatDock: "Boat dock", oceanAccess: "Ocean access",
   golf: "Golf community", noFloodZone: "Not in a flood zone", cbs: "CBS construction", str: "Short-term rentals OK", newConstruction: "New construction",
-  priceReduced: "Price reduced", openHouse: "Open house", foreclosure: "Foreclosure", virtualTour: "Virtual tour", hideSenior: "Hide 55+ communities",
+  priceReduced: "Price reduced", openHouse: "Open house this week", foreclosure: "Foreclosure", virtualTour: "Virtual tour", hideSenior: "Hide 55+ communities",
   shortSale: "Short sale", auction: "Auctions only", hideAuction: "Hide auctions", seniorOnly: "55+ communities only", noPool: "No pool", petsOk: "Pets allowed (description)", rentalsOk: "Rentals allowed (description)", assumable: "Assumable loan (description)",
   schoolA: "Zoned for A-rated schools", schoolB: "Zoned for A/B-rated schools", view_ocean: "Ocean view", view_water: "Water view", view_golf: "Golf view", view_city: "City view", commute: "Commute time",
   reviewedOnly: "Has tour reviews", noHoa: "No HOA", belowArea: "Priced below area", motivated: "Motivated seller wording", hideOverpriced: "Hide likely overpriced",

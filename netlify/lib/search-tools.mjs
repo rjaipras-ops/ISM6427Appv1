@@ -12,6 +12,9 @@ import { INDEX_FIELDS, INDEX_FLAGS } from "./index-format.mjs";
 import { searchRemarks, searchRemarksAny } from "./remarks.mjs";
 import { defaults, matches, setPhraseKeys, PHRASE_FILTERS, MOTIVATED_PHRASES } from "../../js/filters.js";
 import { BLOCKED } from "../../js/nlsearch.js";
+import { addressOf } from "../../js/place.js";
+import { openHouseFrom } from "../../js/openhouse.js";
+import { savedOpenHouses } from "./openhouses.mjs";
 
 const clean = (s, n) => String(s ?? "").replace(/[^\p{L}\p{N} .,'&/+-]/gu, " ").replace(/\s+/g, " ").trim().slice(0, n);
 
@@ -31,7 +34,7 @@ let memo = { version: null, listings: null };
 async function allListings() {
   const st = await getState();
   if (memo.listings && memo.version === st.version) return memo.listings;
-  const index = await getIndex();
+  const [index, openHomes] = await Promise.all([getIndex(), savedOpenHouses()]);
   const paths = INDEX_FIELDS.map((f) => f.split("."));
   const flagPaths = INDEX_FLAGS.map((f) => f.split("."));
   const fc = INDEX_FIELDS.length;
@@ -43,7 +46,8 @@ async function allListings() {
     for (let i = 0; i < flagPaths.length; i++) { const [a, b] = flagPaths[i]; const v = Boolean(bits & (1 << i)); if (b) l.demo[b] = v; else l[a] = v; }
     // Same clean-up as the browser: no price or a rental entered as a sale isn't shown.
     if (!(l.ListPrice > 0) || l.ListPrice < (l.PropertyType === "Land" ? 5000 : 10000)) continue;
-    l.UnparsedAddress = l.AddressHidden ? `${l.City}, FL ${l.PostalCode}` : `${l.StreetAddress}, ${l.City}, FL ${l.PostalCode}`;
+    l.UnparsedAddress = addressOf(l);
+    l.demo.OpenHouse = openHomes[l.ListingId] ? openHouseFrom(openHomes[l.ListingId], l.County) : null;
     if (l.PropertyType === "Land") { l.BedroomsTotal = null; l.BathroomsTotalInteger = null; }
     else {
       if (l.PropertyType === "Multi-Family" && !l.BedroomsTotal) l.BedroomsTotal = null;

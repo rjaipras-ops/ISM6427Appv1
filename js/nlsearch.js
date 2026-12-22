@@ -45,7 +45,7 @@ const FEATURES = [
   [/\b(below|under) (market|area|value|comps?)\b|\bunder ?priced\b|\bgood deals?\b|\bbargains?\b|\bpriced (low|well)\b/, "belowArea", "Priced below area"],
   [/\b(no|not|exclude|hide|without) (overpriced|over priced)\b|\bnot overpriced\b|\brealistic(ally)? priced\b/, "hideOverpriced", "Hiding likely overpriced"],
   [/\b(price (reduced|reduction|cut|drop)s?|reduced price|reduced)\b/, "priceReduced", "Price reduced"],
-  [/\bopen house\b/, "openHouse", "Open house"],
+  [/\b(with )?(an )?open houses?( (this|next) (week(end)?)| today| tomorrow)?\b|\bcasas? abiertas?( esta semana)?\b/, "openHouse", "Open house this week"],
   [/\b(foreclosures?|bank owned|reo)\b/, "foreclosure", "Foreclosure"],
   [/\bshort sales?\b/, "shortSale", "Short sale"],
   [/\b(pet|dog|cat)[- ]friendly\b|\b(allows?|accepts?|permits?|welcomes?|ok with|okay with) (pets|dogs|cats|a dog|a cat|my dogs?|my cats?)\b|\b(pets|dogs|cats) (allowed|ok|okay|welcome|permitted)\b/, "petsOk", "Pets allowed (description)"],
