@@ -30,7 +30,7 @@
   <!-- Speed: start the listings download now, alongside the scripts (js/store.js loadFeed uses it), and fetch
        every script module at once instead of one level of imports at a time. -->
   <!-- Start the listings download now, before the scripts load; skipped when this device saved a copy under 6 hours old. -->
-  <script>try { var m = location.hash.match(/^#\/home\/([\w-]+)/) || location.pathname.match(/^\/homes\/(\w+)/); window.__itStart = fetch("/api/idx/starter" + (m ? "?id=" + encodeURIComponent(m[1]) : ""), { headers: { Accept: "application/json" } }); var t = Date.parse(localStorage.getItem("itoured.feedAt") || ""); if (!(Date.now() - t < 216e5)) window.__itFeed = fetch("/api/idx/listings-v2", { cache: "no-cache", headers: { Accept: "application/json" } }); } catch (e) {}</script>
+  <script>try { var m = location.hash.match(/^#\/home\/([\w-]+)/) || location.pathname.match(/^\/homes\/(\w+)/); window.__itStart = fetch("/api/idx/starter" + (m ? "?id=" + encodeURIComponent(m[1]) : ""), { headers: { Accept: "application/json" } }); window.__itStart.catch(function () {}); var t = Date.parse(localStorage.getItem("itoured.feedAt") || ""); if (!(Date.now() - t < 216e5)) { window.__itFeed = fetch("/api/idx/listings-v2", { cache: "no-cache", headers: { Accept: "application/json" } }); window.__itFeed.catch(function () {}); } } catch (e) {}</script>
   <link rel="modulepreload" href="js/app.js" />
   <link rel="modulepreload" href="js/store.js" />
   <link rel="modulepreload" href="js/spots.js" />

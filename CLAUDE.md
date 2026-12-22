@@ -60,6 +60,10 @@ own phone before a batch goes live.
 10. Admin AI lines: days counted on Florida time (they reset at 7 PM before), and with no tries yet today the line says
     "Not used yet today · yesterday 5 of 6 worked · the last one failed (timeout)" instead of "Failing" (Dec 21 screenshot:
     the second look worked live, 2 of 4 test requests used it in about 2.5 s).
+11. Site health error log: the two downloads index.html starts early no longer count as errors when a phone connection
+    drops before the app picks them up (the app already tries again; these were the 7 "Load failed" on iPhones), Netlify's
+    own speed monitor script (/.netlify/scripts/rum, 6 "Failed to fetch") is left out, and "[object Object]" now says what
+    kind of value it was (field names only). Printing a page or saving it as PDF no longer puts the top bar over the content.
 
 Not a site change (already active, no deploy needed): the daily site check on GitHub
 (.github/workflows/site-check.yml) runs the smoke test against itoured.com at 11:23 UTC, opens or updates a

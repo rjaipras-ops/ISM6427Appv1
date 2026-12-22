@@ -23,6 +23,7 @@
       if (sent >= 5 || !msg || NOISE.test(msg)) return;
       // Only this site's own code (not browser extensions, maps or sign-in scripts from other sites).
       if (src && src.indexOf(location.origin) !== 0) return;
+      if (/\/\.netlify\//.test(src)) return; // Netlify's own scripts (its visitor speed monitor), not this site's code
       var key = kind + msg + src + line;
       if (seen[key]) return;
       seen[key] = 1; sent++;
@@ -40,6 +41,9 @@
   window.addEventListener("unhandledrejection", function (e) {
     var r = e.reason || {};
     var at = String(r.stack || "").match(/(https?:\/\/[^\s)]+?):(\d+):\d+/);
-    report("promise", r.message || String(r), at ? at[1] : location.origin + "/", at ? Number(at[2]) : 0);
+    // Something that isn't an Error (it would read "[object Object]"): say what it was, with its field names only.
+    var msg = r.message || String(r);
+    if (msg === "[object Object]") { try { msg = "Failed with a non-error value (" + ((r.constructor && r.constructor.name) || "Object") + ": " + (Object.keys(r).slice(0, 6).join(", ") || "no fields") + ")"; } catch (x) {} }
+    report("promise", msg, at ? at[1] : location.origin + "/", at ? Number(at[2]) : 0);
   });
 })();

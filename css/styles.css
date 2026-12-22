@@ -1587,3 +1587,11 @@ mark.hl-m { background: var(--hl); color: inherit; border-radius: 3px; padding: 
 .nearby-reviews .nb-where { display: block; font-size: 13px; }
 .nearby-reviews .nb-score { margin-top: 4px; font-size: 14px; }
 .nearby-reviews .nb-quote { margin: 4px 0 0; font-size: 14px; color: var(--ink-2, #444); overflow-wrap: anywhere; }
+
+/* Printing or saving a page as PDF: the top bar prints once at the top instead of over the content, and the
+   phone bars and chat button are left out. */
+@media print {
+  .topbar, .searchbar, .crumbs, .side-card { position: static !important; }
+  .tabbar, .tour-bar, .install-bar, .asst-bubble, .asst-panel, .toast, .mobile-map-btn { display: none !important; }
+  body { padding-bottom: 0 !important; }
+}
