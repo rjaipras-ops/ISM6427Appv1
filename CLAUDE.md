@@ -83,8 +83,8 @@ own phone before a batch goes live.
    Google's script ignores page_title and reads document.title (a home's address), so hideTitle() answers "iToured". Off with Global
    Privacy Control, for admin devices, previews, European time zones and "Turn off ad measurement" on the privacy page. Enhanced
    conversions stay OFF. No Google Analytics. Reddit's pixel stays off unless REDDIT_PIXEL_ID is set in Netlify. Checked with
-   Google's real script on the test server (recording requests blocked). Privacy page wording: the owner approves it before the
-   deploy. After the deploy: live check, then tell the owner the campaign can be unpaused.
+   Google's real script on the test server (recording requests blocked). Privacy page wording approved by
+   the owner on Dec 22; the batch is on hold until they say to push it. After the deploy: live check, then tell the owner the campaign can be unpaused.
 9b. Look up never waits for county records: a home for sale is matched in the browser, any other address is confirmed in under a
    second (/api/property/lookup?quick=1), "Write a review" shows at once and the records fill in below, or say they aren't available.
    Reviews written by address only have the key "A-<address>" and meet the house's other reviews by address. Suggestions of homes for
