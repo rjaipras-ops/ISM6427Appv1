@@ -41,13 +41,7 @@ own phone before a batch goes live.
 
 ## Pending for the next deploy
 
-- "Open house this week" works: open houses read from the feed's OpenHouse list once an hour with the sync
-  (netlify/lib/openhouses.mjs, js/openhouse.js; no index re-pull), day and time on cards and listing pages in the home's
-  own time zone, only times (never the agent's remarks). Homes show within about an hour of the deploy.
-- The home page no longer jumps on phones while homes load (places held for the MLS line, count, filter chips and cards;
-  layout shift 0.74 to about 0).
-- Listings with no city from the MLS show their county, or just the ZIP, instead of ", ," (js/place.js; never a guessed
-  city; page addresses unchanged).
+Nothing yet.
 
 Not a site change (already active, no deploy needed): the daily site check on GitHub
 (.github/workflows/site-check.yml) runs the smoke test against itoured.com at 11:23 UTC, opens or updates a
@@ -56,7 +50,11 @@ Not a site change (already active, no deploy needed): the daily site check on Gi
 Held back by the owner (Dec 10): the rental income filter (reported rent and gross yield; must now use index schema 12, since 11 is the description costs),
 commit 7569754, pending the owner's IDX research. See knowledge/idx-compliance-expert/open-questions.md.
 
-(Last deploy, Dec 22 2026, second: listings sync every minute (a full re-pull takes about 70 minutes); "See N homes" live count
+(Last deploy, Dec 22 2026, third: "Open house this week" works (the feed's OpenHouse list read once an hour with the sync,
+netlify/lib/openhouses.mjs and js/openhouse.js; day and time in the home's own time zone, never the agent's remarks); the
+home page no longer jumps on phones while homes load (places held for the MLS line, count, filter chips and cards; layout
+shift 0.74 to about 0); listings with no city show their county, or just the ZIP (js/place.js; never a guessed city).
+Before that, Dec 22 2026, second: listings sync every minute (a full re-pull takes about 70 minutes); "See N homes" live count
 on the Filters button and the filter menus; Admin > Visits problem details and "What visitors did, by ad"; map groups on
 phones ("List N homes" big, "Return to full list" small and apart, a price on every pin, a small swipe card); buttons
 clear the install pop-up, which now waits for interest (a save or two homes opened); search links answer from
@@ -166,6 +164,7 @@ Deploy log (billing period from Dec 12, 2026):
 - Dec 21 2026, third (seller review opt-out with held reviews, nearby reviews, AI search fallthrough and Admin counts, lighter logo font, edge-cached settings)
 - Dec 22 2026 (description costs, auction labels, floor and type checks, fairer below-area, newest-first Recommended, empty reviews message, pitch line, certified wording, one h1, Admin AI lines, error log fixes, print layout)
 - Dec 22 2026, second (See N homes, phone map groups with prices and swipe card, fast search and ad links, Google Ads tag, faster Look up, install pop-up after interest, Admin visits by ad)
+- Dec 22 2026, third (open house filter from the feed, no page jump on phones, addresses with no city)
 
 Previous period (to Dec 11): Nov 25, Nov 26, Nov 27, Dec 3 (x2), Dec 9 (x2), Dec 10 (x3), Dec 11 (x2).
 
