@@ -176,6 +176,13 @@ code { background: var(--line-2); padding: 1px 5px; border-radius: 4px; font-siz
 .dd.is-open .dd-panel { display: block; }
 .dd-panel h4 { margin: 0 0 8px; font-size: 13px; text-transform: uppercase; letter-spacing: .04em; color: var(--ink-3); }
 .dd-panel h4:not(:first-child) { margin-top: 16px; }
+/* "See 1,234 homes": digits of equal width, so the button doesn't jump as the number changes. */
+.see-homes { font-variant-numeric: tabular-nums; }
+.dd-foot { margin-top: 14px; }
+.dd-foot .btn { width: 100%; }
+.dd-panel.is-tall { overflow-y: auto; overscroll-behavior: contain; padding-bottom: 0; }
+.dd-panel.is-tall .dd-foot { position: sticky; bottom: 0; z-index: 2; background: #fff; margin: 14px -16px 0; padding: 10px 16px 12px; border-top: 1px solid var(--line-2); }
+.drawer-foot .see-homes { min-width: 170px; }
 .range-row { display: flex; align-items: center; gap: 8px; }
 .range-row select, .range-row input, .drawer-body select, .drawer-body input[type=text], .drawer-body input[type=number] {
   flex: 1; min-width: 0; height: 40px; padding: 0 10px;
@@ -1232,6 +1239,11 @@ body.on-search .globalfoot { display: none; }
 .badge-auction { background: #fdf0d5; color: #7a4b00; }
 .seller-signals { font-size: 13px; color: var(--ink-2); margin: 6px 0 0; line-height: 1.5; }
 [data-dd="signals"] .dd-panel { left: auto; right: 0; }
+@media (max-width: 860px) {
+  [data-dd="signals"] .dd-panel { left: 16px; right: 16px; }
+  [data-seg="domMax"] button { padding-left: 4px; padding-right: 4px; font-size: 13px; white-space: nowrap; }
+  body:has(.dd.is-open) .asst-bubble { display: none; } /* it covered the menu's "See N homes" button */
+}
 
 /* Listing page: construction box */
 .structure-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 10px 18px; }

@@ -45,6 +45,11 @@ own phone before a batch goes live.
    new index fields takes about 70 minutes instead of 6 hours (new listings and changes wait during one). Same work per
    re-pull; the extra runs with nothing due only read the sync state (estimate: about 15 credits a month). Site health
    says "Refreshing every listing since …" during a re-pull instead of "Not updated for N hours".
+2. "See 25,840 homes": the Filters button shows how many homes match and changes with every filter, also while a slider
+   moves (counted in the browser, no requests; "No homes match" at zero; Spanish). The same button is at the bottom of
+   the Status, County, Price, Beds & baths, Home type and Seller signals menus, which now fit the screen on phones
+   (Seller signals ran under the tab bar and off the right edge; the chat button hides while a menu is open). The list's
+   count has commas.
 
 Not a site change (already active, no deploy needed): the daily site check on GitHub
 (.github/workflows/site-check.yml) runs the smoke test against itoured.com at 11:23 UTC, opens or updates a

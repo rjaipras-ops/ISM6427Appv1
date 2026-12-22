@@ -76,7 +76,7 @@ export const ES = {
   "Removed from saved searches": "Quitada de búsquedas guardadas",
   "Typical travel times without traffic; rush hour can take much longer. Routing by OpenRouteService.": "Tiempos típicos sin tráfico; en hora pico puede tardar mucho más. Rutas de OpenRouteService.",
   "Filters": "Filtros", "Has tour reviews": "Con reseñas de visitas", "Only show homes with tour reviews": "Mostrar solo casas con reseñas de visitas",
-  "Reset": "Restablecer", "Reset all": "Restablecer todo", "See homes": "Ver casas", "Close filters": "Cerrar filtros",
+  "Reset": "Restablecer", "Reset all": "Restablecer todo", "See homes": "Ver casas", "No homes match": "Ninguna casa coincide", "Close filters": "Cerrar filtros",
   "Search as I move the map": "Buscar al mover el mapa", "✕ Close group": "✕ Cerrar grupo", "Map": "Mapa", "List": "Lista", "← Full list": "← Lista completa", "Full list": "Lista completa", "Show all homes again": "Ver todas las casas otra vez", "Results": "Resultados", "Map": "Mapa",
   "No min": "Sin mínimo", "No max": "Sin máximo", "Any": "Cualquiera",
   "Monthly payment": "Pago mensual", "Down": "Inicial", "Rate": "Tasa",
@@ -381,6 +381,7 @@ const COUNT_NOTES = {
 };
 const LEVEL_ES = { Visitor: "Visitante", Scout: "Explorador", Contributor: "Colaborador", "Top Reviewer": "Reseñador destacado" };
 export const PATTERNS = [
+  [/^See ([\d,]+) homes?$/, (m, n) => `Ver ${n} ${n === "1" ? "casa" : "casas"}`],
   [/^([\d,]+) homes?$/, (m, n) => `${n} ${n === "1" ? "casa" : "casas"}`],
   // the result count with its extra notes, e.g. "57041 homes · 22 with tour reviews"
   [/^([\d,]+) homes?((?: · .+)+)$/, (m, n, rest) => [`${n} ${n === "1" ? "casa" : "casas"}`, ...rest.split(" · ").filter(Boolean).map((x) => COUNT_NOTES[x] || x.replace(/^([\d,]+) with tour reviews$/, "$1 con reseñas de visitas"))].join(" · ")],

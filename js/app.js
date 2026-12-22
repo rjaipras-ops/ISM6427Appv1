@@ -12,7 +12,7 @@ import { dataIssues, dataIssueCounts } from "./datacheck.js";
 import { upfrontFees, lotRent, openingBid } from "./remarks.js";
 import { reviewerStats, firstReviews, isFirstToTour, LEVELS, BADGES, POINTS, MAX_HELPFUL_PER_REVIEW, MAX_REVIEWS_PER_DAY, nextStepText } from "./reviewer.js";
 import { taxBillLink, formatPcn, SEARCH_ONLY_TAX_SITES } from "./taxlinks.js";
-import { buildRanges, syncRanges, wireRanges } from "./ranges.js";
+import { RANGES, buildRanges, syncRanges, wireRanges } from "./ranges.js";
 import { taxEstimates } from "./taxes.js";
 import { houseSVG, typeIcon } from "./art.js";
 import { SITE } from "./config.js";
@@ -951,9 +951,11 @@ function wireEvents() {
       closeDropdowns();
       dd.classList.toggle("is-open", open);
       btn.setAttribute("aria-expanded", String(open));
+      if (open) fitDropdown($(".dd-panel", dd));
     });
     $(".dd-panel", dd).addEventListener("click", (e) => e.stopPropagation());
   }
+  $$(".dd-foot .see-homes").forEach((b) => b.addEventListener("click", closeDropdowns));
   document.addEventListener("click", closeDropdowns);
   document.addEventListener("keydown", (e) => { if (e.key === "Escape") { closeDropdowns(); closeDrawer(); } });
 
@@ -1000,6 +1002,7 @@ function wireEvents() {
   });
   // While a thumb moves: the Price button and the price chart follow it (the homes update on release).
   wireRanges((patch) => setFilters(patch), (key, lo, hi) => {
+    countWhileSliding(key, lo, hi);
     if (key !== "price") return;
     const on = lo != null || hi != null, s = $("[data-label=price]");
     s.textContent = on ? `${lo != null ? shortMoney(lo) : "Any"} – ${hi != null ? shortMoney(hi) : "Any"}` : "Price";
@@ -1142,6 +1145,15 @@ function wireEvents() {
   $("#authModal").addEventListener("close", () => { if (!S.user) authThen = null; });
 }
 
+// A filter menu never runs past the screen (or under the phone's tab bar): it scrolls inside, and its
+// "See N homes" button stays in view at the bottom.
+function fitDropdown(panel) {
+  panel.style.maxHeight = ""; panel.classList.remove("is-tall");
+  const tabs = $(".tabbar"), shown = tabs && getComputedStyle(tabs).display !== "none";
+  const room = (shown ? tabs.getBoundingClientRect().top : innerHeight) - panel.getBoundingClientRect().top - 8;
+  if (panel.offsetHeight <= room) return;
+  panel.style.maxHeight = `${Math.max(200, Math.round(room))}px`; panel.classList.add("is-tall"); panel.scrollTop = 0;
+}
 function closeDropdowns() {
   $$(".dd.is-open").forEach((d) => { d.classList.remove("is-open"); $(".pill", d).setAttribute("aria-expanded", "false"); });
 }
@@ -1938,22 +1950,55 @@ function keywordKeys() {
   const q = S.f.keyword || "";
   if (!q || S.feed.mode === "demo") return null;
   if (kw.q === q) return kw.keys;
-  kw.q = q; kw.keys = null;
+  kw.q = q; kw.keys = null; kw.waiting = true;
   const p = kw.pending = store.searchDescriptions(q).then((keys) => {
     if (kw.pending !== p) return; // a newer search replaced this one
-    kw.keys = keys;
-    if (keys) renderResults();
+    kw.keys = keys; kw.waiting = false;
+    if (keys) renderResults(); else seeCount(S.results.length);
   });
   return null;
 }
 
+/* "See 1,234 homes": how many homes match, on the Filters button and under each filter menu. Counted here in the
+   browser from the listings already loaded, so it costs no request. */
+let seeN = null;
+function seeCount(n) { // null: not known yet (the full file or a check is still loading)
+  if (n === seeN) return;
+  seeN = n;
+  const text = n == null ? "See homes" : n === 0 ? "No homes match" : `See ${fmtN(n)} home${n === 1 ? "" : "s"}`;
+  for (const b of $$(".see-homes")) b.textContent = text;
+}
+// While a slider moves, the count follows the thumb. The other filters are checked once per drag; each move then
+// only looks at the homes that passed them.
+const slideCount = { key: null, f: null, rows: null, timer: 0, patch: null };
+function countWhileSliding(key, lo, hi) {
+  if (S.partial || seeN == null) return; // not counted yet, so nothing to follow
+  const { lo: loKey, hi: hiKey } = RANGES[key];
+  slideCount.patch = { ...(loKey ? { [loKey]: lo } : {}), [hiKey]: hi };
+  if (slideCount.timer) return;
+  slideCount.timer = setTimeout(() => {
+    slideCount.timer = 0;
+    const kwKeys = keywordKeys(), mk = motivatedKeys();
+    const count = (rows, f) => rows.filter((l) => matches(l, f, S.summaries[l.ListingId], kwKeys, mk));
+    if (slideCount.key !== key || !slideCount.rows) {
+      const open = { ...S.f, ...(loKey ? { [loKey]: null } : {}), [hiKey]: null };
+      const pool = S.group ? S.listings.filter((l) => S.group.has(l.ListingId)) : S.listings;
+      slideCount.key = key; slideCount.rows = count(pool, open);
+    }
+    seeCount(count(slideCount.rows, { ...S.f, ...slideCount.patch }).length);
+  }, 60);
+}
+function stopSlideCount() { clearTimeout(slideCount.timer); slideCount.timer = 0; slideCount.key = slideCount.rows = null; }
+
 let cardsDrawn = false, cardsDraw = 0, optScores = new Map();
 function renderResults({ fitMap = false } = {}) {
+  stopSlideCount();
   // Only the first homes are here so far: a search waits for the full file (its results need every home).
   if (S.partial && (filtersActive(S.f) || S.group)) {
     $("#cards").innerHTML = `<div class="cards-wait"><span class="nl-spin" aria-hidden="true"></span> Loading all homes…</div>`;
     $("#empty").hidden = true;
     $("#resultCount").textContent = "Loading all homes…";
+    seeCount(null);
     $("#chips").innerHTML = chipsFor(S.f).map((c) => `<span class="chip">${esc(c.label)}</span>`).join("");
     return;
   }
@@ -1974,6 +2019,7 @@ function renderResults({ fitMap = false } = {}) {
     rows = groups.flat();
   }
   S.results = rows;
+  seeCount(S.partial || schoolWait || (S.f.keyword && kw.waiting) || (S.f.motivated && !mk && S.feed.mode !== "demo") ? null : rows.length);
   const cards = $("#cards");
   // Page opening: draw the first cards now and the rest of the 200 right after the first paint (faster
   // first homes on phones). Later draws put all 200 in at once, so the browser can restore the scroll spot.
@@ -2001,7 +2047,7 @@ function renderResults({ fitMap = false } = {}) {
   if (S.listings.length && !schoolWait) { homesShown(); if (rows.length) step("results"); else signal("zero"); } // (visit steps)
   const reviewed = rows.filter((l) => S.summaries[l.ListingId]).length;
   $("#resultCount").textContent = schoolWait ? (S.f.schoolGrade && !schoolGradesLoaded() ? "Checking school zones…" : S.f.noFloodZone && !flood.loaded ? "Checking flood zones…" : (S.f.parkMax != null || S.f.awayBusy) && !places.loaded ? "Checking parks and roads…" : (S.f.soldFrom != null || S.f.soldTo != null) && !lastSale.sales ? "Checking sale records…" : "Checking descriptions…")
-    : `${rows.length} home${rows.length === 1 ? "" : "s"}${reviewed ? ` · ${reviewed} with tour reviews` : ""}${S.f.schoolGrade && schools.failed ? " · school data unavailable right now" : ""}${(S.f.parkMax != null || S.f.awayBusy) && places.unavailable ? " · park and traffic data isn't available yet" : ""}`;
+    : `${fmtN(rows.length)} home${rows.length === 1 ? "" : "s"}${reviewed ? ` · ${reviewed} with tour reviews` : ""}${S.f.schoolGrade && schools.failed ? " · school data unavailable right now" : ""}${(S.f.parkMax != null || S.f.awayBusy) && places.unavailable ? " · park and traffic data isn't available yet" : ""}`;
   // The one-line pitch: on the default search only (a visitor from an ad sees what iToured is for).
   { const pitch = $("#listPitch"); if (pitch) pitch.hidden = filtersActive(S.f); }
   if (S.partial) $("#resultCount").textContent = S.feed.total ? `Loading all ${fmtN(S.feed.total)} homes…` : "Loading all homes…";
