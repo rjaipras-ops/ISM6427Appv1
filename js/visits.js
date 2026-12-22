@@ -18,10 +18,12 @@ export const STEPS = {
   savedPage: "Looked at Saved",
   signinOpen: "Saw the sign-in window",
   signedIn: "Signed in",
+  signup: "Created an account",
   chatOpen: "Opened the chat",
   chatAsk: "Asked the chat something",
   reviewOpen: "Started a tour review",
   reviewSent: "Posted a tour review",
+  reviewLive: "Tour review published at once",
   lookup: "Used Look up",
   contactOpen: "Opened Contact us",
   contactSent: "Sent a message",
@@ -65,8 +67,12 @@ export const WHY = {
   none: "Nothing unusual",
 };
 
-/** How the visit started. */
+/** How the visit started. The first four are ad clicks, told from the link's click ID or campaign tags. */
 export const SOURCES = {
+  googleAd: "Google ad",
+  youtubeAd: "YouTube ad",
+  redditAd: "Reddit ad",
+  otherAd: "Another ad",
   direct: "Typed the address or a bookmark",
   app: "Home screen app",
   search: "Search engine",
@@ -75,6 +81,33 @@ export const SOURCES = {
   other: "Another website",
   tab: "Came back to an open tab",
 };
+
+export const AD_SOURCES = ["googleAd", "youtubeAd", "redditAd", "otherAd"];
+/** The steps counted per source (Admin > Visits, "From visit to tour request, by ad"). */
+export const SOURCE_FUNNEL = ["arrive", "results", "search", "listing", "save", "signup", "reviewSent", "tourOpen", "tourSent"];
+
+/* ---------- ad links ---------- */
+// The parameters ad platforms and campaign links add to an address. They aren't filters: kept in the address while the
+// visitor filters, left out of shared links and of the first-homes request.
+const TRACKING = /^(utm_\w+|gclid|gbraid|wbraid|gclsrc|gad_\w+|dclid|rdt_cid|fbclid|msclkid|ttclid|srsltid|_gl)$/i;
+const parts = (search) => String(search || "").replace(/^\?/, "").split("&").filter(Boolean);
+const isTracking = (p) => TRACKING.test(p.split("=")[0]);
+/** Only the ad parameters of an address query: "gclid=...&utm_source=...". */
+export const trackingOnly = (search) => parts(search).filter(isTracking).join("&").slice(0, 1500);
+/** The address query without them. */
+export const withoutTracking = (search) => parts(search).filter((p) => !isTracking(p)).join("&");
+/** The ad a link came from: a key of AD_SOURCES, or null (not an ad). Google adds the same click ID to search and
+ *  YouTube ads, so YouTube is only told apart when the campaign's links say utm_source=youtube. */
+export function adSourceOf(search) {
+  const p = new URLSearchParams(trackingOnly(search)), v = (k) => (p.get(k) || "").toLowerCase();
+  const src = v("utm_source"), google = !!(v("gclid") || v("gbraid") || v("wbraid") || v("dclid"));
+  const paid = google || !!v("rdt_cid") || /^(cpc|ppc|cpm|cpv|paid|paid[-_ ]?\w+|display|banner|ads?|video[-_ ]?ads?)$/.test(v("utm_medium"));
+  if (!paid) return null;
+  if (/youtube|^yt/.test(src)) return "youtubeAd";
+  if (google) return "googleAd";
+  if (v("rdt_cid") || /reddit/.test(src)) return "redditAd";
+  return /google|adwords/.test(src) ? "googleAd" : "otherAd";
+}
 
 /** How long the first homes took to show (once per visit). */
 export const LOADS = { fast: "Under 2 seconds", ok: "2 to 5 seconds", slow: "5 to 10 seconds", vslow: "Over 10 seconds", quit: "Left before homes showed" };

@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="robots" content="noindex">
+<title>iToured</title>
+<!-- Runs Reddit's conversion script in a sealed frame (js/adtags.js): it can't see the site's pages, forms or listings,
+     and is only told event names. Opened on its own, this page does nothing. -->
+</head>
+<body>
+<script>
+(function () {
+  var p = new URLSearchParams(location.search), id = p.get("id") || "";
+  if (window.top === window || !/^[at]2_[a-z0-9]{4,24}$/.test(id)) return;
+  // A sealed frame may not use cookies, and asking for them is an error: answer "none" instead.
+  try { Object.defineProperty(document, "cookie", { configurable: true, get: function () { return ""; }, set: function () {} }); } catch (e) {}
+  var NAMES = ["PageVisit", "ViewContent", "Search", "AddToWishlist", "Lead", "SignUp", "Custom"];
+  // Reddit's loader: calls wait in callQueue until the script arrives.
+  var r = window.rdt = function () { r.sendEvent ? r.sendEvent.apply(r, arguments) : r.callQueue.push(arguments); };
+  r.callQueue = [];
+  var s = document.createElement("script");
+  s.async = true; s.src = "https://www.redditstatic.com/ads/pixel.js?pixel_id=" + encodeURIComponent(id);
+  document.head.appendChild(s);
+  r("init", id, { disableFirstPartyCookies: true });
+  addEventListener("message", function (e) {
+    var m = e.data;
+    if (e.source !== window.parent || !m || NAMES.indexOf(m.event) < 0) return;
+    var o = { conversionId: String(m.id || "").slice(0, 100) };
+    if (m.event === "Custom") o.customEventName = String(m.custom || "Other").slice(0, 40);
+    r("track", m.event, o);
+  });
+  window.parent.postMessage("ad-pixel-ready", "*");
+})();
+</script>
+</body>
+</html>

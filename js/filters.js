@@ -407,6 +407,15 @@ export function toQuery(f) {
   return p.toString();
 }
 
+// Filters the server can't check for the first screen of a search link (netlify/functions/idx-listings.mjs): they need
+// data the page loads by itself, or rank homes instead of filtering them.
+const NEEDS_PAGE = ["softQ", "opt", "commuteQ", "schoolGrade", "noFloodZone", "parkMax", "awayBusy", "soldFrom", "soldTo", "belowArea", "hideOverpriced", "reviewedOnly", "minRating"];
+/** The search as the server is asked for it (its address query), or "" when it's the default search or needs the full file. */
+export function starterQuery(f) {
+  const d = defaults();
+  if (f.bounds || f.sort === "rating" || f.sort === "reviews" || NEEDS_PAGE.some((k) => f[k] !== d[k])) return "";
+  return toQuery(f);
+}
 export function fromQuery(qs) {
   const f = defaults();
   const p = new URLSearchParams(qs);

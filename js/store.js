@@ -1,6 +1,7 @@
 // Data access layer.
 import { homeKey, reviewHomeKey } from "./homekey.js";
-import { checkLot } from "./lotsize.js";
+import { decodeIndex } from "./decode.js";
+import { withoutTracking } from "./visits.js";
 //
 // Everything the UI needs from a backend goes through this file, so swapping
 // the browser-only demo for real auth + a database (Supabase, Firebase,
@@ -67,8 +68,6 @@ const uid = () => (crypto.randomUUID ? crypto.randomUUID() : String(Date.now()) 
 let remote = false;      // true once /api/reviews answered
 let remoteUser = null;   // { id, displayName, email, picture } from the session
 let reviewCache = [];    // all reviews, loaded once at startup
-const MIN_HOME_PRICE = 10000;
-const MIN_LAND_PRICE = 5000; // South Florida land under $5,000 is a lease or a typo ("$1,500 for 2 acres in Miami")
 let authCfg = { googleClientId: null, devLogin: false };
 let serverReviewsDisabled = [];
 
@@ -114,8 +113,12 @@ export const authConfig = () => authCfg;
 export function getUser() { return remote ? remoteUser : read(KEYS.user, null); }
 
 /** Finishes "Sign in with Google": `credential` is the ID token from Google's button. */
+let newAccount = false;
+/** True once after a sign-in that made a new account (not after signing in to an existing one). */
+export function takeNewAccount() { const v = newAccount; newAccount = false; return v; }
 export async function signInWithGoogle(credential) {
-  const { user } = await api("/api/auth/google", { method: "POST", body: JSON.stringify({ credential }) });
+  const { user, created } = await api("/api/auth/google", { method: "POST", body: JSON.stringify({ credential }) });
+  newAccount = !!created;
   remoteUser = user;
   await Promise.all([refreshMe(), reloadReviews()]); // admin flag + the user's own pending reviews
   emit();
@@ -125,7 +128,8 @@ export async function signInWithGoogle(credential) {
 // Demo sign-in (browser-only fallback), or the local-testing login when AUTH_DEV_LOGIN=true.
 export async function signIn({ displayName, email }) {
   if (remote) {
-    const { user } = await api("/api/auth/dev", { method: "POST", body: JSON.stringify({ name: displayName, email }) });
+    const { user, created } = await api("/api/auth/dev", { method: "POST", body: JSON.stringify({ name: displayName, email }) });
+    newAccount = !!created;
     remoteUser = user;
     await Promise.all([refreshMe(), reloadReviews()]);
     emit();
@@ -503,82 +507,6 @@ export const savesFollowAccount = () => remote;
 // If that API isn't available (e.g. the site is served by a plain static file server),
 // the bundled demo data in data/listings.json is used instead.
 
-// Rebuilds listing objects from the compact column format sent by /api/idx/listings.
-// Same check as the server (netlify/lib/normalize.mjs fixCoords), for listings synced before it existed.
-function fixCoords(lat, lng) {
-  const ok = (a, b) => a >= 24.3 && a <= 31.1 && b >= -87.7 && b <= -79.7; // Florida
-  for (const [a, b] of [[lat, lng], [lat, -lng], [-lat, lng], [-lat, -lng], [lng, lat], [lng, -lat], [-lng, lat], [-lng, -lat]]) if (ok(a, b)) return [a, b];
-  return null;
-}
-
-/** Builds `row => listing` for these field and flag names (names only ever come from the site's own index). */
-function rowDecoder(fields, flags, fi) {
-  const top = [], demo = [];
-  const name = (n) => (/^[A-Za-z_$][\w$]*$/.test(n) ? n : null);
-  fields.forEach((f, i) => {
-    if (i === fi) return;
-    const [a, b] = f.split(".");
-    if (b ? !name(b) : !name(a)) return;
-    (b ? demo : top).push(`${b || a}: r[${i}]`);
-  });
-  flags.forEach((f, bit) => {
-    const [a, b] = f.split(".");
-    if (b ? !name(b) : !name(a)) return;
-    (b ? demo : top).push(`${b || a}: (r[${fi}] & ${2 ** bit}) !== 0`);
-  });
-  // eslint-disable-next-line no-new-func
-  return new Function("r", `return { ${top.join(", ")}${top.length ? ", " : ""}demo: { ${demo.join(", ")} } };`);
-}
-
-function decodeIndex(data) {
-  // listings-v2: repeated text (city, office, home type...) comes once in `dicts`; the rows hold its position.
-  if (data.dicts) for (const [k, vals] of Object.entries(data.dicts)) {
-    const c = Number(k);
-    for (const r of data.rows) if (typeof r[c] === "number") r[c] = vals[r[c]];
-  }
-  const fi = data.fields.indexOf("_flags");
-  const pi = data.fields.indexOf("primaryPhotoUrl");
-  if (data.photoPrefix && pi >= 0) for (const r of data.rows) if (typeof r[pi] === "string" && r[pi][0] === "~") r[pi] = data.photoPrefix + r[pi].slice(1);
-  // One function that builds a home from a row with every field in its place ("demo.X" goes in l.demo), made
-  // once from the field names: a fixed object shape is several times faster than filling fields in a loop.
-  const nf = data.fields.length;
-  let make;
-  try { make = rowDecoder(data.fields, data.flags, fi); } catch { // a security policy that blocks new Function: plain loop
-    make = (r) => {
-      const l = { demo: {} };
-      data.fields.forEach((f, i) => { if (i === fi) return; const [a, b] = f.split("."); if (b) l.demo[b] = r[i]; else l[a] = r[i]; });
-      data.flags.forEach((f, bit) => { const [a, b] = f.split("."); const v = (r[fi] & 2 ** bit) !== 0; if (b) l.demo[b] = v; else l[a] = v; });
-      return l;
-    };
-  }
-  return data.rows.map((row) => {
-    // A row saved before a field was added is shorter: its flags are still the last value.
-    if (row.length < nf) row = [...row.slice(0, -1), ...Array(nf - row.length).fill(null), row[row.length - 1]];
-    const l = make(row);
-    l.Source = "mls";
-    l.ListingKey = l.ListingId;
-    l.StateOrProvince = "FL";
-    l.UnparsedAddress = l.AddressHidden ? `${l.City}, FL ${l.PostalCode}` : `${l.StreetAddress}, ${l.City}, FL ${l.PostalCode}`;
-    l.PricePerSqFt = l.LivingArea ? Math.round(l.ListPrice / l.LivingArea) : 0;
-    l.demo.OpenHouse = null;
-    // Unknown beds/baths are null (a multi-family "0 beds" or any home's "0 baths" means missing).
-    if (l.PropertyType === "Land") { l.BedroomsTotal = null; l.BathroomsTotalInteger = null; }
-    else {
-      if (l.PropertyType === "Multi-Family" && !l.BedroomsTotal) l.BedroomsTotal = null;
-      if (!l.BathroomsTotalInteger) l.BathroomsTotalInteger = null;
-    }
-    l.demo.PublicRemarks = null; // loaded with the listing details
-    checkLot(l); // square feet typed as acres: hide the impossible lot size
-    const c = fixCoords(Number(l.Latitude), Number(l.Longitude));
-    if (!c) return null;
-    [l.Latitude, l.Longitude] = c;
-    // A "home for sale" under $10,000 is almost always a rental entered as a sale; land under $5,000
-    // is a lease or a typo. A $0 price is missing data.
-    if (!(l.ListPrice > 0) || l.ListPrice < (l.PropertyType === "Land" ? MIN_LAND_PRICE : MIN_HOME_PRICE)) return null;
-    return l;
-  }).filter(Boolean);
-}
-
 /**
  * Loads all listings. Returns { mode: "live" | "mock" | "demo", lastSyncTimestamp, version, listings }.
  *  live = BeachesMLS feed, mock = test mode (no Spark token yet), demo = static fallback file.
@@ -640,7 +568,7 @@ export async function loadFeed() {
   try {
     // "no-cache" revalidates with the server's ETag, so unchanged data isn't re-downloaded.
     // The first call uses the download index.html started before the scripts loaded.
-    const get = (url) => fetch(url, { cache: "no-cache", headers: { Accept: "application/json" } });
+    const get = (url) => fetch(url, { cache: "no-cache", priority: "low", headers: { Accept: "application/json" } });
     const read = async (pending) => {
       try {
         const res = await pending;
@@ -678,16 +606,19 @@ export async function loadStarter() {
     const early = window.__itStart;
     window.__itStart = null;
     const res = await (early || fetch(starterUrl()));
-    if (!res.ok || !(res.headers.get("content-type") || "").includes("json")) return null;
+    if (!res.ok || !(res.headers.get("content-type") || "").includes("json")) return null; // (204: this search needs the full file)
     const data = await res.json();
     if (data.mode !== "live" && data.mode !== "mock") return null;
-    return { ...feedFrom(data), starter: true, total: data.total || 0 };
+    // `filters`: the search these homes answer (an ad or shared link), and `matched`: how many homes match it.
+    return { ...feedFrom(data), starter: true, total: data.total || 0, filters: data.filters || "", matched: data.matched ?? null };
   } catch { return null; }
 }
-/** /api/idx/starter, with the listing a link opened (#/home/<id> or /homes/<id>-<address>). index.html builds the same. */
+/** /api/idx/starter, with the listing a link opened (#/home/<id> or /homes/<id>-<address>) or the search in the address
+ *  (without ad tracking parameters). index.html builds the same. */
 export function starterUrl() {
   const m = location.hash.match(/^#\/home\/([\w-]+)/) || location.pathname.match(/^\/homes\/(\w+)/);
-  return `/api/idx/starter${m ? `?id=${encodeURIComponent(m[1])}` : ""}`;
+  const qs = m ? "" : withoutTracking(location.search);
+  return `/api/idx/starter${m ? `?id=${encodeURIComponent(m[1])}` : qs ? `?${qs}` : ""}`;
 }
 
 /** Backwards-compatible: just the listings array. */

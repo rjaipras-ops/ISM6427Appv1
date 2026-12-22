@@ -5,12 +5,12 @@
 
 import { getJSON, setJSON } from "./store.mjs";
 import { cleanMessage, browserFamily } from "./errors.mjs";
-import { STEPS, SIGNALS, SCREENS, WHY, SOURCES, LOADS, DEVICES, FUNNEL } from "../../js/visits.js";
+import { STEPS, SIGNALS, SCREENS, WHY, SOURCES, LOADS, DEVICES, FUNNEL, SOURCE_FUNNEL, AD_SOURCES } from "../../js/visits.js";
 
 const KEEP_DAYS = 120, MAX_DETAILS = 40; // different details kept per problem and day
 const AUTOMATED = /bot|crawl|spider|slurp|preview|headless|lighthouse|curl|wget|python|scrap/i;
 const day = (d = new Date()) => d.toISOString().slice(0, 10);
-const empty = () => ({ steps: { phone: {}, computer: {} }, signals: {}, exits: {}, entries: {}, sources: {}, loads: {}, details: {} });
+const empty = () => ({ steps: { phone: {}, computer: {} }, signals: {}, exits: {}, entries: {}, sources: {}, loads: {}, details: {}, bySource: {} });
 const add = (t, k, n) => { t[k] = Math.max(0, (t[k] || 0) + n); if (!t[k]) delete t[k]; };
 const names = (list, known, max = 30) => (Array.isArray(list) ? [...new Set(list.slice(0, max))].filter((k) => typeof k === "string" && Object.hasOwn(known, k)) : []);
 const exitKey = (x) => (x && Object.hasOwn(SCREENS, x.screen) && Object.hasOwn(WHY, x.why) ? `${x.screen}|${x.why}` : null);
@@ -44,7 +44,8 @@ export async function recordVisit(ev, { userAgent = "" } = {}) {
   if (undoLoad && undoLoad !== load) add(d.loads, undoLoad, -1);
   if (load && load !== undoLoad) add(d.loads, load, 1);
   if (entry) add(d.entries, entry, 1);
-  if (source) add(d.sources, source, 1);
+  if (source && entry) add(d.sources, source, 1); // (sent with every report, counted with the first)
+  if (source) for (const s of steps) if (SOURCE_FUNNEL.includes(s)) add((d.bySource[source] ||= {}), s, 1);
   await setJSON(key, d);
   return true;
 }
@@ -62,6 +63,7 @@ export async function visitSummary(days = 30) {
     if (!x) continue;
     for (const dev of Object.keys(DEVICES)) for (const [k, v] of Object.entries(x.steps?.[dev] || {})) add(out.steps[dev], k, v);
     for (const t of ["signals", "exits", "entries", "sources", "loads"]) for (const [k, v] of Object.entries(x[t] || {})) if (t !== "loads" || Object.hasOwn(LOADS, k)) add(out[t], k, v);
+    for (const [s, t] of Object.entries(x.bySource || {})) for (const [k, v] of Object.entries(t)) add((out.bySource[s] ||= {}), k, v);
     for (const [s, t] of Object.entries(x.details || {})) for (const [k, v] of Object.entries(t)) add((out.details[s] ||= {}), k, v);
   }
   out.byDay.reverse();
@@ -70,6 +72,10 @@ export async function visitSummary(days = 30) {
   out.funnel = FUNNEL.map((k) => ({ step: k, all: total(k), phone: out.steps.phone[k] || 0, computer: out.steps.computer[k] || 0 }));
   out.other = Object.keys(STEPS).filter((k) => !FUNNEL.includes(k)).map((k) => ({ step: k, all: total(k), phone: out.steps.phone[k] || 0, computer: out.steps.computer[k] || 0 }))
     .filter((r) => r.all).sort((a, b) => b.all - a.all);
+  // The path from visit to tour request, by ad (counted since Dec 22, 2026): one row per step, one column per source.
+  const from = (src, k) => out.bySource[src]?.[k] || 0, others = Object.keys(SOURCES).filter((k) => !AD_SOURCES.includes(k));
+  out.sourceFunnel = { ads: AD_SOURCES.filter((a) => from(a, "arrive")), rows: SOURCE_FUNNEL.map((k) => ({
+    step: k, all: Object.keys(SOURCES).reduce((n, src) => n + from(src, k), 0), ...Object.fromEntries(AD_SOURCES.map((a) => [a, from(a, k)])), free: others.reduce((n, src) => n + from(src, k), 0) })) };
   const sorted = (t) => Object.entries(t).sort((a, b) => b[1] - a[1]);
   out.exits = sorted(out.exits).slice(0, 25).map(([k, n]) => { const [screen, why] = k.split("|"); return { screen, why, n }; });
   for (const t of ["signals", "entries", "sources", "loads"]) out[t] = sorted(out[t]);

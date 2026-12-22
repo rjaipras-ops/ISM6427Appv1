@@ -69,6 +69,22 @@ own phone before a batch goes live.
 6. The Map button, chat button and map card sit above the "Add to home screen" pop-up whatever its height (on narrow phones
    it covered the Map button).
 
+7. Links with a search in them (ad links, shared searches) show their homes and exact count from a small answer
+   (/api/idx/starter with the filters, js/filters.js rules on the server) instead of waiting for the full 4 MB file, which now
+   loads after the first homes. Test server, iPhone 13, 4G: Boca Raton condos 9.3 s → 1.2 s, slow 4G 28 s → 2.7 s; home page and
+   listing links unchanged (about 1.2 s). Searches that need page-only data (school zones, commute, below area...) still wait.
+8. Ad parameters (utm_*, gclid, rdt_cid...) stay in the address while filters change; shared links drop them. Tour request emails
+   carry the ad link. Admin > Visits has "From visit to tour request, by ad" (new steps: created an account, review published).
+9. Conversion tags for GA4, Google Ads and Reddit (js/adtags.js, js/adevents.js, ad-pixel.html, netlify/lib/ads.mjs), OFF until the
+   owner sets GA4_ID, GOOGLE_ADS_ID, GOOGLE_ADS_LABELS, REDDIT_PIXEL_ID in Netlify (set them before the deploy). Only for
+   visitors who clicked an ad in the last 30 days; once per visit, only after the action worked; no listing, search or contact
+   details; the Reddit pixel runs in a sealed frame. Off with Global Privacy Control, for admin devices, in European time zones
+   and with the new "Turn off ad measurement" button on the privacy page. Tested with stand-in IDs only.
+10. The "Add to home screen" pop-up waits for interest: a save, two homes opened (one on a return visit), and only back on the
+   list with nothing open (it was on every phone visit, the owner's Dec 17 choice; changed on their Dec 22 request).
+11. Fixes: an error shown after posting a review (or no photos) when the listing's details hadn't loaded yet; the results heading
+   no longer squeezed into four lines on computers.
+
 Not a site change (already active, no deploy needed): the daily site check on GitHub
 (.github/workflows/site-check.yml) runs the smoke test against itoured.com at 11:23 UTC, opens or updates a
 "Site check failed" issue (mentioning the owner) when anything fails and closes it when the site passes again.

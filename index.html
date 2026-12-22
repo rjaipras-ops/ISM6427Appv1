@@ -27,12 +27,27 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-title" content="iToured" />
   <meta name="apple-mobile-web-app-status-bar-style" content="default" />
-  <!-- Speed: start the listings download now, alongside the scripts (js/store.js loadFeed uses it), and fetch
+  <!-- Speed: ask for the first homes now, before the scripts load (js/store.js loadStarter uses the answer), and fetch
        every script module at once instead of one level of imports at a time. -->
-  <!-- Start the listings download now, before the scripts load; skipped when this device saved a copy under 6 hours old. -->
-  <script>try { var m = location.hash.match(/^#\/home\/([\w-]+)/) || location.pathname.match(/^\/homes\/(\w+)/); window.__itStart = fetch("/api/idx/starter" + (m ? "?id=" + encodeURIComponent(m[1]) : ""), { headers: { Accept: "application/json" } }); window.__itStart.catch(function () {}); var t = Date.parse(localStorage.getItem("itoured.feedAt") || ""); if (!(Date.now() - t < 216e5)) { window.__itFeed = fetch("/api/idx/listings-v2", { cache: "no-cache", headers: { Accept: "application/json" } }); window.__itFeed.catch(function () {}); } } catch (e) {}</script>
+  <script>try { (function () {
+    var m = location.hash.match(/^#\/home\/([\w-]+)/) || location.pathname.match(/^\/homes\/(\w+)/), started = false, answered = false;
+    // The search in the address (an ad or shared link), without ad tracking parameters (js/visits.js withoutTracking).
+    var q = m ? "" : location.search.slice(1).split("&").filter(function (p) { return p && !/^(utm_\w+|gclid|gbraid|wbraid|gclsrc|gad_\w+|dclid|rdt_cid|fbclid|msclkid|ttclid|srsltid|_gl)(=|$)/i.test(p); }).join("&");
+    window.__itStart = fetch("/api/idx/starter" + (m ? "?id=" + encodeURIComponent(m[1]) : q ? "?" + q : ""), { headers: { Accept: "application/json" } });
+    // The full file (4 MB) starts here only when the first homes aren't coming or are late; otherwise the page asks for
+    // it once they're on screen, so it doesn't slow them down.
+    function full() {
+      if (started) return; started = true;
+      if (Date.now() - Date.parse(localStorage.getItem("itoured.feedAt") || "") < 216e5) return;
+      window.__itFeed = fetch("/api/idx/listings-v2", { cache: "no-cache", headers: { Accept: "application/json" } });
+      window.__itFeed.catch(function () {});
+    }
+    window.__itStart.then(function (r) { answered = true; if (r.status !== 200) full(); }, full);
+    setTimeout(function () { if (!answered) full(); }, 1500);
+  })(); } catch (e) {}</script>
   <link rel="modulepreload" href="js/app.js" />
   <link rel="modulepreload" href="js/store.js" />
+  <link rel="modulepreload" href="js/decode.js" />
   <link rel="modulepreload" href="js/spots.js" />
   <link rel="modulepreload" href="js/filters.js" />
   <link rel="modulepreload" href="js/payment.js" />
@@ -53,6 +68,7 @@
   <link rel="modulepreload" href="js/datacheck.js" />
   <link rel="modulepreload" href="js/journey.js" />
   <link rel="modulepreload" href="js/visits.js" />
+  <link rel="modulepreload" href="js/adevents.js" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Source+Serif+4:opsz,wght@8..60,700&display=swap" rel="stylesheet" />

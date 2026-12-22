@@ -1,0 +1,117 @@
+// Ad clicks: where a visit came from, the ad parameters kept in the address, the tags' settings, the counts per ad, and
+// the first homes of an ad link's search (same homes, order and count as the page would show).
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { mkdtempSync, readFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+process.env.IDX_CACHE_DIR = mkdtempSync(join(tmpdir(), "ads-"));
+const V = await import("../js/visits.js");
+const F = await import("../js/filters.js");
+const { AD_EVENTS } = await import("../js/adevents.js");
+const { adConfig } = await import("../netlify/lib/ads.mjs");
+const J = await import("../netlify/lib/journey.mjs");
+const { filteredStarter } = await import("../netlify/functions/idx-listings.mjs");
+const { decodeIndex } = await import("../js/decode.js");
+const { INDEX_FIELDS, INDEX_FLAGS } = await import("../netlify/lib/index-format.mjs");
+const PC = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Safari/537.36";
+
+test("ad links are told from their click ID or campaign tags; ordinary links aren't ads", () => {
+  const is = (q, want) => assert.equal(V.adSourceOf(q), want, q);
+  is("?gclid=abc", "googleAd"); is("?q=Boca&gbraid=x", "googleAd"); is("?wbraid=x", "googleAd");
+  is("?gclid=abc&utm_source=youtube&utm_medium=video", "youtubeAd"); is("?utm_source=YouTube&utm_medium=cpv", "youtubeAd");
+  is("?rdt_cid=123", "redditAd"); is("?utm_source=reddit&utm_medium=paid_social", "redditAd"); is("?utm_source=google&utm_medium=cpc", "googleAd");
+  is("?utm_source=newsletter&utm_medium=cpc", "otherAd");
+  is("?utm_source=youtube&utm_medium=social", null); is("?utm_source=reddit", null); is("?fbclid=x", null); is("?q=Boca%20Raton&types=Condo", null); is("", null);
+});
+
+test("ad parameters and filters are told apart, and none of the filters is mistaken for one", () => {
+  const q = "?q=Boca%20Raton&utm_source=reddit&types=Condo&rdt_cid=9_a&priceMax=500000&gad_source=1";
+  assert.equal(V.trackingOnly(q), "utm_source=reddit&rdt_cid=9_a&gad_source=1");
+  assert.equal(V.withoutTracking(q), "q=Boca%20Raton&types=Condo&priceMax=500000");
+  for (const k of Object.keys(F.defaults())) assert.equal(V.trackingOnly(`${k}=1`), "", k);
+  // index.html asks for the first homes before js/visits.js loads: the same list of names.
+  const list = readFileSync(new URL("../js/visits.js", import.meta.url), "utf8").match(/const TRACKING = \/\^\((.*?)\)\$/)[1];
+  assert.ok(readFileSync(new URL("../index.html", import.meta.url), "utf8").includes(list), "index.html has the same tracking names");
+});
+
+test("tag settings: only well-formed IDs and known labels, nothing when none is set", () => {
+  assert.equal(adConfig({}), null);
+  assert.equal(adConfig({ GA4_ID: "<script>", GOOGLE_ADS_ID: "123", REDDIT_PIXEL_ID: "x" }), null);
+  assert.deepEqual(adConfig({ GA4_ID: " G-ABC123DEF4 ", GOOGLE_ADS_ID: "AW-123456789", GOOGLE_ADS_LABELS: "tour=AbC-D_efG12, signup=xyzXYZ123; bogus=aaaaaaaa, save=!", REDDIT_PIXEL_ID: "a2_abc123def" }),
+    { ga4: "G-ABC123DEF4", googleAds: "AW-123456789", labels: { tour: "AbC-D_efG12", signup: "xyzXYZ123" }, reddit: "a2_abc123def" });
+});
+
+test("every action sent to the ad platforms is a counted step, and carries no details", () => {
+  for (const step of Object.keys(AD_EVENTS)) assert.ok(step in V.STEPS, step);
+  const src = readFileSync(new URL("../js/adtags.js", import.meta.url), "utf8");
+  assert.ok(!/ListingId|displayName|UnparsedAddress|search_term|document\.title/.test(src));
+  assert.match(src, /ad_personalization: "denied"/);
+  assert.match(src, /"sandbox", "allow-scripts"\)/); // no allow-same-origin: Reddit's script must not see the page
+  const privacy = readFileSync(new URL("../privacy.html", import.meta.url), "utf8");
+  for (const w of ["Google Analytics", "Google Ads", "Reddit", "Global Privacy Control", "30 days"]) assert.ok(privacy.includes(w), w);
+});
+
+test("steps are counted per ad, the source once per visit", async () => {
+  const send = (ev) => J.recordVisit({ kind: "journey", device: "phone", ...ev }, { userAgent: PC });
+  await send({ source: "redditAd", entry: "search", steps: ["arrive", "results", "map"], exit: { screen: "search", why: "none" } });
+  await send({ source: "redditAd", steps: ["listing", "tourSent"], exit: { screen: "listing", why: "none" }, undo: { screen: "search", why: "none" } });
+  await send({ source: "direct", entry: "search", steps: ["arrive"], exit: { screen: "search", why: "none" } });
+  await send({ source: "nope", entry: "search", steps: ["arrive"], exit: { screen: "search", why: "none" } });
+  const s = await J.visitSummary(7), row = (k) => s.sourceFunnel.rows.find((r) => r.step === k);
+  assert.deepEqual(s.sourceFunnel.ads, ["redditAd"]);
+  assert.deepEqual(Object.fromEntries(s.sources), { redditAd: 1, direct: 1 });
+  assert.equal(row("arrive").all, 2); assert.equal(row("arrive").redditAd, 1); assert.equal(row("arrive").free, 1);
+  assert.equal(row("tourSent").redditAd, 1); assert.equal(row("tourSent").free, 0);
+  assert.ok(!s.sourceFunnel.rows.some((r) => r.step === "map"));
+});
+
+// 400 made-up homes in the index's own row format.
+const at = (n) => INDEX_FIELDS.indexOf(n);
+const rows = Array.from({ length: 400 }, (_, i) => {
+  const r = Array(INDEX_FIELDS.length + 1).fill(null); r[INDEX_FIELDS.length] = 0;
+  const set = (k, v) => { assert.ok(at(k) >= 0, k); r[at(k)] = v; };
+  set("ListingId", `2026${String(1000 + i)}`); set("ListPrice", 150000 + (i * 7919) % 900000); set("City", i % 3 ? "Boca Raton" : "Miami"); set("PostalCode", "33432");
+  set("County", i % 3 ? "Palm Beach" : "Miami-Dade"); set("StreetAddress", `${i} Test St`); set("PropertyType", i % 2 ? "Condo" : "Single Family"); set("Latitude", 26.35); set("Longitude", -80.08);
+  set("BedroomsTotal", 1 + (i % 5)); set("LivingArea", 900 + i); set("demo.StandardStatus", "Active"); set("demo.DaysOnMarket", i % 60); set("demo.AssociationFee", (i % 9) * 100);
+  return r;
+});
+const memo = () => ({ etag: "t", head: { fields: [...INDEX_FIELDS, "_flags"], flags: INDEX_FLAGS }, rows: rows.map((r) => r.slice()), reviewed: new Set(["20261004"]) });
+const rate = async () => ({ rate30: 7 });
+
+test("an ad link's first homes are the ones the page would show, with the exact count", async () => {
+  for (const q of ["q=Boca%20Raton&types=Condo", "priceMax=400000&counties=Broward|Palm%20Beach", "bedsMin=3&sort=priceAsc&utm_source=reddit&rdt_cid=1", "payMax=2400", "q=Nowhere"]) {
+    const m = memo(), r = await filteredStarter(m, q, { rate });
+    const f = F.fromQuery(q); if (f.payMax != null) f.payRate = 7;
+    const sums = { "20261004": { count: 1, avg: 0 } };
+    const want = F.sortListings(decodeIndex({ fields: m.head.fields, flags: m.head.flags, rows: rows.map((x) => x.slice()) }).filter((l) => F.matches(l, f, null)), f.sort, sums).map((l) => l.ListingId);
+    assert.equal(r.matched, want.length, q);
+    assert.deepEqual(r.rows.map((x) => x[at("ListingId")]), want.slice(0, 120), q);
+    assert.equal(r.filters, F.toQuery(F.fromQuery(q)), q); // the page compares it with the search on screen
+  }
+});
+
+test("searches the server can't answer wait for the full file", async () => {
+  for (const q of ["schoolGrade=A", "noFloodZone=1&q=Miami", "commuteQ=x&commuteMin=30", "minRating=4", "sort=rating", "belowArea=1", "utm_source=reddit", ""]) assert.equal(await filteredStarter(memo(), q, { rate }), null, q);
+});
+
+test("description filters (assumable loans, a keyword) work for an ad link too, and wait if descriptions aren't there", async () => {
+  assert.equal(await filteredStarter(memo(), "assumable=1", { rate }), null);
+  const { RemarksWriter } = await import("../netlify/lib/remarks.mjs");
+  const { setJSON } = await import("../netlify/lib/store.mjs");
+  const w = new RemarksWriter();
+  for (let i = 0; i < 400; i++) await w.set(`2026${1000 + i}`, i % 10 === 0 ? "FHA assumable loan at 3%" : i % 10 === 1 ? "Loan is not assumable" : "Lovely home with a summer kitchen");
+  await w.flush();
+  await setJSON("state", { version: 99, mode: "live" }); // (a new version: the empty search above was remembered)
+  const { searchRemarksAny } = await import("../netlify/lib/remarks.mjs");
+  if (!(await searchRemarksAny(["assumable"])).searched) return assert.fail("descriptions not loaded");
+  const a = await filteredStarter({ ...memo(), etag: "t2" }, "assumable=1", { rate });
+  assert.equal(a.matched, 40);
+  assert.equal((await filteredStarter(memo(), "keyword=summer%20kitchen", { rate })).matched, 320);
+});
+
+test("a monthly payment search waits for the full file when this week's rate isn't known", async () => {
+  assert.equal(await filteredStarter(memo(), "payMax=2400", { rate: async () => null }), null);
+  assert.ok(await filteredStarter(memo(), "payMax=2400&payRate=6", { rate: async () => null }));
+});

@@ -8,6 +8,10 @@ import { getIndex, getState } from "../lib/store.mjs";
 import { runSync } from "../lib/sync.mjs";
 import { idxConfig } from "../lib/config.mjs";
 import { INDEX_FIELDS, INDEX_FLAGS } from "../lib/index-format.mjs";
+import { searchRemarks, searchRemarksAny } from "../lib/remarks.mjs";
+import { mortgageRate } from "../lib/rates.mjs";
+import { decodeIndex } from "../../js/decode.js";
+import { defaults, fromQuery, matches, sortListings, starterQuery, setPhraseKeys, PHRASE_FILTERS, MOTIVATED_PHRASES } from "../../js/filters.js";
 
 const PHOTO_PREFIX = "https://cdn.photos.sparkplatform.com/";
 const PHOTO_COL = INDEX_FIELDS.indexOf("primaryPhotoUrl");
@@ -52,6 +56,43 @@ export function starterRows(rows, { reviewed = new Set(), id = null, n = STARTER
   const home = id ? rows.find((r) => r[idc] === id) : null;
   return home && !first.includes(home) ? [home, ...first] : first;
 }
+
+// GET /api/idx/starter?q=Boca%20Raton&types=Condo — the first homes of a search that is in the page's address (an ad
+// link, a shared or saved search), with the exact count (`matched`), so it doesn't wait for the full 4 MB file. The
+// same matching and sorting rules as the page (js/filters.js); `filters` repeats the search it answered. Returns null
+// for a search that needs data this function doesn't have (school zones, commute, area prices...).
+let phraseMemo = { etag: null, sets: {} };
+export async function filteredStarter(m, search, { rate = mortgageRate, n = STARTER_N } = {}) {
+  const f = fromQuery(search), filters = starterQuery(f);
+  if (!filters) return null;
+  const summaries = {};
+  const listings = (m.listings ||= decodeIndex({ fields: m.head.fields, flags: m.head.flags, rows: m.rows }));
+  const rowOf = (m.rowOf ||= new Map(m.rows.map((r) => [r[COL("ListingId")], r])));
+  for (const l of listings) if (m.reviewed?.has(l.ListingId) && !l.CommentsOff) summaries[l.ListingId] = { count: 1, avg: 0 };
+  // The page estimates payments with this week's average rate unless the visitor picked one.
+  if (f.payMax != null && f.payRate == null) {
+    f.payRate = (await rate().catch(() => null))?.rate30 || null;
+    if (!f.payRate) return null; // the count would differ from the page's
+  }
+  for (const [name, set] of Object.entries(PHRASE_FILTERS)) {
+    if (!f[name]) continue;
+    if (phraseMemo.etag !== m.etag) phraseMemo = { etag: m.etag, sets: {} };
+    if (!phraseMemo.sets[name]) {
+      const [yes, no] = await Promise.all([searchRemarksAny(set.yes), searchRemarksAny(set.no)]);
+      if (!yes.searched) return null; // descriptions not available
+      const nos = new Set(no.keys);
+      phraseMemo.sets[name] = new Set(yes.keys.filter((k) => !nos.has(k)));
+    }
+    setPhraseKeys(name, phraseMemo.sets[name]);
+  }
+  const kw = f.keyword ? await searchRemarks(f.keyword) : null, mo = f.motivated ? await searchRemarksAny(MOTIVATED_PHRASES) : null;
+  if (kw?.searched === 0 || mo?.searched === 0) return null;
+  const kwKeys = kw && new Set(kw.keys), mk = mo && new Set(mo.keys);
+  const found = sortListings(listings.filter((l) => matches(l, f, summaries[l.ListingId], kwKeys, mk)), f.sort, summaries);
+  return { filters, matched: found.length, rows: found.slice(0, n).map((l) => rowOf.get(l.ListingId)) };
+}
+/** The filters in an address that differ from the default search (tracking parameters and unknown names ignored). */
+const fromSearch = (search) => { const d = defaults(), f = fromQuery(search); return Object.fromEntries(Object.entries(f).filter(([k, v]) => JSON.stringify(v) !== JSON.stringify(d[k]))); };
 const reviewedIds = async () => {
   try {
     const { allReviews, statusOf } = await import("../lib/reviews.mjs");
@@ -103,8 +144,17 @@ export default async (req) => {
   if (starter) {
     const id = (url.searchParams.get("id") || "").replace(/[^\w-]/g, "").slice(0, 40) || null;
     m.reviewed ||= await reviewedIds();
-    const rows = starterRows(m.rows, { reviewed: m.reviewed, id });
-    const body = Buffer.from(JSON.stringify({ ...m.head, starter: true, total: m.head.count, count: rows.length, ...dictEncode(m.head.fields, rows) }));
+    let extra = {}, rows;
+    const asked = id ? "" : url.search.slice(1);
+    if (asked && Object.keys(fromSearch(asked)).length) {
+      const r = await filteredStarter(m, asked).catch((e) => { console.warn("[starter]", e.message); return null; });
+      if (!r) return new Response(null, { status: 204, headers }); // the page then waits for the full file, as for any search
+      ({ rows, ...extra } = r);
+    } else rows = starterRows(m.rows, { reviewed: m.reviewed, id });
+    const body = Buffer.from(JSON.stringify({ ...m.head, starter: true, total: m.head.count, count: rows.length, ...extra, ...dictEncode(m.head.fields, rows) }));
+    // An older copy (up to 6 hours, like the copy a returning visitor's browser keeps) is sent at once while a new one
+    // is made: ad clicks can be an hour apart, and the full, current file replaces these homes seconds later.
+    headers["Netlify-CDN-Cache-Control"] = "public, durable, s-maxage=300, stale-while-revalidate=21600";
     return new Response(brOk ? brotliCompressSync(body) : gzipOk ? gzipSync(body) : body,
       { headers: { ...headers, ...(brOk ? { "Content-Encoding": "br" } : gzipOk ? { "Content-Encoding": "gzip" } : {}) } });
   }

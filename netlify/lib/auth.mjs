@@ -76,6 +76,8 @@ export async function upsertUser({ id, displayName, email, picture, provider }) 
   await setJSON(key, rec);
   return { id, displayName: rec.displayName, email, picture: rec.picture };
 }
+/** Is this the account's first sign-in? Asked before upsertUser (counted as a registration, js/journey.js). */
+export const isNewUser = async (id) => !(await getJSON(`users/${id}`))?.createdAt;
 
 /* ---------------- sessions ---------------- */
 let secretPromise;

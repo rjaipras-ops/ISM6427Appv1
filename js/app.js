@@ -5,7 +5,7 @@ import {
   defaults, matches, sortListings, toQuery, fromQuery, chipsFor, shortMoney, cutPct, annotateArea, MOTIVATED_PHRASES,
   setCommuteArea, commuteArea, COMMUTE_MODES, setSchoolGrades, schoolGradesLoaded, SCHOOL_COUNTIES,
   PHRASE_FILTERS, setPhraseKeys, phraseKeysLoaded, searchChecks, keywordTerms, OPT_KEYS, optKeys, optScore, floorInfo,
-  parseLot, fmtLotInput,
+  parseLot, fmtLotInput, starterQuery,
 } from "./filters.js";
 import { monthlyCost, parseMoney, PAY_DEFAULTS } from "./payment.js";
 import { dataIssues, dataIssueCounts } from "./datacheck.js";
@@ -23,8 +23,9 @@ import { parseSearch } from "./nlsearch.js";
 import { homeKey, homeSlug, reviewHomeKey } from "./homekey.js";
 import { satelliteThumb, satelliteMap, addParcelOutline } from "./imagery.js";
 import { carouselHTML, initCarousel, openLightbox } from "./gallery.js";
-import { startJourney, step, signal, homesShown, optOut } from "./journey.js";
-import { STEPS, SIGNALS, SCREENS, WHY, SOURCES, LOADS } from "./visits.js";
+import { startJourney, step, signal, homesShown, optOut, onStep, adClick, stepsSoFar, pageWithAd } from "./journey.js";
+import { AD_EVENTS } from "./adevents.js";
+import { STEPS, SIGNALS, SCREENS, WHY, SOURCES, LOADS, trackingOnly, withoutTracking } from "./visits.js";
 
 /* ---------------- helpers ---------------- */
 const $ = (s, el = document) => el.querySelector(s);
@@ -69,7 +70,7 @@ document.addEventListener("click", (e) => {
     share({
       title: $("#listTitle")?.textContent || "South Florida homes for sale",
       text: isEs ? "Mira estas casas en iToured:" : "Here are the homes I'm looking at on iToured:",
-      url: location.href.replace(/#\/home\/.*$/, ""),
+      url: shareUrl(),
     }, toast);
   } else {
     share({
@@ -79,6 +80,8 @@ document.addEventListener("click", (e) => {
     }, toast);
   }
 });
+// The search on screen, without the ad parameters this visitor arrived with.
+function shareUrl() { const q = withoutTracking(location.search); return `${location.origin}${location.pathname}${q ? "?" + q : ""}${location.hash.replace(/#\/home\/.*$/, "")}`; }
 document.querySelectorAll(".share-ico:empty").forEach((el) => { el.innerHTML = SHARE_ICON; });
 
 function toast(msg) {
@@ -127,9 +130,12 @@ async function init() {
   const starter = starterOk ? await Promise.race([store.loadStarter(), new Promise((r) => setTimeout(() => r(null), 4000))]) : null;
   const loadFull = async () => { const c = await store.loadCachedFeed(); return { feed: c || await store.loadFeed(), cached: !!c }; };
   let cached = false, feed;
-  if (starter?.listings.length) {
+  if (starter && (starter.listings.length || starter.matched === 0)) {
     feed = starter;
     S.partial = true;
+    // The first homes of the search in the address (an ad link), with its exact count, or null (the default search).
+    S.starter = starter.filters ? { filters: starter.filters, matched: starter.matched, untouched: true } : null;
+    if (S.starter) for (const ev of ["pointerdown", "wheel", "keydown"]) $("#map").addEventListener(ev, () => { S.starter.untouched = false; }, { passive: true, once: true });
     S.fullReady = new Promise((resolve) => { S.onFull = resolve; });
   } else ({ feed, cached } = await loadFull());
   const [, rate] = await Promise.all([backend, rates]);
@@ -162,17 +168,22 @@ async function init() {
   if (S.partial) requestAnimationFrame(() => setTimeout(async () => { // after the first homes are on screen
     let full;
     try { full = await loadFull(); } catch (e) { console.error(e); full = null; }
+    // A search on description words: have those too, so the homes on screen don't blink away while they load.
+    if (starterShown()) { keywordKeys(); motivatedKeys(); await Promise.all([ensurePhraseKeys(), kw.pending, motivated.pending]).catch(() => {}); }
     applyFull(full);
   }, 0));
 }
-// Is the small first-homes file worth showing? Yes for the default search and for a listing link; not when the
-// address already holds a search (its results need every home) or a page that lists saved or reviewed homes.
+// Is the small first-homes file worth showing? Yes for the default search, a listing link, and a search the server can
+// answer (an ad link's city, price, type...); not for a search that needs more data than it has, or a page that lists
+// saved or reviewed homes.
 function starterUseful() {
   const h = location.hash || "#/";
   if (/^#\/home\//.test(h) || /^\/homes\//.test(location.pathname)) return true;
   if (h !== "#/" && h !== "#") return false;
-  return !filtersActive(S.f);
+  return !filtersActive(S.f) || !!starterQuery(S.f);
 }
+/** While only the first homes are here: are they the answer to the search on screen now (nobody changed a filter)? */
+const starterShown = () => !!(S.partial && S.starter && !S.group && !S.f.bounds && S.starter.filters === toQuery(S.f));
 // The filters that are on, for the visit steps: their names and picked values, never what someone typed.
 function filterNames(f) {
   const typed = [f.q && "typed words", f.keyword && "a keyword", f.commuteQ && "commute time"].filter(Boolean);
@@ -182,6 +193,7 @@ function filtersActive(f) { return !!(f.q || chipsFor(f).length || f.sort !== de
 // The full listings file arrived: every view is redrawn from it.
 function applyFull(full) {
   if (!S.partial) return;
+  const refit = starterShown() && S.starter.untouched; // the first homes framed the map; now frame every match, unless the visitor moved it
   S.partial = false;
   if (full) applyFeed(full.feed);
   S.summaries = store.getReviewSummaries(S.listings);
@@ -189,7 +201,7 @@ function applyFull(full) {
   syncControls();
   S.onFull?.();
   if (routeWhenFull) { routeWhenFull = false; route(); }
-  else refreshViews();
+  else { refreshViews(); if (refit && !$("#view-search").hidden) scheduleMarkers(S.results, true); }
   if (full?.cached) setTimeout(() => checkForUpdates().catch(() => {}), 0);
 }
 let routeWhenFull = false;
@@ -265,7 +277,7 @@ async function submitContact(e) {
   try {
     // Someone who already has an agent shouldn't be referred to another one.
     if (f.has_agent.value === "Yes") { signal("hasAgent"); $("#agentNote").hidden = false; btn.disabled = false; $("#contactStatus").textContent = ""; return; }
-    f.page.value = location.href;
+    f.page.value = pageWithAd(location.href); // with the ad it came from, so Admin > Leads can tell
     f.consent_text.value = `${$("#consentText").textContent.trim()} ${$("#feeText").textContent.trim()}`;
     f.consent_version.value = "2026-11-24";
     f.language.value = isEs ? "Spanish" : "English"; // so the agent can answer in the visitor's language
@@ -657,7 +669,7 @@ function toggleSavedSearch(qs) {
   syncSaveSearchBtn();
   if (location.hash === "#/saved") renderSaved();
   toast(on ? "Search saved. Tap the search box to see it." : "Removed from saved searches");
-  if (on) step("saveSearch");
+  if (on) { step("saveSearch"); setTimeout(() => engaged("save"), 1500); }
   return on;
 }
 function noteSearch(text) {
@@ -684,7 +696,8 @@ function setFilters(patch, { fromMap = false } = {}) {
   Object.assign(S.f, patch);
   if (S.f.opt) S.f.opt = [...optKeys(S.f)].join(","); // an unticked feature forgets Optional (ticked again, it's a Must)
   if (!fromMap) { noteSearch(); noteRecent(); }
-  const qs = toQuery(S.f);
+  // The address follows the filters; an ad link's click ID and campaign tags stay in it (js/visits.js trackingOnly).
+  const qs = [toQuery(S.f), trackingOnly(location.search)].filter(Boolean).join("&");
   history.replaceState(null, "", `${location.pathname}${qs ? "?" + qs : ""}${location.hash}`);
   syncControls();
   // The map moves only when the place changes (city, ZIP, county, commute area). Adding or removing any other
@@ -880,10 +893,20 @@ function showSearchNote(r) {
 }
 
 /* ---------------- optional features (on when their keys are set in Netlify) ---------------- */
+// Google and Reddit conversion tags (js/adtags.js): only for visits that came from an ad in the last 30 days, only when
+// their IDs are set in Netlify, and only after the homes are on screen. Everyone else never downloads them.
+function startAds(ads) {
+  const click = ads && adClick();
+  if (!click) return;
+  const go = () => import("./adtags.js").then((m) => { const send = m.startAdTags(ads, click); stepsSoFar().forEach(send); onStep(send); }).catch(() => {});
+  const idle = window.requestIdleCallback ? (fn) => requestIdleCallback(fn, { timeout: 3000 }) : (fn) => setTimeout(fn, 1000);
+  idle(go);
+}
 async function initOptionalFeatures() {
   let feat = {};
   try { feat = await (await fetch("/api/features")).json(); } catch { /* off */ }
   S.features = feat;
+  startAds(feat.ads);
   if (!feat.commute) {
     if (S.f.commuteQ) setFilters({ commuteQ: "", commuteMin: null, commuteMode: "" });
     return;
@@ -1129,7 +1152,7 @@ function wireEvents() {
     $$(`.save-btn[data-id="${b.dataset.id}"]`).forEach((x) => { x.setAttribute("aria-pressed", String(on)); x.setAttribute("aria-label", on ? "Remove from saved" : "Save home"); x.classList.toggle("pop", on); });
     toast(on ? (S.user || !store.savesFollowAccount() ? "Saved to your homes" : "Saved. Sign in to keep it on every device.") : "Removed from saved homes");
     updateSavedBadge();
-    if (on) { step("save"); setTimeout(maybeOfferInstall, 1500); }
+    if (on) { step("save"); setTimeout(() => engaged("save"), 1500); }
     if (location.hash === "#/saved") renderSaved();
   });
   $("#cards").addEventListener("mouseover", (e) => hot(e.target.closest(".card")?.dataset.id));
@@ -1222,6 +1245,7 @@ function requireAuth(then, why = "") {
 }
 function signedIn() {
   step("signedIn");
+  if (store.takeNewAccount()) step("signup");
   $("#authModal").close();
   toast(`Signed in as ${S.user?.displayName || "you"}`);
   if (authThen) { const fn = authThen; authThen = null; fn(); }
@@ -2029,8 +2053,10 @@ function stopSlideCount() { clearTimeout(slideCount.timer); slideCount.timer = 0
 let cardsDrawn = false, cardsDraw = 0, optScores = new Map();
 function renderResults({ fitMap = false } = {}) {
   stopSlideCount();
-  // Only the first homes are here so far: a search waits for the full file (its results need every home).
-  if (S.partial && (filtersActive(S.f) || S.group)) {
+  // Only the first homes are here so far: a search waits for the full file (its results need every home), unless
+  // they are that search's own first homes (picked and counted by the server with the same rules).
+  const ready = starterShown();
+  if (S.partial && !ready && (filtersActive(S.f) || S.group)) {
     $("#cards").innerHTML = `<div class="cards-wait"><span class="nl-spin" aria-hidden="true"></span> Loading all homes…</div>`;
     $("#empty").hidden = true;
     $("#resultCount").textContent = "Loading all homes…";
@@ -2041,8 +2067,8 @@ function renderResults({ fitMap = false } = {}) {
   S.summaries = store.getReviewSummaries(S.listings);
   const kwKeys = keywordKeys();
   const mk = motivatedKeys();
-  const schoolWait = ensureSchoolGrades() || ensureFloodZones() || ensurePlaces() || ensureLastSale() || ensurePhraseKeys();
-  let rows = sortListings(S.listings.filter((l) => matches(l, S.f, S.summaries[l.ListingId], kwKeys, mk) && (!S.group || S.group.has(l.ListingId))), S.f.sort, S.summaries);
+  const schoolWait = [ensureSchoolGrades() || ensureFloodZones() || ensurePlaces() || ensureLastSale() || ensurePhraseKeys()].find((w) => w && !ready);
+  let rows = ready ? S.listings.slice() : sortListings(S.listings.filter((l) => matches(l, S.f, S.summaries[l.ListingId], kwKeys, mk) && (!S.group || S.group.has(l.ListingId))), S.f.sort, S.summaries);
   const sk = softKeys();
   if (sk?.size) rows = [...rows.filter((l) => sk.has(l.ListingId)), ...rows.filter((l) => !sk.has(l.ListingId))];
   // Optional features: homes with more of them first (the chosen sort stays within each group).
@@ -2055,7 +2081,7 @@ function renderResults({ fitMap = false } = {}) {
     rows = groups.flat();
   }
   S.results = rows;
-  seeCount(S.partial || schoolWait || (S.f.keyword && kw.waiting) || (S.f.motivated && !mk && S.feed.mode !== "demo") ? null : rows.length);
+  seeCount(ready ? S.starter.matched : S.partial || schoolWait || (S.f.keyword && kw.waiting) || (S.f.motivated && !mk && S.feed.mode !== "demo") ? null : rows.length);
   const cards = $("#cards");
   // Page opening: draw the first cards now and the rest of the 200 right after the first paint (faster
   // first homes on phones). Later draws put all 200 in at once, so the browser can restore the scroll spot.
@@ -2086,7 +2112,8 @@ function renderResults({ fitMap = false } = {}) {
     : `${fmtN(rows.length)} home${rows.length === 1 ? "" : "s"}${reviewed ? ` · ${reviewed} with tour reviews` : ""}${S.f.schoolGrade && schools.failed ? " · school data unavailable right now" : ""}${(S.f.parkMax != null || S.f.awayBusy) && places.unavailable ? " · park and traffic data isn't available yet" : ""}`;
   // The one-line pitch: on the default search only (a visitor from an ad sees what iToured is for).
   { const pitch = $("#listPitch"); if (pitch) pitch.hidden = filtersActive(S.f); }
-  if (S.partial) $("#resultCount").textContent = S.feed.total ? `Loading all ${fmtN(S.feed.total)} homes…` : "Loading all homes…";
+  if (ready) $("#resultCount").textContent = `${fmtN(S.starter.matched)} home${S.starter.matched === 1 ? "" : "s"}`;
+  else if (S.partial) $("#resultCount").textContent = S.feed.total ? `Loading all ${fmtN(S.feed.total)} homes…` : "Loading all homes…";
   // A search that starts with a number is an address (or a house number being typed): "9936 homes for sale" read as a count.
   $("#listTitle").textContent = S.f.q ? (/^\d/.test(S.f.q.trim()) ? `Homes matching "${S.f.q.trim()}"` : `${titleCase(S.f.q)} homes for sale`)
     : S.f.counties.length === 1 ? `${S.f.counties[0]} County homes for sale` : "South Florida homes for sale";
@@ -2175,7 +2202,7 @@ function route() {
   }
   if (m && S.byId.has(m[1])) {
     const l = S.byId.get(m[1]);
-    show("view-detail"); renderDetail(l); window.scrollTo(0, 0); step("listing"); homesShown();
+    show("view-detail"); renderDetail(l); window.scrollTo(0, 0); step("listing"); homesShown(); engaged(l.ListingId);
     if (insight.lastView !== l.ListingId) { insight.lastView = l.ListingId; sendInsight({ kind: "view", listingId: l.ListingId, city: l.City }); }
     return;
   }
@@ -2214,6 +2241,7 @@ function route() {
   renderResults({ fitMap: firstSearchRender && !S.f.bounds && !focus });
   if (firstSearchRender) fittedLoc = locSig(S.f);
   firstSearchRender = false;
+  setTimeout(maybeOfferInstall, 1500); // back at the list after looking at homes
   setTimeout(() => { map?.invalidateSize(); showDockAgain(); if (focus) showHomeOnMap(focus); }, 0);
 }
 
@@ -2415,7 +2443,7 @@ function renderDetail(l) {
     d.NewConstructionYN && ["newConstruction", "New construction"], d.SeniorCommunityYN && ["seniorOnly", "55+ community"],
   ].filter(Boolean);
 
-  const photos = mls ? (extra?.fields.photos || (l.primaryPhotoUrl ? [{ url: l.primaryPhotoUrl, medium: l.primaryPhotoUrl, thumb: l.primaryPhotoUrl, caption: "" }] : [])) : [];
+  const photos = mls ? (extra?.fields?.photos || (l.primaryPhotoUrl ? [{ url: l.primaryPhotoUrl, medium: l.primaryPhotoUrl, thumb: l.primaryPhotoUrl, caption: "" }] : [])) : [];
   const remarks = mls ? (extra ? (d.PublicRemarks || "No remarks provided by the listing broker.") : "Loading listing details…") : d.PublicRemarks;
 
   const gallery = mls ? `
@@ -3355,7 +3383,7 @@ function openReviewForm(l, existing = null) {
         ? await store.updateReview(existing.id, input, { listing: l, user: S.user })
         : await store.addReview(input, { listing: l, user: S.user });
       $("#reviewModal").close();
-      if (!existing) step("reviewSent");
+      if (!existing) { step("reviewSent"); if (!saved?.held && !saved?.waitFor) step("reviewLive"); }
       S.summaries = store.getReviewSummaries(S.listings);
       if (l.onReviewChange) l.onReviewChange(l);
       else { renderDetail(l); ($("#reviewList") || $("#reviews"))?.scrollIntoView({ behavior: "smooth" }); }
@@ -3732,6 +3760,19 @@ async function renderVisits() {
       return `<li>${bar(x, top)}<span class="ins-k">${esc(SIGNALS[k] || k)}</span><b>${n(x)} <small class="muted">${pct(x, V)}</small></b></li>${DETAILED.includes(k)
         ? `<li class="vis-detail"><ul>${rows.map(([t, c]) => `<li><span>${esc(t)}</span><b>${n(c)}</b></li>`).join("")}${older > 0 ? `<li class="muted"><span>Counted before details were kept</span><b>${n(older)}</b></li>` : ""}</ul>${k === "error" ? `<button type="button" class="linkbtn" data-admview="health">See where each error happened</button>` : ""}</li>` : ""}`;
     }).join("")}</ol><p class="muted vis-of">% of visits</p>` : `<p class="muted">No data yet.</p>`}</section>`;
+  const byAd = (t) => {
+    const all = t?.rows?.[0]?.all || 0;
+    if (!all) return `<p class="muted">No visits counted yet.</p>`;
+    const cols = [["all", "All visits"], ...t.ads.map((k) => [k, `${SOURCES[k]}s`.replace("Another ads", "Other ads")]), ["free", "Not from an ad"]];
+    return `<div class="vis-scroll"><table class="vis-table vis-funnel"><thead><tr><th>Step</th>${cols.map(([, h]) => `<th>${esc(h)}</th>`).join("")}</tr></thead><tbody>${t.rows.map((r, i) =>
+      `<tr><td>${esc(STEPS[r.step])}</td>${cols.map(([k]) => `<td><b>${n(r[k])}</b>${i ? ` <small class="muted">${pct(r[k], t.rows[0][k])}</small>` : ""}</td>`).join("")}</tr>`).join("")}</tbody></table></div>${t.ads.length ? "" : `<p class="muted">No visits from ads yet.</p>`}`;
+  };
+  // Which ad accounts are told about these actions (IDs set in Netlify, netlify/lib/ads.mjs).
+  const adStatus = () => {
+    const a = S.features?.ads || {}, on = [a.ga4 && "Google Analytics", a.googleAds && `Google Ads (${Object.keys(a.labels || {}).length ? Object.values(AD_EVENTS).filter((e) => a.labels[e.key]).map((e) => e.label.toLowerCase()).join(", ") : "no conversion labels yet"})`, a.reddit && "Reddit"].filter(Boolean);
+    const off = [!a.ga4 && "GA4_ID", !a.googleAds && "GOOGLE_ADS_ID", a.googleAds && !Object.keys(a.labels || {}).length && "GOOGLE_ADS_LABELS", !a.reddit && "REDDIT_PIXEL_ID"].filter(Boolean);
+    return `<b>Ad tags:</b> ${on.length ? `on for ${esc(on.join(", "))}.` : "off."}${off.length ? ` Not set in Netlify: ${off.map((x) => `<code>${x}</code>`).join(", ")}.` : ""}`;
+  };
   const tour = d.funnel.find((r) => r.step === "tourSent")?.all || 0;
   const ended = d.exits.reduce((a, x) => a + x.n, 0);
   const maxDay = Math.max(1, ...d.byDay.map((x) => x.visits));
@@ -3746,6 +3787,10 @@ async function renderVisits() {
       ${d.funnel.map((r, i) => { const prev = i ? d.funnel[i - 1] : null;
         return `<tr><td>${esc(STEPS[r.step])}</td><td><b>${n(r.all)}</b></td><td>${pct(r.all, V)}</td><td>${prev ? (prev.all ? `${Math.max(0, Math.round((1 - r.all / prev.all) * 100))}%` : "–") : ""}</td><td>${n(r.phone)} <small class="muted">${pct(r.phone, d.visits.phone)}</small></td><td>${n(r.computer)} <small class="muted">${pct(r.computer, d.visits.computer)}</small></td></tr>`; }).join("")}
       </tbody></table></div>` : `<p class="muted">No data yet.</p>`}</section>
+    <section class="ins-card ins-wide"><h2>From visit to tour request, by ad</h2>
+      <p class="muted ins-note">Told from the ad's link. Google marks its search and YouTube ads the same way, so a YouTube ad counts as "Google ad" unless its link says utm_source=youtube. The small numbers are the share of that column's visits. Counted since Dec 22, 2026; earlier visits aren't in this table.</p>
+      ${byAd(d.sourceFunnel)}
+      <p class="muted ins-note">${adStatus()}</p></section>
     <section class="ins-card ins-wide"><h2>Where visits ended</h2>
       <p class="muted ins-note">The screen each visit ended on, and what was open or happening at that moment. "Nothing unusual" means the visitor just left.</p>
       ${d.exits.length ? `<div class="vis-scroll"><table class="vis-table"><thead><tr><th>Screen</th><th>What was happening</th><th>Visits</th><th>% of ended visits</th></tr></thead><tbody>
@@ -4395,10 +4440,11 @@ function renderMyReviews() {
 
 /* ---------------- installable app (PWA) ---------------- */
 if ("serviceWorker" in navigator) window.addEventListener("load", () => navigator.serviceWorker.register("/sw.js").catch(() => {}));
-// Install prompt on phones: shown on every visit, the first one included, a few seconds after the page loads
-// (owner's choice, Dec 17 2026; before that it skipped the first visit), on a return visit (back after 30+
-// minutes away) and right after someone saves a home. Shown again 14 days after it's dismissed; never inside
-// the installed app, never on desktop.
+// Install prompt on phones: only once someone has shown interest (owner's request, Dec 22 2026; from Dec 17 it came up
+// 6 seconds into every phone visit): they saved a home or a search, opened two homes, or opened one on a return visit
+// (back after 30+ minutes away). It waits until they're on the search page with nothing open, so it never covers a
+// home, a form or homes still loading. Shown again 14 days after it's dismissed; never inside the installed app,
+// never on desktop. "Get the app" links show it at any time.
 // A return visit is counted by time away, not by a new browser tab: iPhone Safari keeps a tab (and its
 // sessionStorage) for days, so people coming back in the same tab never counted as returning (owner report).
 const install = { event: null, eligible: false, ready: null };
@@ -4419,10 +4465,17 @@ const visit = { returning: noteVisit() };
 // Coming back to a tab left open in the background (common on iPhones) is a return visit too.
 document.addEventListener("visibilitychange", () => {
   if (document.visibilityState === "hidden") { try { localStorage.setItem("toured.lastSeen", String(Date.now())); } catch { /* private mode */ } return; }
-  if (!visit.returning && noteVisit()) { visit.returning = true; if (install.eligible) setTimeout(() => install.ready?.(), 3000); }
+  if (!visit.returning && noteVisit()) { visit.returning = true; setTimeout(maybeOfferInstall, 3000); }
 });
-/** Called after a save: the moment someone shows interest is when the app is worth offering. */
-function maybeOfferInstall() { if (install.eligible && install.ready) install.ready(); }
+const interest = new Set(); // homes opened, or "save"
+function engaged(what) { interest.add(what); maybeOfferInstall(); }
+/** Offers the app if this visitor has shown interest and is looking at the search page with nothing open. */
+function maybeOfferInstall() {
+  if (!install.eligible || !install.ready || !(interest.has("save") || interest.size >= (visit.returning ? 1 : 2))) return;
+  if (S.partial || $("#view-search").hidden || document.querySelector("dialog[open]") || document.body.classList.contains("asst-open")) return;
+  if (!$("#toast").hidden) return void setTimeout(maybeOfferInstall, 800); // after the "Saved" message, not behind it
+  install.ready();
+}
 function inAppBrowser(ua = navigator.userAgent) { return /FBAN|FBAV|FB_IAB|Instagram|musical_ly|BytedanceWebview|TikTok|LinkedInApp|Snapchat|Pinterest|Line\/|Twitter/.test(ua); }
 function installInstructions() {
   const ua = navigator.userAgent;
@@ -4501,6 +4554,4 @@ document.addEventListener("click", (e) => { if (e.target.closest("[data-install]
   // Chrome/Edge on Android (and desktop): the browser offers a one-tap install when it's allowed.
   window.addEventListener("beforeinstallprompt", (e) => { e.preventDefault(); install.event = e; });
   window.addEventListener("appinstalled", () => { markInstalled(); hideInstallBar(false); });
-  // Every phone visit, the first one included (owner's choice): a few seconds after the page loads.
-  if (install.eligible) setTimeout(show, visit.returning ? 3000 : 6000);
 })();

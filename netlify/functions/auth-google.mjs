@@ -1,5 +1,5 @@
 // POST /api/auth/google  { credential }  — verifies a Google ID token and starts a session.
-import { verifyGoogleIdToken, publicName, userIdFor, upsertUser, sessionCookie, sameOrigin, json } from "../lib/auth.mjs";
+import { verifyGoogleIdToken, publicName, userIdFor, isNewUser, upsertUser, sessionCookie, sameOrigin, json } from "../lib/auth.mjs";
 
 export default async (req) => {
   if (req.method !== "POST") return json({ error: "Use POST" }, { status: 405 });
@@ -8,8 +8,9 @@ export default async (req) => {
   try { ({ credential } = await req.json()); } catch { return json({ error: "Bad request" }, { status: 400 }); }
   try {
     const c = await verifyGoogleIdToken(credential);
-    const user = await upsertUser({ id: userIdFor("google", c.sub), displayName: publicName(c), email: c.email.toLowerCase(), picture: c.picture, provider: "google" });
-    return json({ user }, { headers: { "Set-Cookie": await sessionCookie(req, user) } });
+    const id = userIdFor("google", c.sub), created = await isNewUser(id);
+    const user = await upsertUser({ id, displayName: publicName(c), email: c.email.toLowerCase(), picture: c.picture, provider: "google" });
+    return json({ user, created }, { headers: { "Set-Cookie": await sessionCookie(req, user) } });
   } catch (e) {
     console.warn("[auth] Google sign-in rejected:", e.message);
     return json({ error: "Google sign-in failed. Please try again." }, { status: 401 });
