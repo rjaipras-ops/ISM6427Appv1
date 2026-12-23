@@ -32,7 +32,7 @@ test("saved facts show with their sources; every nearby home names its brokerage
   await setJSON("places/near", { date: "2026-12-22", busyAadt: 10000, near: { 1: [301, 0, null, null] }, parkNames: ["Oak <b>Park"] });
   await setJSON("schools/county/Palm-Beach", { date: "2026-12-22", gradesYear: 2026, schools: [["1", "Jupiter Elementary", "elementary", "A"]], zones: [[0, -1, -1, ["1"]]] });
   await setJSON("elev/26.9,-80.1", { feet: 11.6, source: "USGS 3D Elevation Program" });
-  await setJSON("listing/1", { fetchedAt: "2026-12-20", listing: { ModificationTimestamp: "2026-12-20T00:00:00Z", demo: { PublicRemarks: "Bright <corner> home. Cost $& more" } } });
+  await setJSON("listing/1", { fetchedAt: "2026-12-20", listing: { ModificationTimestamp: "2026-12-20T00:00:00.000Z", demo: { PublicRemarks: "Bright <corner> home. Cost $& more" } } });
   const html = page("1", await listingExtras(rowToListing("1", index["1"])));
   for (const re of [/Bright &lt;corner&gt; home\. Cost \$&amp; more/, /Zone AE: high risk/, /About 12 ft above sea level \(USGS/, /Oak &lt;b&gt;Park, 0\.2 mi away/, /None within 1 km/,
     /Jupiter Elementary, grade A/, /Private pool/, /2 Palm Way[\s\S]*?Listing courtesy of Office 2/, /3 Palm Way[\s\S]*?Listing courtesy of Office 3/, /Displayed by Rajesh Jaiprashad, LoKation Real Estate/]) assert.match(html, re);
@@ -41,7 +41,7 @@ test("saved facts show with their sources; every nearby home names its brokerage
 });
 
 test("an outdated saved description is left out", async () => {
-  await setJSON("listing/2", { listing: { ModificationTimestamp: "2026-11-01T00:00:00Z", demo: { PublicRemarks: "Old words" } } });
+  await setJSON("listing/2", { listing: { ModificationTimestamp: "2026-11-01T00:00:00.000Z", demo: { PublicRemarks: "Old words" } } });
   assert.equal((await listingExtras(rowToListing("2", index["2"]))).remarks, null);
 });
 

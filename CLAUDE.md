@@ -41,7 +41,9 @@ own phone before a batch goes live.
 
 ## Pending for the next deploy
 
-Nothing yet.
+- Listing pages as Google reads them (/homes/) show the saved description: the two dates never matched ("…35.000Z" vs
+  "…35Z"), so "About this home" was always left out (netlify/lib/listing-extras.mjs).
+- Listing details get a second try after one missed answer, before the page says "temporarily unavailable" (js/store.js).
 
 Not a site change (already active, no deploy needed): the daily site check on GitHub
 (.github/workflows/site-check.yml) runs the smoke test against itoured.com at 11:23 UTC, opens or updates a

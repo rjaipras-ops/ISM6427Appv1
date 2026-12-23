@@ -20,3 +20,13 @@ test("a home off the market says so, and a failed answer is an error", async () 
   answer(502, {});
   await assert.rejects(store.loadListingDetail("1"), /unavailable/);
 });
+
+test("one missed answer gets a second try; two in a row are reported; a sold home isn't asked twice", async () => {
+  const { loadListingDetail } = await import("../js/store.js");
+  const real = globalThis.fetch, ok = () => Response.json({ ListingKey: "1", demo: {} }), bad = () => Response.json({}, { status: 502 });
+  const run = async (...answers) => { let n = 0; globalThis.fetch = async () => answers[n++](); try { return [await loadListingDetail("1").catch((e) => e), n]; } finally { globalThis.fetch = real; } };
+  assert.equal((await run(bad, ok))[0].ListingKey, "1");
+  assert.equal((await run(() => { throw new TypeError("Failed to fetch"); }, ok))[0].ListingKey, "1");
+  assert.match(String((await run(bad, bad))[0]), /unavailable \(502\)/);
+  assert.deepEqual(await run(() => new Response(null, { status: 410 })), [{ gone: true }, 1]);
+});

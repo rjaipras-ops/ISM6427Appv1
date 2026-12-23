@@ -631,7 +631,10 @@ export async function loadListings() { return (await loadFeed()).listings; }
 
 /** Full listing (all photos, remarks, office contact). Returns null if it's no longer active. */
 export async function loadListingDetail(key) {
-  const res = await fetch(`/api/idx/listing/${encodeURIComponent(key)}`, { cache: "no-cache" });
+  const get = () => fetch(`/api/idx/listing/${encodeURIComponent(key)}`, { cache: "no-cache" });
+  let res = await get().catch(() => null);
+  // One missed answer (a dropped connection, the MLS briefly busy) gets a second try before the page says so.
+  if (!res || res.status >= 500) { await new Promise((r) => setTimeout(r, 1500)); res = await get(); }
   if (res.status === 410) return { gone: true };
   if (!res.ok) throw new Error(`Listing details unavailable (${res.status})`);
   return checkLot(await res.json());

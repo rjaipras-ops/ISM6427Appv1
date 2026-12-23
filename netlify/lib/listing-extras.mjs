@@ -31,7 +31,8 @@ async function openHouses() {
 /** The saved description, only when it is from the listing's current version. */
 async function savedRemarks(l) {
   const d = (await getJSON(`listing/${l.ListingKey}`))?.listing;
-  return d && d.ModificationTimestamp === l.ModificationTimestamp ? String(d.demo?.PublicRemarks || "").trim() || null : null;
+  // Compared as times: the MLS writes "…35.000Z", the listing index "…35Z".
+  return d && Date.parse(d.ModificationTimestamp) === Date.parse(l.ModificationTimestamp) ? String(d.demo?.PublicRemarks || "").trim() || null : null;
 }
 
 const COL = Object.fromEntries(INDEX_FIELDS.map((f, i) => [f, i]));
