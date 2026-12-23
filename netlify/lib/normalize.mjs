@@ -7,6 +7,7 @@
 // filterable details from it. For MLS listings it holds real MLS values (Source: "mls").
 import { addressOf } from "../../js/place.js";
 import { hasBigUpfrontFee, lotRent, describedAsCondo } from "../../js/remarks.js";
+import { streetLine, homeParts, homeKey } from "../../js/homekey.js";
 
 const PHOTO_SIZES_LARGE = ["Uri1600", "Uri1280", "Uri2048", "Uri1024", "UriLarge"];
 const PHOTO_SIZES_MEDIUM = ["Uri800", "Uri640", "Uri1024"];
@@ -65,7 +66,7 @@ const titleCase = (s) => String(s || "").toLowerCase().replace(/\b([a-z])/g, (m)
 
 /** "16750 NW 14TH AVENUE" -> "16750 NW 14th Avenue": directions and US stay capitals. */
 export const capDirections = (s) => String(s || "").replace(/\b(?:Nw|Ne|Sw|Se|Us)\b/g, (m) => m.toUpperCase());
-const streetCase = (s) => capDirections(titleCase(s));
+const streetCase = (s) => capDirections(titleCase(s)).replace(/#[\w-]+$/, (u) => u.toUpperCase());
 
 // MLS coordinates are typed in by listing agents and are sometimes wrong (a dropped minus sign
 // puts a Florida home in India; swapped lat/long puts it in the ocean). Repair the obvious
@@ -134,6 +135,20 @@ export function unitFloor(rec, type) {
   return stories >= 2 && n > stories ? null : n;
 }
 
+const UNIT_TYPES = new Set(["Condo", "Townhouse", "Multi-Family", "Mobile/Manufactured"]);
+/** The street address with its unit, wherever the MLS put it: after the street, after a comma, or in its own field. */
+export function streetOf(rec, type = mapType(rec.PropertySubType, rec.PropertyType)) {
+  const line = streetLine(rec.UnparsedAddress || [rec.StreetNumber, rec.StreetName].filter(Boolean).join(" "));
+  const unit = String(rec.UnitNumber ?? "").replace(/^\s*(?:#|(?:unit|apt|apartment|ste|suite)\b\.?)\s*/i, "").trim();
+  if (!UNIT_TYPES.has(type) || !/[a-z0-9]/i.test(unit) || /^(?:0+|n\/?a|none|no|sfh?)$/i.test(unit) || unit.length > 12) return line;
+  const has = homeParts(line), bare = unit.toLowerCase().replace(/[^a-z0-9]/g, "").replace(/^0+(?=\d)/, "");
+  const said = `${has?.street || ""} ${has?.unit || ""}`.trim().split(" ");
+  if (!has || has.unit || bare === has.num || said.at(-1) === bare || said.slice(-2).join("") === bare) return line;
+  return `${line} #${unit}`;
+}
+/** The home a feed record is about (js/homekey.js), also when its address may not be shown. For the server only. */
+export const recordHomeKey = (rec) => homeKey(`${streetOf(rec)}, ${rec.City || ""}, FL ${rec.PostalCode || ""}`, rec.PostalCode);
+
 /** Full listing (for the detail view). Returns null if the listing may not be displayed. */
 export function normalizeListing(rec, { syncedAt } = {}) {
   if (rec.InternetEntireListingDisplayYN === false) return null; // seller opted out of internet display
@@ -142,9 +157,8 @@ export function normalizeListing(rec, { syncedAt } = {}) {
   const [lat, lng] = coords;
 
   const showAddress = rec.InternetAddressDisplayYN !== false;
-  const street = rec.UnparsedAddress
-    ? String(rec.UnparsedAddress).split(",")[0]
-    : [rec.StreetNumber, rec.StreetName, rec.UnitNumber && `#${rec.UnitNumber}`].filter(Boolean).join(" ");
+  const type = mapType(rec.PropertySubType, rec.PropertyType);
+  const street = streetOf(rec, type);
   const city = titleCase(rec.City);
   const county = String(rec.CountyOrParish || "").replace(/\s+county$/i, "");
   const where = addressOf({ City: city, County: county }, { street: false, state: rec.StateOrProvince || "FL", zip: false }); // no city given: its county
@@ -157,7 +171,6 @@ export function normalizeListing(rec, { syncedAt } = {}) {
   const cooling = list(rec.Cooling);
   const leasing = list(rec.Leasing_sp_Permitted_sp_Details_co_Leasing_sp_Permitted_sp_Details);
   const leaseLimits = list(rec.Other_sp_Leasing_sp_Restrictions_co_Other_sp_Leasing_sp_Restrictions);
-  const type = mapType(rec.PropertySubType, rec.PropertyType);
   const bb = bedsBaths(rec, type);
 
   return {

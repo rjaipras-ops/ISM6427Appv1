@@ -143,15 +143,37 @@ export function firstPageUrl(kind, { since } = {}) {
   return `${cfg.baseUrl}/listings?${qs(p)}`;
 }
 
+/**
+ * What the MLS says now about a few listings (100 at most), whatever their status:
+ * Map(key -> { status, mls, off, hidden }), without the ones it doesn't know. Throws when the answer can't be read.
+ */
+export async function fetchStatuses(keys, { deadline } = {}) {
+  const cfg = idxConfig(), out = new Map();
+  let records;
+  const fields = ["ListingKey", "StandardStatus", "MlsStatus", "InternetConsumerCommentYN", "InternetAddressDisplayYN"];
+  if (cfg.mock) {
+    const { mockRecords } = await import("./mock.mjs");
+    records = cfg.sampleData ? mockRecords().filter((r) => keys.includes(String(r.ListingKey))) : [];
+  } else if (cfg.flavor === "reso") {
+    ({ records } = await fetchPage(`${cfg.baseUrl}/Property?${qs({ $filter: keys.map((k) => `ListingKey eq ${odataQuote(k)}`).join(" or "), $top: String(keys.length), $select: fields.join(",") })}`, { deadline }));
+  } else ({ records } = await fetchPage(`${cfg.baseUrl}/listings?${qs({ _filter: keys.map((k) => `ListingKey Eq ${sparkQuote(k)}`).join(" Or "), _limit: "25", _select: fields.join(",") })}`, { deadline }));
+  for (const r of records) out.set(String(r.ListingKey), { status: r.StandardStatus || "", mls: r.MlsStatus || "", off: r.InternetConsumerCommentYN === false, hidden: r.InternetAddressDisplayYN === false });
+  return out;
+}
+
 /** Fetches one page; returns { records, next } where next is the following page URL or null. */
 export async function fetchPage(url, { deadline } = {}) {
   const cfg = idxConfig();
   const json = await sparkGet(url, { deadline });
   if (cfg.flavor === "reso") {
-    return { records: json.value || [], next: json["@odata.nextLink"] || null };
+    if (!Array.isArray(json?.value)) throw new Error("The MLS answer had no list of listings"); // never read as "there are none"
+    const next = json["@odata.nextLink"] || null;
+    if (next && next === url) throw new Error("The MLS sent the same page twice");
+    return { records: json.value, next };
   }
   const d = json.D || json.d || {};
-  const records = (d.Results || []).map((r) => ({ ...(r.StandardFields || {}), ListingKey: r.StandardFields?.ListingKey || r.Id }));
+  if (!Array.isArray(d.Results)) throw new Error("The MLS answer had no list of listings");
+  const records = d.Results.map((r) => ({ ...(r.StandardFields || {}), ListingKey: r.StandardFields?.ListingKey || r.Id }));
   const pg = d.Pagination;
   let next = null;
   if (pg && pg.CurrentPage < pg.TotalPages) next = url.replace(/([?&]_page=)\d+/, `$1${pg.CurrentPage + 1}`);

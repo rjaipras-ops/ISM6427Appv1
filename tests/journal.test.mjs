@@ -8,7 +8,7 @@ import { join } from "node:path";
 process.env.IDX_CACHE_DIR = mkdtempSync(join(tmpdir(), "journal-"));
 process.env.SESSION_SECRET ||= "test-secret-for-the-journal-tests-only";
 delete process.env.GROQ_API_BASE; // a stand-in left set by local testing must not change these tests
-const { cleanTour, mergeTours, noteParts, reviewFrom, NOTE_MAX, MAX_TOURS } = await import("../js/journal.js");
+const { cleanTour, mergeTours, noteParts, reviewFrom, NOTE_KEEP, MAX_TOURS } = await import("../js/journal.js");
 const { saveTours, getTours } = await import("../netlify/lib/journal.mjs");
 const voice = await import("../netlify/lib/voice.mjs");
 const realFetch = globalThis.fetch;
@@ -17,10 +17,10 @@ const now = Date.now();
 const T = (id, at, more = {}) => ({ id, at, address: "1 Main St, Boca Raton, FL 33432", toured: "2026-12-20", note: "", ...more });
 
 test("an entry keeps only what the journal knows", () => {
-  const t = cleanTour(T("A1", now, { decision: "passed", why: ["Noise", "The neighbors"], rating: 4, evil: 1, note: "x".repeat(NOTE_MAX + 50) }));
+  const t = cleanTour(T("A1", now, { decision: "passed", why: ["Noise", "The neighbors"], rating: 4, evil: 1, note: "x".repeat(NOTE_KEEP + 50) }));
   assert.deepEqual(Object.keys(t).sort(), ["address", "at", "decision", "id", "note", "rating", "toured", "why"]);
   assert.deepEqual(t.why, ["Noise"]);
-  assert.equal(t.note.length, NOTE_MAX);
+  assert.equal(t.note.length, NOTE_KEEP);
   assert.deepEqual(cleanTour(T("A1", now, { decision: "shortlist", why: ["Noise"] })).why, [], "reasons go with Passed only");
   for (const bad of [null, {}, { id: "../x", at: now }, { id: "A1" }, { id: "A1", at: "soon" }]) assert.equal(cleanTour(bad), null);
   assert.equal(cleanTour(T("A1", now, { rating: 9, decision: "constructor", toured: "yesterday" })).rating, null);

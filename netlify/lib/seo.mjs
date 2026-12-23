@@ -12,10 +12,10 @@
 import { checkLot } from "../../js/lotsize.js";
 import { addressOf, hasCity } from "../../js/place.js";
 import { slotDay, slotTime } from "../../js/openhouse.js";
-import { readIndex as getIndex, indexTag } from "./store.mjs";
-import { allReviews, statusOf, reviewHomeKey, offList, isOff, waiting } from "./reviews.mjs";
-import { getSettings } from "./moderation.mjs";
-import { homeKey, homeSlug } from "../../js/homekey.js";
+import { readIndex, indexTag } from "./store.mjs";
+import { reviewsNow, isPublic, reviewHomeKey } from "./reviews.mjs";
+import { listedAs } from "./visibility.mjs";
+import { homeKey, homeSlug, unitUnknown } from "../../js/homekey.js";
 import { tapAnswers } from "../../js/reviewer.js";
 import { hoaOdd } from "../../js/payment.js";
 import { INDEX_FIELDS, INDEX_FLAGS } from "./index-format.mjs";
@@ -49,17 +49,14 @@ export async function publishedReviewsByListing() {
 }
 /** Published reviews by listing key and by home (address) key. */
 export async function publishedReviews() {
-  const [rows, settings] = await Promise.all([allReviews(), getSettings()]);
-  const index = rows.some((r) => r.waitFor) ? await getIndex().catch(() => null) : null;
-  const off = offList(settings);
+  const { rows, homes, off } = await reviewsNow();
   const byListing = new Map(), byHome = new Map();
   const push = (m, k, r) => (m.get(k) || m.set(k, []).get(k)).push(r);
   for (const r of rows) {
-    if (statusOf(r) !== "published" || waiting(r, index)) continue;
-    const hk = reviewHomeKey(r);
-    if (isOff(off, { listingId: r.listingId, mlsNumber: r.mlsNumber, hk })) continue;
-    push(byListing, r.listingId, r);
-    if (hk) push(byHome, hk, r);
+    if (!isPublic(r, homes, off)) continue;
+    const hk = reviewHomeKey(r), on = new Set([r.listingId, ...listedAs(r, homes)]);
+    for (const id of on) push(byListing, id, { ...r, on });
+    if (hk) push(byHome, hk, { ...r, on });
   }
   for (const list of [...byListing.values(), ...byHome.values()]) list.sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
   return { byListing, byHome };
@@ -67,19 +64,20 @@ export async function publishedReviews() {
 /** Every review of a listing's home (earlier listings and "Look up a home" included). */
 export function reviewsForListing(l, { byListing, byHome }) {
   if (l.CommentsOff) return []; // the seller said no to reviews on this listing
-  const hk = l.AddressHidden ? null : homeKey(l.Address, l.PostalCode);
+  const hk = homeOfListing(l);
   return (hk && byHome.get(hk)) || byListing.get(l.ListingKey) || [];
 }
+/** The home of a listing, when its address is shown and says which home it is (js/homekey.js). */
+const homeOfListing = (l) => (l.AddressHidden || unitUnknown(l.PropertyType, l.Address) ? null : homeKey(l.Address, l.PostalCode));
 // Home key -> active listing, rebuilt when the index changes.
 let activeMemo = null;
 async function activeHomes() {
   const tag = await indexTag();
   if (activeMemo?.tag === tag) return activeMemo.map;
   const map = new Map();
-  for (const [key, row] of Object.entries(await getIndex())) {
+  for (const [key, row] of Object.entries(await readIndex())) {
     const l = rowToListing(key, row);
-    if (l.AddressHidden) continue;
-    const hk = homeKey(l.Address, l.PostalCode);
+    const hk = homeOfListing(l);
     if (hk) map.set(hk, l);
   }
   activeMemo = { tag, map };
@@ -96,7 +94,7 @@ const mispriced = (l) => !(l.ListPrice > 0) || l.ListPrice < (l.PropertyType ===
 export const listingPath = (l) => `/homes/${l.ListingKey}-${slugify(l.AddressHidden ? `${l.City} fl ${l.PostalCode}` : `${l.StreetAddress} ${l.City} fl ${l.PostalCode}`)}`;
 
 export async function findListing(key) {
-  const row = (await getIndex())[key];
+  const row = (await readIndex())[key];
   return row ? rowToListing(key, row) : null;
 }
 
@@ -274,7 +272,7 @@ const PER_FILE = 40000; // sitemap files are limited to 50,000 URLs
 async function listingUrls() {
   const base = siteUrl();
   const out = [];
-  for (const [key, row] of Object.entries(await getIndex())) {
+  for (const [key, row] of Object.entries(await readIndex())) {
     const l = rowToListing(key, row);
     if (l.AddressHidden || mispriced(l)) continue;
     const lastmod = l.ModificationTimestamp ? `<lastmod>${String(l.ModificationTimestamp).slice(0, 10)}</lastmod>` : "";
@@ -320,7 +318,7 @@ async function cityGroups() {
   const tag = await indexTag();
   if (cityMemo?.tag === tag) return cityMemo.groups;
   const groups = new Map();
-  for (const [key, row] of Object.entries(await getIndex())) {
+  for (const [key, row] of Object.entries(await readIndex())) {
     const l = rowToListing(key, row);
     if (!l.City || l.AddressHidden || !l.ListPrice || mispriced(l)) continue;
     const slug = slugify(l.City);
@@ -450,9 +448,12 @@ export async function renderCityPage(slug) {
  * a link to the home's public county records.
  */
 async function reviewPageUrls() {
-  const [{ byHome }, active] = await Promise.all([publishedReviews(), activeHomes()]);
-  return [...byHome.keys()].filter((hk) => !active.has(hk)).map((hk) => `/reviews/${homeSlug(hk)}`);
+  const [{ byHome }, active, index] = await Promise.all([publishedReviews(), activeHomes(), readIndex()]);
+  return [...byHome.entries()].filter(([hk, rows]) => !active.has(hk) && !listingOf(rows, index)).map(([hk]) => hk).map((hk) => `/reviews/${homeSlug(hk)}`);
 }
+
+/** The listing on the site that these reviews (of a home its address can't tell apart) belong to, if any. */
+const listingOf = (rows, index) => { const id = rows.flatMap((r) => [...r.on]).find((x) => index[x] && !rowToListing(x, index[x]).AddressHidden); return id ? rowToListing(id, index[id]) : null; };
 
 /** Where an old listing link should go: its home's review page, if the home has reviews. */
 export async function reviewPageForListing(listingKey) {
@@ -467,7 +468,7 @@ export async function renderHomeReviewsPage(slug) {
   const pr = await publishedReviews();
   const hk = [...pr.byHome.keys()].find((k) => homeSlug(k) === slug);
   if (!hk) return null;
-  const listed = (await activeHomes()).get(hk);
+  const listed = (await activeHomes()).get(hk) || listingOf(pr.byHome.get(hk), await readIndex());
   if (listed) return { redirect: listingPath(listed) };
   const reviews = pr.byHome.get(hk);
   const address = String(reviews.find((r) => r.address)?.address || hk).replace(/\s+/g, " ").trim();

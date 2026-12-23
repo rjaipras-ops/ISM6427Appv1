@@ -7,3 +7,5 @@ export const PAGE_HEADERS = {
   "X-Content-Type-Options": "nosniff",
   "Referrer-Policy": "strict-origin-when-cross-origin",
 };
+// For pages with tour reviews on them: when a seller asks that reviews not be shown, no saved copy may live on for long.
+export const FRESH = { "Cache-Control": "public, max-age=60", "Netlify-CDN-Cache-Control": "public, durable, s-maxage=300" };

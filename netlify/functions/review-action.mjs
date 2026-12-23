@@ -3,7 +3,7 @@
 // POST /api/reviews/:id/helpful  — mark a review helpful (one vote per user)
 // POST /api/reviews/:id/report   — report a review { reason, note } (one report per user)
 import { sessionUser, sameOrigin, json } from "../lib/auth.mjs";
-import { deleteReview, editReview, markHelpful, reportReview, publicReview } from "../lib/reviews.mjs";
+import { deleteReview, editReview, markHelpful, reportReview, publicReview, reviewsNow, HELD_NOTES } from "../lib/reviews.mjs";
 
 export default async (req, context) => {
   if (req.method !== "POST") return json({ error: "Use POST" }, { status: 405 });
@@ -17,7 +17,8 @@ export default async (req, context) => {
     if (!input) return json({ error: "Bad request" }, { status: 400 });
     const r = await editReview(id, input, user);
     if (r.errors) return json({ error: r.errors[0], errors: r.errors }, { status: r.status || 422 });
-    return json({ review: publicReview(r.review, user), held: r.held, heldReasons: r.heldReasons });
+    const { homes, off } = await reviewsNow(), review = publicReview(r.review, user, homes, off);
+    return json({ review, held: r.held || Boolean(review.heldFor), heldReasons: [...r.heldReasons, ...(review.heldFor ? [HELD_NOTES[review.heldFor]] : [])] });
   }
   if (action === "helpful") {
     const n = await markHelpful(id, user);

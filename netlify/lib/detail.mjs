@@ -10,6 +10,8 @@ import { getJSON, setJSON, updateJSON, del, readIndex } from "./store.mjs";
 import { lookupParcel } from "./parcels.mjs";
 import { INDEX_FIELDS, INDEX_FLAGS } from "./index-format.mjs";
 import { savedChecks, isWrongPoint } from "./geocheck.mjs";
+import { HIDDEN_KEY, addressHiddenIn } from "./visibility.mjs";
+import { addressOf } from "../../js/place.js";
 
 const withTimeout = (p, ms) => Promise.race([p, new Promise((_, rej) => setTimeout(() => rej(new Error("timeout")), ms))]);
 
@@ -139,15 +141,17 @@ async function lookupAndCache(listing, ms) {
 }
 
 /**
- * Did the seller choose not to show this home's address? Read from the full listing saved in the last few minutes (the
- * listing page has just asked for it, and the sync drops it when the listing changes), else from the listings index,
+ * Did the seller choose not to show this home's address? Hidden when anything we have says so: the sync's own short list
+ * of hidden addresses (visibility.mjs), or the full listing saved for the page. Without that list: the listings index,
  * which is a big file.
  */
 async function addressHidden(key) {
-  const d = await getJSON(`listing/${key}`).catch(() => null);
-  if (d?.listing && Date.now() - Date.parse(d.fetchedAt) < 10 * 60e3) return !!d.listing.AddressHidden;
-  return !!(((await readIndex())[key]?.[INDEX_FIELDS.length] || 0) & (1 << INDEX_FLAGS.indexOf("AddressHidden")));
+  const [d, list] = await Promise.all([getJSON(`listing/${key}`).catch(() => null), getJSON(HIDDEN_KEY).catch(() => null)]);
+  return Boolean(d?.listing?.AddressHidden) || (list ? key in list : addressHiddenIn((await readIndex())[key]));
 }
+/** The listing as browsers may get it: nothing that gives a hidden address away. */
+const forPage = (l, hidden) => (l && (hidden || l.AddressHidden)
+  ? { ...l, AddressHidden: true, StreetAddress: "Address withheld", UnparsedAddress: `Address withheld, ${addressOf(l, { street: false, zip: false })}`, UnitNumber: null, ParcelNumber: null } : l);
 
 /** Returns { status: "matched" | "no_match" | "ambiguous" | "unit_not_found" | "pending", parcel }. */
 export async function getParcel(key) {
@@ -164,33 +168,38 @@ export async function getParcel(key) {
     return await lookupAndCache(listing, 8000);
   } catch {
     // Too slow right now: queue it for the next scheduled sync run.
-    const q = (await getJSON(QUEUE)) || [];
-    if (!q.includes(key)) { q.push(key); await setJSON(QUEUE, q.slice(-500)); }
+    await updateJSON(QUEUE, (q) => ((q || []).includes(key) ? undefined : [...(q || []), key].slice(-500)));
     return { status: "pending", parcel: null };
   }
 }
 
 /** Called by the sync with leftover time: look up queued parcels. */
 export async function warmParcels(deadline) {
-  const q = (await getJSON(QUEUE)) || [];
-  if (!q.length) return 0;
+  const q = (await getJSON(QUEUE)) || [], all = q.length;
+  if (!all) return 0;
+  const tried = [...q];
   let done = 0;
   while (q.length && Date.now() < deadline - 2000) {
     const key = q[0];
     const listing = await listingFromIndex(key, { fetchDetail: false });
     try {
-      if (listing && !listing.AddressHidden && !(await getJSON(`parcel/${key}`))) await lookupAndCache(listing, Math.max(1000, deadline - Date.now() - 1000));
+      if (listing && !listing.AddressHidden && !(await addressHidden(key)) && !(await getJSON(`parcel/${key}`))) await lookupAndCache(listing, Math.max(1000, deadline - Date.now() - 1000));
       q.shift();
       done++;
     } catch {
       break; // still slow; keep it queued
     }
   }
-  await setJSON(QUEUE, q);
+  if (done) await updateJSON(QUEUE, (now) => (now || []).filter((k) => !tried.slice(0, done).includes(k))); // (more may have been added meanwhile)
   return done;
 }
 
-/** Returns { listing } or { gone: true }. */
+/** getListingDetail() for a page: the most restrictive address setting wins. */
+export async function listingForPage(key) {
+  const r = await getListingDetail(key);
+  return r.listing ? { listing: forPage(r.listing, await addressHidden(key)) } : r;
+}
+/** Returns { listing } or { gone: true }. For the server's own use; pages get listingForPage(). */
 export async function getListingDetail(key) {
   const cfg = idxConfig();
   const cached = await getJSON(`listing/${key}`);

@@ -115,9 +115,10 @@ export async function filteredStarter(m, search, { rate = mortgageRate, n = STAR
 const fromSearch = (search) => { const d = defaults(), f = fromQuery(search); return Object.fromEntries(Object.entries(f).filter(([k, v]) => JSON.stringify(v) !== JSON.stringify(d[k]))); };
 const reviewedIds = async () => {
   try {
-    const [{ allReviews, visibleTo, offList }, { getSettings }] = await Promise.all([import("../lib/reviews.mjs"), import("../lib/moderation.mjs")]);
-    const [rows, settings] = await Promise.all([allReviews(), getSettings()]);
-    return new Set(visibleTo(rows, null, null, offList(settings)).map((r) => r.listingId));
+    const [{ reviewsNow, isPublic }, { listingsOf }] = await Promise.all([import("../lib/reviews.mjs"), import("../lib/visibility.mjs")]);
+    const { rows, homes, off } = await reviewsNow();
+    // (Reviews follow the home: also ones written on an earlier listing of it, or from "Look up a home".)
+    return new Set(rows.filter((r) => isPublic(r, homes, off)).flatMap((r) => [r.listingId, ...listingsOf(r, homes)]));
   } catch { return new Set(); }
 };
 

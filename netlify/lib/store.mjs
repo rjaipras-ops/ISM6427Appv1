@@ -38,10 +38,9 @@ async function backend() {
           set: (k, v) => s().setJSON(k, v),
           del: (k) => s().delete(k),
           read: async (k) => { const r = await s().getWithMetadata(k, { type: "json" }); return r ? { value: r.data, etag: r.etag } : { value: null, etag: null }; },
-          // Saves only if nobody else saved since that read. True when it was saved.
+          // Saves only if nobody else saved since that read. True when it was saved, null when it can't be checked.
           setIf: async (k, v, was) => {
-            // (An entry that came without its version tag can't be checked: saved as it always was.)
-            if (!was.etag && was.value !== null) { console.warn("[store] no version tag:", k.split("/")[0]); await s().setJSON(k, v); return true; }
+            if (!was.etag && was.value !== null) return null;
             const r = await s().setJSON(k, v, was.etag ? { onlyIfMatch: was.etag } : { onlyIfNew: true });
             if (!r.modified) return false;
             // The library calls every answer but "somebody else saved" a success, a server error included: those have no etag.
@@ -85,6 +84,35 @@ export async function updateJSON(key, change) {
   turns.set(key, run);
   try { return await run; } finally { if (turns.get(key) === run) turns.delete(key); }
 }
+const pause = (ms) => new Promise((r) => setTimeout(r, ms));
+const LOCK_MS = 10e3;
+/**
+ * For when the storage service gives no version tags, or refuses the ones it gave: take turns with a lock (an entry only
+ * one of us can create), and read the value back before saying it was saved. Never written blindly: on a busy moment the
+ * other person's review would be gone without anyone knowing.
+ */
+async function changeLocked(b, key, change) {
+  const lock = `locks/${key.replace(/[^\w-]/g, "_")}`, mine = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
+  const holder = async () => (await b.read(lock)).value;
+  for (let i = 0; i < 40; i++) {
+    const now = await holder();
+    if (now && Date.now() - now.at > LOCK_MS) await b.del(lock); // left by a function that was cut off
+    else if (!now && (await b.setIf(lock, { by: mine, at: Date.now() }, { value: null, etag: null }).catch(() => false))) {
+      await pause(60 + Math.random() * 40); // (if two got through, the later one holds it)
+      if ((await holder())?.by === mine) {
+        try {
+          const was = (await b.read(key)).value, next = await change(was);
+          if (next === undefined) return was;
+          await b.set(key, next);
+          if (JSON.stringify((await b.read(key)).value) !== JSON.stringify(next)) throw new Error(`Couldn't save ${key.split("/")[0]}`);
+          return next;
+        } finally { await b.del(lock).catch(() => {}); }
+      }
+    }
+    await pause(40 + Math.random() * 120);
+  }
+  throw new Error("Couldn't save safely. Please try again.");
+}
 export async function changeOnce(b, key, change, tries = 12) {
   if (!b.setIf) { // files on this computer: one process, already taking turns
     const was = await b.get(key), next = await change(was);
@@ -95,14 +123,36 @@ export async function changeOnce(b, key, change, tries = 12) {
   for (let i = 0; i < tries; i++) {
     const was = await b.read(key), next = await change(was.value);
     if (next === undefined) return was.value;
-    // Refused three times although nobody changed it: the version check itself isn't working. Better saved than lost.
+    // Refused three times although nobody changed it: the version check itself isn't working.
     same = i > 0 && was.etag === last ? same + 1 : 0;
     last = was.etag;
-    if (same >= 3) { console.warn("[store] version check refused; saved without it:", key.split("/")[0]); await b.set(key, next); return next; }
-    if (await b.setIf(key, next, was)) return next;
-    await new Promise((r) => setTimeout(r, 20 + Math.random() * 60 * (i + 1)));
+    const saved = same >= 3 ? null : await b.setIf(key, next, was);
+    if (saved) return next;
+    if (saved === null) { console.warn("[store] no version check, taking turns instead:", key.split("/")[0]); return changeLocked(b, key, change); }
+    await pause(20 + Math.random() * 60 * (i + 1));
   }
   throw new Error("Too many people are saving at once. Please try again.");
+}
+
+/**
+ * Admin > Site health: does the storage service here give version tags, and refuse a save based on an old one? Uses a
+ * small entry of its own. { kind, tags, refusesOld, createsOnce, together }: `together` = eight saves at once all kept.
+ */
+export async function storageCheck() {
+  const b = await backend(), key = "health/storage-check", out = { kind: b.kind, at: new Date().toISOString() };
+  if (b.setIf) {
+    await b.del(key).catch(() => {});
+    out.createsOnce = (await b.setIf(key, { n: 0 }, { value: null, etag: null })) === true && (await b.setIf(key, { n: 9 }, { value: null, etag: null })) === false;
+    const was = await b.read(key);
+    out.tags = Boolean(was.etag);
+    out.refusesOld = out.tags && (await b.setIf(key, { n: 1 }, was)) === true && (await b.setIf(key, { n: 2 }, was)) === false;
+  }
+  await b.set(key, { list: [] });
+  // (Straight to storage, not one after the other as updateJSON does within one function.)
+  await Promise.all(Array.from({ length: b.setIf ? 8 : 1 }, (_, i) => changeOnce(b, key, (v) => ({ list: [...(v?.list || []), i] }), 40)));
+  out.together = (await b.get(key)).list.length === (b.setIf ? 8 : 1);
+  await b.del(key).catch(() => {});
+  return out;
 }
 
 export async function getState() {

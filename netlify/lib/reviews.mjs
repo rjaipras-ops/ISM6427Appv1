@@ -6,13 +6,17 @@
 //  status "pending"   — held for the site owner's approval (screening hit, or approve-all mode)
 //  status "hidden"    — removed by the owner, or auto-hidden after enough reports
 // Reviewers always see their own reviews, with a note when they're pending or hidden.
+//
+// Whether a published review may be shown right now also depends on the home's listings: see visibility.mjs. That never
+// changes a review's status, and never stops anyone from writing one.
 
 import { randomUUID } from "node:crypto";
 import { getJSON, updateJSON, readIndex } from "./store.mjs";
-import { INDEX_FIELDS, INDEX_FLAGS } from "./index-format.mjs";
+import { INDEX_FIELDS } from "./index-format.mjs";
 import { homeKey, reviewHomeKey } from "../../js/homekey.js";
 import { cleanTaps, LINE_MIN } from "../../js/reviewer.js";
 import { getSettings, screen } from "./moderation.mjs";
+import { commentsOff, addressHiddenIn, identify, rowHome, trackHome, heldBack, listedAs, savedHomes, HIDDEN_KEY } from "./visibility.mjs";
 
 const KEY = "reviews/all";
 const TOUR_TYPES = new Set(["open_house", "private_showing", "builder_tour"]);
@@ -36,23 +40,31 @@ export const statusOf = (r) => r.status || "published";
 /** Public view: no voter/reporter lists or moderation notes. The review's language, home type and ZIP (kept for
  *  the author's own badges) go only to the author: language can stand in for national origin (fair housing), and
  *  the MLS home type shouldn't follow a review around after the listing leaves the feed. */
-export const publicReview = ({ helpfulBy, reports, flags, moderation, lang, propertyType, postalCode, waitFor, mlsNumber, ...r }, user = null, index = null, off = null) => ({
-  ...r, status: statusOf(r) === "published" && waiting({ waitFor }, index) ? "waiting" : statusOf(r),
-  ...(user && user.id === r.userId ? { lang, propertyType, postalCode, waitFor, ...(turnedOff({ mlsNumber, ...r }, off) ? { turnedOff: true } : {}) } : {}),
-});
+export const publicReview = (full, user = null, homes = null, off = null) => {
+  const { helpfulBy, reports, flags, moderation, lang, propertyType, postalCode, waitFor, mlsNumber, keyV, ...r } = full;
+  const held = heldBack(full, homes), on = held ? [] : listedAs(full, homes);
+  return {
+    ...r, homeKey: reviewHomeKey(full), status: statusOf(r) === "published" && held ? "waiting" : statusOf(r), ...(on.length ? { onListings: on } : {}),
+    // (heldFor: "seller" = a seller said no to reviews, "check" = the home's listing is still being checked)
+    ...(user && user.id === r.userId ? { lang, propertyType, postalCode, ...(held ? { heldFor: held } : {}), ...(turnedOff(full, off) ? { turnedOff: true } : {}) } : {}),
+  };
+};
 
-/**
- * Written while the home was listed by a seller who said no to reviews (MLS opt-out): the review is kept but shown
- * nowhere until that listing leaves the market (is gone from the index). Without the index: still waiting.
- */
-export const waiting = (r, index) => Boolean(r.waitFor) && (!index || Boolean(index[r.waitFor]));
-export const WAIT_NOTE = "The seller asked that reviews not be shown while this home is for sale. Yours will be published after it leaves the market.";
+export const HELD_NOTES = {
+  seller: "The seller asked that reviews not be shown while this home is for sale. Yours is saved and will be published after it leaves the market.",
+  check: "Yours is saved. It will be published once we've checked that reviews can be shown for this home.",
+};
 
 const turnedOff = (r, off) => Boolean(off?.size && isOff(off, { listingId: r.listingId, mlsNumber: r.mlsNumber, hk: reviewHomeKey(r) }));
-/** What a visitor may see: published reviews, plus their own in any state. Pass the index when any review waits, and
- *  offList(settings): reviews of a home whose reviews were turned off go to nobody but their author. */
-export function visibleTo(rows, user, index = null, off = null) {
-  return rows.filter((r) => (statusOf(r) === "published" && !waiting(r, index) && !turnedOff(r, off)) || (user && r.userId === user.id));
+/** Approved, not held back by one of the home's listings, and the home's reviews aren't turned off by the site. The one
+ *  rule for everything public. `homes`: savedHomes() (visibility.mjs); without it nothing is shown. */
+export const isPublic = (r, homes, off = null) => statusOf(r) === "published" && !heldBack(r, homes) && !turnedOff(r, off);
+/** What a visitor may see: the public reviews, plus their own in any state. */
+export const visibleTo = (rows, user, homes = null, off = null) => rows.filter((r) => isPublic(r, homes, off) || (user && r.userId === user.id));
+/** Everything needed to show reviews, read at once: { rows, homes, off, reviewsDisabled }. */
+export async function reviewsNow() {
+  const [rows, homes, settings] = await Promise.all([allReviews(), savedHomes(), getSettings()]);
+  return { rows, homes, off: offList(settings), reviewsDisabled: settings.reviewsDisabled };
 }
 
 function cleanObservations(input) {
@@ -77,33 +89,14 @@ export function offList(settings) {
 export const isOff = (off, { listingId, mlsNumber, hk } = {}) => off.has(listingId) || (mlsNumber && off.has(mlsNumber)) || (hk && off.has(hk));
 
 const COL = (f) => INDEX_FIELDS.indexOf(f);
-/** The seller said no to consumer comments and reviews (MLS InternetConsumerCommentYN false), from an index row. */
-export const commentsOff = (row) => Boolean((row?.[INDEX_FIELDS.length] || 0) & (1 << INDEX_FLAGS.indexOf("CommentsOff")));
-/** The home key for a review: from the MLS index for listings (trusted), else from the address sent. */
+/** The home a new review is about: from the MLS index for listings (trusted), else from the address sent. */
 async function homeKeyFor(listingId, input, row) {
-  if (row === undefined) row = (await readIndex().catch(() => ({})))[listingId];
-  if (row) return rowHomeKey(row);
-  return homeKey(input.address, input.postalCode);
+  if (row) return rowHome(row, listingId, addressHiddenIn(row) ? await getJSON(HIDDEN_KEY).catch(() => null) : null);
+  // From "Look up a home": P-16-<parcel>, or the address alone.
+  return identify({ address: input.address, zip: input.postalCode, type: HOME_TYPE_SET.has(input.propertyType) ? input.propertyType : null,
+    parcel: (/^P-\d+-(\w+)$/.exec(listingId) || [])[1], id: listingId });
 }
-function rowHomeKey(row) {
-  const hidden = Boolean((row[INDEX_FIELDS.length] || 0) & 1); // AddressHidden is flag bit 0
-  return hidden ? null : homeKey(`${row[COL("StreetAddress")]}, ${row[COL("City")]}, FL ${row[COL("PostalCode")]}`, row[COL("PostalCode")]);
-}
-// Home key -> active listing whose seller said no to reviews (built once per index version; used for reviews
-// written from "Look up a home" while the house is listed).
-let offHomes = null;
-async function optedOutListingOf(hk) {
-  if (!hk) return null;
-  const index = await readIndex().catch(() => null);
-  if (!index) return null;
-  if (offHomes?.index !== index) {
-    const m = new Map();
-    for (const [k, row] of Object.entries(index)) if (commentsOff(row)) { const h = rowHomeKey(row); if (h) m.set(h, k); }
-    offHomes = { index, m };
-  }
-  return offHomes.m.get(hk) || null;
-}
-export { reviewHomeKey };
+export { reviewHomeKey, commentsOff };
 
 /** Checks the tour, ratings and text of a review (new or edited). Returns { errors, tourDate, ratings, title, body }. */
 function checkTour(input) {
@@ -196,15 +189,14 @@ export async function createReview(input, user) {
 
   const { observations, positives, fields, flags } = reviewText(input, title, body);
   const status = flags.length || settings.approveAll ? "pending" : "published";
-  // The listing's seller said no to reviews: keep it, show it after the listing ends.
-  const waitFor = row && commentsOff(row) ? listingId : await optedOutListingOf(hk);
-
   const now = new Date().toISOString();
   const review = {
     id: randomUUID(),
     listingId,
     address: address || null,
-    homeKey: hk, // the house, not the listing: reviews follow it to later listings and stay after it sells
+    // The house, not the listing: reviews follow it to later listings and stay after it sells. A listing whose address
+    // may not be shown: its home isn't noted on the review, which would give it away.
+    homeKey: row && addressHiddenIn(row) ? null : hk, keyV: 2,
     userId: user.id,
     displayName: user.displayName,
     createdAt: now,
@@ -230,13 +222,16 @@ export async function createReview(input, user) {
     postalCode: row ? String(row[COL("PostalCode")] || "").slice(0, 5) || null : (String(input.postalCode || "").match(/\b\d{5}\b/)?.[0] || null),
     lang: input.lang === "es" ? "es" : "en",
     mlsNumber: row ? row[COL("MlsNumber")] || null : null, // a home's reviews can be turned off by MLS number (never shown)
-    ...(waitFor ? { waitFor } : {}),
+    // The seller of this listing said no to reviews. Only a note of how it was then: what counts is visibility.mjs.
+    ...(row && commentsOff(row) ? { waitFor: listingId } : {}),
   };
+  if (againErrors(await allReviews()).length) return { errors: againErrors(await allReviews()) };
+  const held = await trackHome(review);
   let again = [];
   await change((rows) => { again = againErrors(rows); return again.length ? undefined : [...rows, review]; });
   if (again.length) return { errors: again };
   const reasons = flags.length ? flags : settings.approveAll ? ["All new reviews are checked before they're published"] : [];
-  return { review, held: status === "pending" || Boolean(waitFor), heldReasons: waitFor ? [...reasons, WAIT_NOTE] : reasons };
+  return { review, held: status === "pending" || Boolean(held), heldFor: held, heldReasons: held ? [...reasons, HELD_NOTES[held]] : reasons };
 }
 
 export async function deleteReview(id, user, { admin = false } = {}) {
@@ -252,9 +247,10 @@ export async function deleteReview(id, user, { admin = false } = {}) {
 /** One "helpful" vote per signed-in user; returns the new count, or null if not found. */
 export async function markHelpful(id, user) {
   let count = null;
+  const { homes, off } = await reviewsNow(); // a review that isn't shown can't be voted on
   await change((rows) => {
     const r = rows.find((x) => x.id === id);
-    if (!r || statusOf(r) !== "published") { count = null; return undefined; }
+    if (!r || !isPublic(r, homes, off)) { count = null; return undefined; }
     r.helpfulBy ||= [];
     count = r.helpful || 0;
     if (r.helpfulBy.includes(user.id) || r.userId === user.id) return undefined;
@@ -278,11 +274,11 @@ export const REPORT_REASONS = {
 /** Report a review (one report per user). Auto-hides at the report threshold. */
 export async function reportReview(id, user, reason, note) {
   if (!REPORT_REASONS[reason]) return { error: "Choose a reason." };
-  const { reportThreshold } = await getSettings();
+  const [{ reportThreshold }, { homes, off }] = await Promise.all([getSettings(), reviewsNow()]);
   let answer;
   await change((rows) => {
     const r = rows.find((x) => x.id === id);
-    if (!r) { answer = { error: "Not found", status: 404 }; return undefined; }
+    if (!r || (r.userId !== user.id && !isPublic(r, homes, off))) { answer = { error: "Not found", status: 404 }; return undefined; }
     if (r.userId === user.id) { answer = { error: "You can delete your own review instead." }; return undefined; }
     r.reports ||= [];
     if (r.reports.some((x) => x.userId === user.id)) { answer = { ok: true, already: true }; return undefined; }

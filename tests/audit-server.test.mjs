@@ -28,7 +28,11 @@ const input = (id, o = {}) => ({ listingId: id, address: `${id} Main St, Miami, 
 const user = (id) => ({ id, displayName: id });
 const row = (o = {}, flags = []) => { const r = Array(INDEX_FIELDS.length + 1).fill(null); for (const [k, v] of Object.entries(o)) r[INDEX_FIELDS.indexOf(k)] = v; r[INDEX_FIELDS.length] = flags.reduce((n, f) => n | (1 << INDEX_FLAGS.indexOf(f)), 0); return r; };
 
+/** These listings are for sale, by sellers who allow reviews. */
+const forSale = async (...ids) => { await S.setIndex(Object.fromEntries(ids.map((id) => [id, row({ StreetAddress: `${id} Main St`, City: "Miami", PostalCode: "33101" })]))); await S.setState({ mode: "live", version: ((await S.getState()).version || 0) + 1 }); };
+
 test("saved at the same moment: every review, vote, note and saved home is kept", async () => {
+  await forSale(...Array.from({ length: 12 }, (_, i) => String(i + 1)), "77");
   const done = await Promise.all(Array.from({ length: 12 }, (_, i) => R.createReview(input(String(i + 1)), user(`u${i}`))));
   assert.equal(done.filter((d) => d.review).length, 12);
   assert.equal((await R.allReviews()).length, 12);
@@ -52,6 +56,7 @@ test("the same with Netlify's own storage library, from separate functions", asy
   const server = createServer(async (req, res) => {
     const key = decodeURIComponent(new URL(req.url, "http://x").pathname.split("/").slice(3).join("/")), have = files.get(key);
     if (req.method === "GET") { res.writeHead(have ? 200 : 404, have && tags ? { etag: have.tag } : {}); res.end(have?.text); return; }
+    if (req.method === "DELETE") { files.delete(key); res.writeHead(204).end(); return; }
     let text = ""; for await (const c of req) text += c;
     const now = files.get(key);
     if ((req.headers["if-none-match"] === "*" && now) || (req.headers["if-match"] && req.headers["if-match"] !== now?.tag)) { refused++; res.writeHead(412).end(); return; }
@@ -72,17 +77,18 @@ test("the same with Netlify's own storage library, from separate functions", asy
     assert.ok(refused > 0); // they really did run into each other
     await S.changeOnce(b, "none", () => undefined); // nothing to change: nothing is written
     assert.equal(files.has("none"), false);
-    tags = false; // an answer without its version tag still saves
-    await add(6);
-    assert.equal((await b.get("reviews/all")).length, 7);
+    tags = false; // answers without version tags: they take turns, and still nothing is lost
+    await Promise.all([6, 7, 8].map(add));
+    assert.equal((await b.get("reviews/all")).length, 9);
   } finally { server.closeAllConnections(); server.close(); }
 });
 
-test("a version check that never works doesn't stop anyone from saving", async () => {
-  let v = [1];
-  const b = { read: async () => ({ value: v, etag: "e" }), setIf: async () => false, set: async (_, x) => { v = x; } };
+test("a version check that never works doesn't stop anyone from saving, and is never skipped", async () => {
+  const files = new Map([["k", [1]]]);
+  const b = { read: async (k) => ({ value: files.get(k) ?? null, etag: files.has(k) ? "e" : null }), set: async (k, x) => { files.set(k, x); }, del: async (k) => { files.delete(k); },
+    setIf: async (k, x, was) => { if (was.etag || files.has(k)) return false; files.set(k, x); return true; } };
   assert.deepEqual(await S.changeOnce(b, "k", (x) => [...x, 2]), [1, 2]);
-  assert.deepEqual(v, [1, 2]);
+  assert.deepEqual([...files], [["k", [1, 2]]]);
 });
 
 test("editing a review keeps the answers the form doesn't show; ones it sends still change", async () => {
@@ -93,6 +99,7 @@ test("editing a review keeps the answers the form doesn't show; ones it sends st
 
 test("reviews of a home the seller opted out of go to nobody but their author", async () => {
   await S.setJSON("reviews/all", []);
+  await forSale("600", "601");
   await R.createReview(input("600"), user("me"));
   await R.createReview(input("601"), user("me"));
   const listed = async () => (await (await reviewsFn(new Request("http://x/api/reviews"))).json()).reviews.map((r) => r.listingId);
@@ -100,7 +107,7 @@ test("reviews of a home the seller opted out of go to nobody but their author", 
   await saveSettings({ reviewsDisabled: ["600 Main Street, Miami, FL 33101"] });
   assert.deepEqual(await listed(), ["601"]);
   const { offList } = R;
-  assert.equal(R.visibleTo(await R.allReviews(), user("me"), null, offList({ reviewsDisabled: ["600"] })).length, 2);
+  assert.equal(R.visibleTo(await R.allReviews(), user("me"), {}, offList({ reviewsDisabled: ["600"] })).length, 2);
   await saveSettings({ reviewsDisabled: [] });
 });
 

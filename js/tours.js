@@ -1,8 +1,8 @@
 // The tour journal's screens ("My tours"): the notes window, voice notes, the list and the side-by-side comparison.
 // Loaded only when someone opens one of them (js/app.js), so it never slows the first page down.
 // The notes are private: js/store.js keeps them in this browser and on the account; rules in js/journal.js.
-import { DECISIONS, PASS_REASONS, NOTE_MAX, MAX_COMPARE, noteParts, reviewFrom, voiceWanted } from "./journal.js";
-import { homeKey } from "./homekey.js";
+import { DECISIONS, PASS_REASONS, NOTE_MAX, MAX_COMPARE, joinNotes, noteParts, reviewFrom, voiceWanted } from "./journal.js";
+import { sameHome } from "./homekey.js";
 
 const REC_MAX_MS = 2 * 60e3;
 const $ = (s, el = document) => el.querySelector(s);
@@ -14,12 +14,14 @@ export function setup(app) {
   const localDay = (t = Date.now()) => { const d = new Date(t); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
   const starText = (n) => (n ? `<span class="tj-stars" role="img" aria-label="${n} of 5 stars">${"★".repeat(n)}<i>${"★".repeat(5 - n)}</i></span>` : "");
   const badge = (t) => (t.decision ? `<span class="tj-badge tj-${t.decision}">${DECISIONS[t.decision]}</span>` : "");
-  const where = () => (store.isRemote() && S.user ? "kept on your account" : "kept in this browser");
+  const where = () => ({ account: "kept on your account", waiting: store.toursSending() ? "saving to your account…" : "kept on this device", device: "kept in this browser" })[store.toursKept()];
 
   /* ---------- the notes window ---------- */
-  let cur = null; // { home: { id, address }, touched, base, onClose }
-  let saveTimer = 0;
-  const entryOf = (home) => store.getTour(home.id) || { id: home.id, address: home.address, toured: localDay(), decision: null, rating: null, why: [], note: "" };
+  // `who`: the account it was opened on (null: not signed in). Everything in it is saved to that account only.
+  let cur = null; // { who, home: { id, address }, touched, base, onClose }
+  let shareWho; // the account whose notes "Help the next buyer?" or the comparison shows
+  let saveTimer = 0, sendTimer = 0;
+  const entryOf = (home) => store.getTour(home.id, store.accountId()) || { id: home.id, address: home.address, toured: localDay(), decision: null, rating: null, why: [], note: "" };
 
   function readForm() {
     const fd = new FormData(form);
@@ -28,11 +30,30 @@ export function setup(app) {
   function save() {
     clearTimeout(saveTimer); saveTimer = 0;
     if (!cur) return;
-    cur.base = readForm();
-    const stored = store.putTour(cur.base);
+    const t = readForm(), now = store.getTour(t.id, cur.who);
+    if (now && now.at > (cur.base.at || 0) && now.note !== cur.base.note) { // changed meanwhile, on another device or tab: keep both
+      t.note = joinNotes(t.note, now.note);
+      if (t.note !== form.elements.note.value) form.elements.note.value = t.note;
+    }
+    const stored = store.putTour(t, cur.who);
+    cur.base = store.getTour(t.id, cur.who) || t;
     cur.touched = true;
-    const s = $("#tourSaved");
-    if (s) s.textContent = stored || (store.isRemote() && S.user) ? "Saved" : "This browser couldn't save your note. Sign in to keep it.";
+    if (!cur.who) return status(stored ? "Saved in this browser" : "This browser couldn't save your note. Sign in to keep it.");
+    status("Saved on this device");
+    clearTimeout(sendTimer); sendTimer = setTimeout(send, 5000); // once they pause
+  }
+  const status = (text) => { const s = $("#tourSaved"); if (s) s.textContent = text; };
+  const NOT_YET = "Saved on this device, but not on your account yet. We'll keep trying.";
+  /** To the account, and says whether it got there. */
+  async function send() {
+    clearTimeout(sendTimer); sendTimer = 0;
+    const open = cur;
+    if (!open?.who || open.who !== store.accountId()) return;
+    const ok = await store.syncTours();
+    if (cur !== open || saveTimer || sendTimer) return;
+    const now = store.getTour(open.home.id, open.who);
+    if (now && now.at > (open.base.at || 0) && form.elements.note.value === open.base.note) { open.base = now; fill(now); }
+    status(ok ? "Saved to your account" : NOT_YET);
   }
   const saveSoon = () => { clearTimeout(saveTimer); saveTimer = setTimeout(save, 250); };
 
@@ -43,7 +64,7 @@ export function setup(app) {
     for (const x of $$("[name=why]", form)) x.checked = t.why.includes(x.value);
     form.elements.note.value = t.note;
     $("#tourWhy").hidden = t.decision !== "passed";
-    $("#tourRemove").hidden = !store.getTour(t.id);
+    $("#tourRemove").hidden = !store.getTour(t.id, cur.who);
   }
 
   const canRecord = () => Boolean(S.features?.voice && store.isRemote() && window.MediaRecorder && navigator.mediaDevices?.getUserMedia && recType() != null);
@@ -51,7 +72,7 @@ export function setup(app) {
 
   function openNotes(home, { onClose = null } = {}) {
     const t = entryOf(home);
-    cur = { home, base: t, touched: false, onClose };
+    cur = { who: store.accountId(), home, base: t, touched: false, onClose };
     const picks = (name, opts, type = "radio") => `<span class="tag-pick" role="${type === "radio" ? "radiogroup" : "group"}" aria-labelledby="tq-${name}">${opts.map(([v, l], i) => `<input type="${type}" name="${name}" value="${esc(v)}" id="t-${name}-${i}"><label for="t-${name}-${i}">${l}</label>`).join("")}</span>`;
     form.innerHTML = `
       <h2 id="tourTitle">My tour notes</h2>
@@ -85,7 +106,7 @@ export function setup(app) {
       stopRecording({ discard: true });
       removedAt.set(home.id, Date.now());
       if (voice.failed?.home.id === home.id) voice.failed = null;
-      store.putTour({ id: home.id, gone: true });
+      store.putTour({ id: home.id, gone: true }, cur.who);
       cur.touched = true; cur.removed = true;
       modal.close(); toast("Removed from My tours");
     };
@@ -93,22 +114,27 @@ export function setup(app) {
     if (!modal.open) modal.showModal();
     modal.scrollTop = 0;
     // Another device may have a newer version: bring it in, unless they've started writing.
-    if (S.user) store.syncTours().then(() => {
-      const now = cur?.home.id === home.id && !cur.touched && !saveTimer && store.getTour(home.id);
+    const mine = cur;
+    if (mine.who) store.syncTours().then(() => {
+      const now = cur === mine && !cur.touched && !saveTimer && store.getTour(home.id, mine.who);
       if (now && now.at > (cur.base.at || 0)) { cur.base = now; fill(now); }
     });
   }
   modal.addEventListener("close", () => {
     if (!cur) return;
     if (saveTimer) save();
+    clearTimeout(sendTimer); sendTimer = 0;
     stopRecording(); // what was said so far still becomes text
-    const { home, touched, removed, onClose } = cur, t = store.getTour(home.id);
+    const { who, home, touched, removed, onClose } = cur, t = store.getTour(home.id, who);
     cur = null; form.oninput = form.onsubmit = null;
-    if (touched) { if (t && !removed && (t.note || t.decision || t.rating)) app.step("tourNote"); store.syncTours(); }
+    if (touched) {
+      if (t && !removed && (t.note || t.decision || t.rating)) app.step("tourNote");
+      if (who && who === store.accountId()) store.syncTours().then((ok) => { if (!ok && who === store.accountId()) toast(NOT_YET); refresh(); });
+    }
     onClose?.(home.id);
   });
   // Closing the tab or switching apps: keep what's typed, and stop the microphone.
-  const leaving = () => { if (saveTimer) save(); if (cur?.touched && S.user) store.syncTours({ leaving: true }); };
+  const leaving = () => { if (saveTimer) save(); if (cur?.touched && cur.who && cur.who === store.accountId()) store.syncTours({ leaving: true }); };
   document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") { stopRecording(); leaving(); } });
   addEventListener("pagehide", leaving);
 
@@ -116,7 +142,7 @@ export function setup(app) {
   // One recording at a time. Its text goes to the home it was started for, even when the window is closed meanwhile.
   // It belongs to the account it was recorded on and to that entry: signed out, or the home removed meanwhile, it's dropped.
   const removedAt = new Map(); // home id -> when it was removed here
-  const stillWanted = (job) => voiceWanted(job, S.user?.id, removedAt.get(job.home.id)) && !store.tourGoneSince(job.home.id, job.at);
+  const stillWanted = (job) => voiceWanted(job, S.user?.id, removedAt.get(job.home.id)) && job.who === store.accountId() && !store.tourGoneSince(job.home.id, job.at, job.who);
   let working = null; // the recording being turned into text
   let rec = null; // { who, at, home, base, recorder, stream, chunks, started, timer, discard }
   let voice = { state: "idle", msg: "", failed: null }; // failed: { who, at, home, base, blob } to try again
@@ -196,7 +222,7 @@ export function setup(app) {
       if (!stillWanted(job)) return say("idle");
       app.step("voiceNote");
       const join = (note) => `${note.trimEnd()}${note.trim() ? "\n" : ""}${text}`.slice(0, NOTE_MAX);
-      if (cur?.home.id === home.id) {
+      if (cur?.home.id === home.id && cur.who === job.who) {
         const box = form.elements.note;
         box.value = join(box.value);
         save();
@@ -204,8 +230,8 @@ export function setup(app) {
         say("idle", "Added. Check the words and fix anything that's wrong.");
         box.scrollTop = box.scrollHeight;
       } else {
-        const t = store.getTour(home.id) || base;
-        store.putTour({ ...t, note: join(t.note || "") });
+        const t = store.getTour(home.id, job.who) || base;
+        store.putTour({ ...t, note: join(t.note || "") }, job.who);
         store.syncTours();
         say("idle");
         toast("Voice note added to My tours");
@@ -227,13 +253,24 @@ export function setup(app) {
   }
   /** Someone else is signed in now (or nobody): nothing recorded before goes to them. */
   function accountChanged() {
+    const id = store.accountId();
     if (rec && rec.who !== S.user?.id) stopRecording({ discard: true });
+    if (cur && cur.who !== id) {
+      if (cur.who) { // someone else's notes are open: kept for them on this device, off the screen
+        setTimeout(() => toast("Your notes were closed because the account changed. They're kept for the account you wrote them on."), 900); // (after "Signed in as…")
+        modal.close();
+      } else { cur.who = id; if (cur.touched || saveTimer) save(); } // written as a guest: they signed in to keep them
+    } else if (!cur && modal.open && shareWho && shareWho !== id) modal.close();
+    const compare = $("#compareModal");
+    if (compare.open && shareWho && shareWho !== id) { compare.close(); $("#compareBody").innerHTML = ""; }
+    picked = new Set([...picked].filter((x) => store.getTour(x)));
     if (voice.failed && voice.failed.who !== S.user?.id) { voice.failed = null; if (voice.state === "idle") say("idle"); }
   }
 
   /* ---------- "Help the next buyer?": choose what goes into a public review ---------- */
   function openShare(t, onClose) {
     const parts = noteParts(t.note);
+    shareWho = store.accountId();
     if (!parts.length && !t.rating) { toReview(t, reviewFrom(t, [])); return; }
     form.innerHTML = `
       <h2 id="tourTitle">Help the next buyer?</h2>
@@ -265,8 +302,9 @@ export function setup(app) {
   let filter = "", picked = new Set(), page = null;
   const reviewed = (t) => {
     if (!S.user) return false;
-    const l = S.byId.get(t.id), hk = l ? store.homeKeyOf(l) : homeKey(t.address);
-    return store.getReviewsByUser(S.user.id).some((r) => r.listingId === t.id || (hk && (r.homeKey || homeKey(r.address, r.postalCode)) === hk));
+    const l = S.byId.get(t.id);
+    if (l) return store.getReviewsForHome(l).some((r) => r.userId === S.user.id);
+    return store.getReviewsByUser(S.user.id).some((r) => r.listingId === t.id || sameHome(r.address, t.address));
   };
   function cardHTML(t) {
     const l = S.byId.get(t.id);
@@ -296,12 +334,12 @@ export function setup(app) {
     const count = (d) => all.filter((t) => t.decision === d).length;
     if (filter && !count(filter)) filter = "";
     const rows = filter ? all.filter((t) => t.decision === filter) : all;
-    const mine = new Set(all.map((t) => t.id));
+    const mine = new Set(all.map((t) => t.id)), waiting = store.toursSending() ? 0 : store.toursWaiting();
     const saved = [...S.saved].reverse().map((id) => S.byId.get(id)).filter((l) => l && !mine.has(l.ListingId)).slice(0, 3);
     const chips = Object.keys(DECISIONS).filter(count);
     el.innerHTML = `
       <h1>My tours</h1>
-      <p class="muted">${all.length ? `<span>${all.length} ${all.length === 1 ? "home" : "homes"} toured</span> · <span>${where()}</span>` : "Private notes on the homes you tour, side by side."}</p>
+      <p class="muted">${all.length ? `<span>${all.length} ${all.length === 1 ? "home" : "homes"} toured</span> · <span>${where()}</span>${waiting ? ` · <span>${waiting === 1 ? "1 change isn't on your account yet" : `${waiting} changes aren't on your account yet`}</span> <button class="linkbtn" type="button" data-tj-send>Try again</button>` : ""}` : "Private notes on the homes you tour, side by side."}</p>
       <form class="tj-add" id="tjAdd" autocomplete="off"><label for="tjAddr">Add a home you toured</label>
         <div class="tj-addbox"><input id="tjAddr" type="text" maxlength="120" placeholder="Type its address" role="combobox" aria-expanded="false" aria-controls="tjSuggest" aria-autocomplete="list"><button class="btn" type="submit">Add</button>
           <ul class="tp-suggest" id="tjSuggest" hidden></ul></div>
@@ -320,6 +358,8 @@ export function setup(app) {
       const add = e.target.closest("[data-tj-add]");
       if (add) { const l = S.byId.get(add.dataset.tjAdd); if (l) openNotes(homeOf(l), { onClose: app.changed }); return; }
       if (e.target.closest("#tjCompare")) { openCompare(); return; }
+      const again = e.target.closest("[data-tj-send]");
+      if (again) { again.disabled = true; store.syncTours().then((ok) => { toast(ok ? "Saved to your account" : NOT_YET); refresh(); }); return; }
       const act = e.target.closest("[data-tj]")?.dataset.tj, t = act && store.getTour(e.target.closest("[data-tour]").dataset.tour);
       if (t && act === "edit") openNotes({ id: t.id, address: t.address }, { onClose: app.changed });
       if (t && act === "share") openShare(t);
@@ -373,6 +413,7 @@ export function setup(app) {
   function openCompare() {
     const homes = [...picked].map((id) => ({ l: S.byId.get(id), t: store.getTour(id) })).filter((x) => x.l && x.t);
     if (homes.length < 2) return;
+    shareWho = store.accountId();
     const n = (v, f = (x) => x) => (v == null || v === "" ? `<span class="muted">Not given</span>` : f(v));
     const row = (label, cell) => `<tr><th scope="row">${label}</th>${homes.map((x) => `<td>${cell(x)}</td>`).join("")}</tr>`;
     const box = $("#compareBody");
@@ -399,5 +440,6 @@ export function setup(app) {
     $("#compareModal").showModal(); $("#compareModal").scrollTop = 0;
   }
 
-  return { openNotes, openShare, renderPage, refresh: () => { if (page?.isConnected) renderPage(page); }, redrawVoice: drawVoice, finishVoice, accountChanged };
+  function refresh() { if (page?.isConnected && location.hash === "#/my-tours") renderPage(page); }
+  return { openNotes, openShare, renderPage, refresh, redrawVoice: drawVoice, finishVoice, accountChanged };
 }

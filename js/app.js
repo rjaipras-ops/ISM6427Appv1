@@ -155,7 +155,7 @@ async function init() {
   if (rate) { PAY_DEFAULTS.rate = rate.rate30; S.rate = rate; }
   const payRateInput = document.querySelector('input[name="payRate"]');
   if (payRateInput) payRateInput.placeholder = String(PAY_DEFAULTS.rate);
-  S.user = store.getUser();
+  S.user = store.getUser(); S.saved = store.getSaved();
   S.summaries = store.getReviewSummaries(S.listings);
   document.querySelector("#seoListing.seo-full")?.remove(); // the server's summary makes way for the app (route() draws the home before the next paint)
   applyFeed(feed);
@@ -165,7 +165,9 @@ async function init() {
   renderBrokerage();
   store.onAuthChange(async (u) => {
     if (u?.id !== S.user?.id) S.fromTours = null; // (notes someone was about to share)
-    S.user = u; S.summaries = store.getReviewSummaries(S.listings);
+    const was = S.user, other = u?.id !== was?.id;
+    S.user = u; S.saved = store.getSaved(); S.summaries = store.getReviewSummaries(S.listings);
+    if (other) reviewAccountChanged(was);
     if (toursUI) toursUI.then((t) => t.accountChanged()).catch(() => {});
     if (u?.isAdmin) optOut(); renderAccount(); route(); renderStranded(); if (u) syncTours(true); await syncSaves(); noteReviewerProgress(); });
   noteReviewerProgress();
@@ -2830,7 +2832,7 @@ function reviewedHomes() {
 function renderPanelHome() {
   panel.property = null;
   const homes = reviewedHomes();
-  const draft = readDraft();
+  const draft = store.getDraft();
   $("#tpResult").innerHTML = (draft ? `<div class="tp-draft"><p>You started a review of <b>${esc(draft.home.UnparsedAddress)}</b>.</p>
       <button class="btn" type="button" data-tp="draft">Finish your review</button></div>` : "") + (homes.length ? `
     <h3 class="tp-h">Homes with tour reviews</h3>
@@ -2972,7 +2974,8 @@ function renderPanelProperty(p) {
   // Is this home also in iToured's own listing data? Link to its full page.
   const match = (p.listed && S.byId.get(p.key)) || S.listings.find((x) => normAddr(x.StreetAddress) === normAddr(p.street) && String(x.PostalCode) === String(p.postalCode));
   const reviewsOff = reviewsOffFor(p.key, null, store.homeKeyOf(l));
-  const sellerOff = !reviewsOff && !!match?.CommentsOff; // listed now by a seller who said no to reviews
+  // Listed now by a seller who said no to reviews (any listing of the same home).
+  const pk = store.homeKeyOf(l), sellerOff = !reviewsOff && (!!match?.CommentsOff || Boolean(pk && S.listings.some((x) => x.CommentsOff && String(x.PostalCode) === String(p.postalCode) && store.homeKeyOf(x) === pk)));
   const facts = [
     ["Land use", esc(pc.LandUse || "—")],
     ["Year built", pc.YearBuilt || "—"],
@@ -3041,7 +3044,7 @@ function panelClick(e) {
   const act = e.target.closest("[data-tp]")?.dataset.tp;
   const p = panel.property;
   if (act === "clear") { panel.seq++; $("#tpAddr").value = ""; renderPanelHome(); $("#tpAddr").focus(); }
-  if (act === "draft") { const d = readDraft(); if (d) openReviewForm({ ...d.home, onReviewChange: () => panelLookup(d.home.UnparsedAddress) }); }
+  if (act === "draft") { const d = store.getDraft(); if (d) openReviewForm({ ...d.home, onReviewChange: () => panelLookup(d.home.UnparsedAddress) }); }
   if (act === "review" && p) {
     // Tour notes go into the form only for the very same home: another unit of the building is another home.
     const from = S.fromTours && sameHome(p.address, S.fromTours.address) ? S.fromTours.prefill : null;
@@ -3417,9 +3420,9 @@ function nearbyReviewsHTML(l) {
 function reviewHTML(r) {
   const isMine = S.user && r.userId === S.user.id;
   const pending = isMine && r.status === "pending", hidden = isMine && r.status === "hidden", off = isMine && r.turnedOff && !hidden;
-  const waits = isMine && (r.status === "waiting" || (pending && r.waitFor));
+  const waits = isMine && !hidden && !off && r.heldFor; // "seller", or "check": the MLS hasn't answered yet
   return `<article class="review${pending || hidden || waits || off ? " review-held" : ""}">
-    ${waits ? `<p class="held-note">Only you can see this for now: the seller asked that reviews not be shown while this home is for sale. It will be published after the home leaves the market.</p>` : pending ? `<p class="held-note">Only you can see this for now: it will appear after a quick check.</p>` : ""}
+    ${waits === "seller" ? `<p class="held-note">Only you can see this for now: the seller asked that reviews not be shown while this home is for sale. It will be published after the home leaves the market.</p>` : waits ? `<p class="held-note">Only you can see this for now: we're checking this home's listing with the MLS. It will be published when that's done, unless the seller asked that reviews not be shown.</p>` : pending ? `<p class="held-note">Only you can see this for now: it will appear after a quick check.</p>` : ""}
     ${off ? `<p class="held-note">Only you can see this: reviews are turned off for this home at the seller's request.</p>` : ""}
     ${hidden ? `<p class="held-note">This review was hidden by the site after a review of its content.</p>` : ""}
     <div class="review-top">
@@ -3486,25 +3489,31 @@ function renderCalc(l) {
 /* ---------------- review form ---------------- */
 // An unfinished review stays in this browser for 7 days (signing in can reload the page on some phones, and people get
 // interrupted). Never the certification: that's ticked when posting.
-const DRAFT = "toured.reviewDraft";
-function readDraft(listingId = "") {
-  try {
-    const d = JSON.parse(localStorage.getItem(DRAFT) || "null");
-    return d && Date.now() - d.at < 7 * 864e5 && d.home?.ListingId && (!listingId || d.home.ListingId === listingId) ? d : null;
-  } catch { return null; }
+// Kept for the account that started it (js/store.js), and posted only by that account.
+let reviewBy = null; // the open form: { who: account id, or null while not signed in }
+/** Someone else is signed in now: a review another account started leaves the screen, and waits for that account. */
+function reviewAccountChanged(was = null) {
+  const id = S.user?.id;
+  if (was && id && $("#contactModal").open) { const f = $("#contactForm"); f.name.value = S.user.displayName || ""; f.email.value = S.user.email || ""; }
+  if ($("#reportModal").open) $("#reportModal").close();
+  if (!reviewBy || !$("#reviewModal").open || !id) return; // (signed out: they can sign in again and go on)
+  if (!reviewBy.who) reviewBy.who = id; // written as a guest, posted by who signs in
+  if (reviewBy.who === id) return;
+  $("#reviewModal").close();
+  $("#reviewForm").innerHTML = "";
+  setTimeout(() => toast("This review was started on another account, so it wasn't posted. It's kept for that account."), 900); // (after "Signed in as…")
 }
-const clearDraft = () => { try { localStorage.removeItem(DRAFT); } catch { /* private mode */ } };
-function saveDraft(l, form) {
+function saveDraft(l, form, who) {
   const fd = new FormData(form);
   const fields = Object.fromEntries([...fd].filter(([k]) => k !== "certified" && k !== "tag"));
   if (fd.has("tag")) fields.tags = fd.getAll("tag");
   if (!Object.entries(fields).some(([k, v]) => k !== "tourDate" && String(v).trim())) return; // nothing filled in yet
   const { ListingId, UnparsedAddress, StreetAddress, PostalCode, County, Latitude, Longitude } = l;
-  try { localStorage.setItem(DRAFT, JSON.stringify({ at: Date.now(), home: { ListingId, UnparsedAddress, StreetAddress, PostalCode, County, Latitude, Longitude }, fields })); } catch { /* full or private mode */ }
+  store.saveDraft({ home: { ListingId, UnparsedAddress, StreetAddress, PostalCode, County, Latitude, Longitude }, fields }, who);
 }
 // `prefill`: what someone chose to share from their private tour notes (js/tours.js); it goes in like typed text.
 function openReviewForm(l, existing = null, prefill = null) {
-  const form = $("#reviewForm");
+  const form = $("#reviewForm"), by = { who: store.accountId() };
   if (!existing) step("reviewOpen");
   const localDay = (t) => { const d = new Date(t); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
   const today = localDay(Date.now()), minDate = localDay(Date.now() - 364 * 864e5); // the visitor's own day: in the evening UTC is already tomorrow
@@ -3565,7 +3574,7 @@ function openReviewForm(l, existing = null, prefill = null) {
     form.pros.value = existing.pros || ""; form.cons.value = existing.cons || "";
     setTaps(existing);
   }
-  const draft = existing ? null : prefill?.fields ? prefill : readDraft(l.ListingId);
+  const draft = existing ? null : prefill?.fields ? prefill : store.getDraft(l.ListingId);
   if (draft) setTaps(draft.fields);
   for (const [k, v] of Object.entries(draft?.fields || {})) {
     if (k === "tags") continue;
@@ -3580,7 +3589,7 @@ function openReviewForm(l, existing = null, prefill = null) {
   }
   // The detailed part opens by itself when it already holds something.
   $("#moreReview").open = Boolean(form.elements.body.value || form.elements.pros.value || form.elements.cons.value || $("#moreReview .star-input input:checked"));
-  form.oninput = existing ? null : () => saveDraft(l, form);
+  form.oninput = existing ? null : () => saveDraft(l, form, by.who);
   const showErrors = (list) => { $("#reviewErr").innerHTML = list.map(esc).join("<br>"); $("#reviewErr").scrollIntoView({ block: "nearest" }); };
   const readForm = () => {
     const fd = new FormData(form);
@@ -3605,31 +3614,36 @@ function openReviewForm(l, existing = null, prefill = null) {
       // Not signed in: sign in now, then post what they wrote (the form stays open behind).
       requireAuth(() => {
         $("#reviewSignin")?.remove();
+        if (reviewBy !== by || !$("#reviewModal").open) return; // another account's review: closed (reviewAccountChanged)
         $("#reviewPost").textContent = "Post review";
         if (store.getReviews(l.ListingId).some((r) => r.userId === S.user?.id)) { $("#reviewErr").textContent = "You've already reviewed this home. Edit that review from My reviews."; return; }
         form.requestSubmit($("#reviewPost"));
       }, "Sign in to post your review. It stays open behind this window, so nothing you typed is lost.");
       return;
     }
+    if (by.who && by.who !== S.user.id) { reviewAccountChanged(); return; }
+    by.who = S.user.id;
     $("#reviewPost").disabled = true; // one press, one review
     try {
       const saved = existing
         ? await store.updateReview(existing.id, input, { listing: l, user: S.user })
         : await store.addReview(input, { listing: l, user: S.user });
       $("#reviewModal").close();
-      if (!existing) { clearDraft(); prefill?.onPosted?.(); setTimeout(() => engaged("review"), 1000); step("reviewSent"); if (!saved?.held && !saved?.waitFor) step("reviewLive"); }
+      if (!existing) { store.clearDraft(by.who); prefill?.onPosted?.(); setTimeout(() => engaged("review"), 1000); step("reviewSent"); if (!saved?.held && !saved?.heldFor) step("reviewLive"); }
       S.summaries = store.getReviewSummaries(S.listings);
       if (l.onReviewChange) l.onReviewChange(l);
       else { renderDetail(l); ($("#reviewList") || $("#reviews"))?.scrollIntoView({ behavior: "smooth" }); }
-      toast(saved?.waitFor && !existing ? "Thanks! Your review will be published after this home leaves the market."
+      toast(saved?.heldFor === "seller" ? "Thanks! Your review is saved. It will be published after this home leaves the market."
+        : saved?.heldFor ? "Thanks! Your review is saved. It will be published once we've checked this home's listing with the MLS."
         : saved?.held ? "Thanks! Your review will appear after a quick check." : existing ? "Review updated" : "Review posted — thanks for helping other buyers");
       if (!saved?.held) setTimeout(noteReviewerProgress, 2600); // "You're now a Scout" after the thank-you
     } catch (err) {
-      if (!existing) saveDraft(l, form); // also there on the next visit
+      if (!existing) saveDraft(l, form, by.who); // also there on the next visit
       showErrors(err.errors || [err.message]);
     }
     $("#reviewPost")?.removeAttribute("disabled");
   };
+  reviewBy = by;
   $("#reviewModal").showModal();
   $("#reviewModal").scrollTop = 0;
 }
@@ -3873,6 +3887,7 @@ async function renderHealth() {
       <li><span>AI reasoning (second look)</span>${aiState}${a ? ` · used ${a.today} of ${a.dailyLimit} times today` : ""}${l ? ` · last try ${esc(fmtDateTime(l.at))}` : ""}</li>
       <li><span>Visitors' browser errors</span>${e.total ? `<b class="ai-bad">${fmtN(e.total)} in the last ${e.days} days</b> (${e.errors.length} different)` : `<b class="ai-ok">None in the last ${e.days} days</b>`}</li>
       <li><span>Problem reports from visitors</span>${!rep ? "Couldn't load" : rep.open ? `<b class="ai-bad">${fmtN(rep.open)} open</b>${rep.reports.length > rep.open ? ` · ${fmtN(rep.reports.length - rep.open)} fixed` : ""} · see below` : `<b class="ai-ok">None open</b>${rep.reports.length ? ` · ${fmtN(rep.reports.length)} fixed` : ""}`}</li>
+      <li><span>Storage</span><button class="linkbtn" type="button" id="storageCheck">Check that saves are kept</button> <span id="storageResult" role="status"></span></li>
       <li><span>Daily site check</span>Runs every morning on GitHub (repository → Actions → Daily site check). If something breaks, GitHub opens an issue titled “Site check failed” and emails you.</li>
     </ul>
     ${reportsHTML(rep)}
@@ -3887,6 +3902,16 @@ async function renderHealth() {
     </section>`).join("")}</div>
     <p class="muted">Tell Claude about an error here (copy its message) and it can find and fix the cause.</p>` : `<p class="muted">No errors from visitors' browsers${days === 1 ? " today" : ` in the last ${days} days`}.</p>`}`;
 }
+// Tries the storage service with a test entry of its own: are saves made at the same moment all kept?
+document.addEventListener("click", async (e) => {
+  if (e.target.id !== "storageCheck") return;
+  const out = $("#storageResult"); e.target.disabled = true; out.textContent = "Checking…";
+  try {
+    const c = await store.adminStorageCheck(), ok = !c.failed && c.together;
+    out.innerHTML = ok ? `<b class="ai-ok">Working</b>: ${c.tags && c.refusesOld && c.createsOnce ? "saves made at the same moment are all kept" : "saves are kept, one at a time (version check not available)"}` : `<b class="ai-bad">Not working</b>: ${esc(c.failed || "a save was lost in the test")}. Tell Claude.`;
+  } catch (err) { out.textContent = err.message; }
+  e.target.disabled = false;
+});
 // Listings with questionable data (js/datacheck.js), counted over every listing on the site.
 function dataChecksAdminHTML() {
   const counts = dataIssueCounts(S.listings || []);
@@ -4397,6 +4422,7 @@ function adminReviewHTML(r) {
   return `<article class="admin-review status-${r.status}">
     <div class="admin-review-top"><span class="status-badge">${badge}</span> ${where}</div>
     <div class="review-meta">${esc(r.displayName)}${r.reviewerEmail ? ` · ${esc(r.reviewerEmail)}` : ""} · posted ${fmtDate(r.createdAt.slice(0, 10))} · toured ${fmtDate(r.tour.date)} · ${"★".repeat(r.ratings.overall)}</div>
+    ${r.status === "published" && r.shown === false ? `<p class="admin-flags">Not shown on the site now: ${r.heldFor === "seller" ? "the home is listed by a seller who said no to reviews. Shown by itself when that listing ends or the seller changes it." : r.heldFor ? "the home's listing is being checked with the MLS." : "reviews are turned off for this home."}</p>` : ""}
     ${r.flags?.length ? `<p class="admin-flags">Screening: ${r.flags.map(esc).join("; ")}</p>` : ""}
     ${r.reports?.length ? `<p class="admin-flags">Reports (${r.reports.length}): ${r.reports.map((x) => esc(x.reason) + (x.note ? ` — “${esc(x.note)}”` : "")).join("; ")}</p>` : ""}
     <h4>${esc(r.title)}</h4>${r.body ? `<p>${esc(r.body)}</p>` : ""}

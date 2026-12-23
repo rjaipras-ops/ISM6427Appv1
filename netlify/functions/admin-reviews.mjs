@@ -3,18 +3,19 @@
 // POST /api/admin/reviews  { id, action }      — approve | hide | restore | delete
 import { sessionUser, sameOrigin, json } from "../lib/auth.mjs";
 import { isAdmin } from "../lib/moderation.mjs";
-import { allReviews, moderate, deleteReview, statusOf, REPORT_REASONS } from "../lib/reviews.mjs";
+import { reviewsNow, moderate, deleteReview, statusOf, isPublic, REPORT_REASONS } from "../lib/reviews.mjs";
+import { heldBack } from "../lib/visibility.mjs";
 import { getJSON } from "../lib/store.mjs";
 
 export default async (req) => {
   const user = await sessionUser(req);
   if (!isAdmin(user)) return json({ error: "Not allowed" }, { status: 403 });
   if (req.method === "GET") {
-    const rows = await allReviews();
+    const { rows, homes, off } = await reviewsNow();
     const emails = {};
     await Promise.all([...new Set(rows.map((r) => r.userId))].map(async (id) => { emails[id] = (await getJSON(`users/${id}`))?.email || null; }));
     const out = rows.map(({ helpfulBy, ...r }) => ({
-      ...r, status: statusOf(r), reviewerEmail: emails[r.userId] || null,
+      ...r, status: statusOf(r), shown: isPublic(r, homes, off), heldFor: heldBack(r, homes), reviewerEmail: emails[r.userId] || null,
       reports: (r.reports || []).map((x) => ({ reason: REPORT_REASONS[x.reason] || x.reason, note: x.note, at: x.at })),
     })).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
     return json({ reviews: out });

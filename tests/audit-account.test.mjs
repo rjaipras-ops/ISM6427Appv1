@@ -23,7 +23,7 @@ globalThis.fetch = async (path, o = {}) => {
   if (path === "/api/reviews" && !body) return json({ reviews: srv.reviews.filter((r) => r.status === "published" || r.userId === srv.user?.id), reviewsDisabled: srv.off || [] });
   if (!who) return json({ error: "Sign in first." }, 401);
   if (path === "/api/reviews") { const r = { ...body, id: `r${srv.reviews.length}`, userId: who.id, status: "published", createdAt: "2026-12-23" }; srv.reviews.push(r); return json({ review: r }, 201); }
-  if (path === "/api/saved") { const s = (srv.saved[who.id] ||= { ids: [], searches: [] }); s.ids = [...new Set([...s.ids, ...(body.add || [])])]; s.searches = [...new Set([...(body.addSearches || []), ...s.searches])]; return json(s); }
+  if (path === "/api/saved") { const s = (srv.saved[who.id] ||= { ids: [], searches: [] }); if (body) { s.ids = [...new Set([...s.ids, ...(body.add || [])])]; s.searches = [...new Set([...(body.addSearches || []), ...s.searches])]; } return json(s); }
   if (path === "/api/journal") return json({ tours: body.tours });
   return json({ error: "?" }, 404);
 };
@@ -61,10 +61,10 @@ test("signing out: saved homes and searches, the draft and unpublished reviews s
   srv.reviews.push({ id: "p", listingId: "L2", userId: "ana", status: "pending", createdAt: "2026-12-22", ratings: { overall: 3 } });
   await store.reloadReviews();
   assert.equal(store.getAllReviews().length, 1);
-  store.toggleSaved("L7"); store.setSearchSaved("q=secret", true); kept.set("toured.reviewDraft", "{}");
+  store.toggleSaved("L7"); store.setSearchSaved("q=secret", true); store.saveDraft({ home: listing, fields: { title: "secret" } });
   assert.equal(await store.signOut(), true);
   assert.deepEqual([...store.getSaved()], []); assert.deepEqual(store.getSavedSearches(), []);
-  assert.equal(kept.has("toured.reviewDraft"), false);
+  assert.equal([...kept.entries()].some(([k, v]) => /secret|L7/.test(k + v)), false);
   assert.equal(store.getAllReviews().length, 0);
   assert.deepEqual(srv.saved.ana, { ids: ["L7"], searches: ["q=secret"] }); // still theirs
   await store.signIn({ displayName: "Bob", email: "bob" });

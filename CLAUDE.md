@@ -43,7 +43,9 @@ own phone before a batch goes live.
 
 ## Pending for the next deploy
 
-Nothing yet.
+- The 9 findings of the second outside audit (Dec 23), being finished: accounts sharing a device kept apart, units after a comma,
+  one rule for which reviews are shown (netlify/lib/visibility.mjs), stricter address setting wins, safer daily MLS check, notes
+  sent reliably, saves never blind, tour requests cleaned up daily.
 
 Not a site change (already active, no deploy needed): the daily site check on GitHub
 (.github/workflows/site-check.yml) runs the smoke test against itoured.com at 11:23 UTC, opens or updates a

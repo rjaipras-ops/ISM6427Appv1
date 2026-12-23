@@ -13,6 +13,7 @@
 //
 // Retention: LEAD_RETENTION_DAYS (default 1,825 = 5 years, longer than the 4-year limitation period
 // for phone and text consent claims, so the consent record is still there if it is ever needed).
+// Requests past it are removed once a day by the listing sync (cleanLeads), and are never given out before that.
 // The owner can delete a request sooner from the Leads tab.
 //
 // AI drafts: only when the owner clicks "Draft with AI". Contact details (name, email, phone, and any
@@ -170,7 +171,7 @@ export async function aiReply(lead, listing, agent = {}) {
   const key = `leads/ai-${new Date().toISOString().slice(0, 10)}`;
   const used = Number(await getJSON(key).catch(() => 0)) || 0;
   if (used >= AI_DAILY_CAP()) throw new Error("Today's AI drafts are used up. Use the standard reply or try tomorrow.");
-  await setJSON(key, used + 1);
+  await updateJSON(key, (n) => (Number(n) || 0) + 1);
   const body = {
     systemInstruction: { parts: [{ text: AI_INSTRUCTIONS }] },
     contents: [{ role: "user", parts: [{ text: aiPrompt(lead, listing) }] }],
@@ -199,10 +200,11 @@ export async function getLeadSettings() {
   return { myCounties: [], ...((await getJSON("leads/settings")) || {}) };
 }
 export async function saveLeadSettings(patch) {
-  const s = await getLeadSettings();
-  if (Array.isArray(patch?.myCounties)) s.myCounties = [...new Set(patch.myCounties.map((c) => clip(c, 40)).filter(Boolean))].slice(0, 30);
-  await setJSON("leads/settings", s);
-  return s;
+  return updateJSON("leads/settings", (was) => {
+    const s = { myCounties: [], ...was };
+    if (Array.isArray(patch?.myCounties)) s.myCounties = [...new Set(patch.myCounties.map((c) => clip(c, 40)).filter(Boolean))].slice(0, 30);
+    return s;
+  });
 }
 
 const indexRow = (l) => ({ id: l.id, at: l.at, status: l.status, name: l.name, home: l.listing?.address || l.home || l.subject,
@@ -233,7 +235,7 @@ async function addToList(...leads) {
   for (const r of cut) await del(`leads/item/${r.id}`).catch(() => {});
 }
 /** Requests that were saved but never made it onto the list (the save was cut off): put them on it, or remove old ones. */
-async function findMissing(index, cutoff) {
+async function findMissing(index) {
   const have = new Set(index.map((r) => `leads/item/${r.id}`));
   const missing = (await listKeys("leads/item/").catch(() => [])).filter((k) => !have.has(k));
   const found = [];
@@ -241,26 +243,37 @@ async function findMissing(index, cutoff) {
     await Promise.all(missing.slice(i, i + 20).map(async (k) => {
       const l = await getJSON(k).catch(() => null);
       if (!l?.id || !l.triage) return;
-      if (Date.parse(l.at) < cutoff) await del(k).catch(() => {}); else found.push(l);
+      if (expired(l)) await del(k).catch(() => {}); else found.push(l);
     }));
   }
   if (found.length) await addToList(...found);
-  return found.length;
 }
 
-/** The index, after removing leads past the retention period. */
+/** Past the retention period: removed once a day by the sync, and never given out in the meantime. */
+const expired = (l) => Date.parse(l.at) < Date.now() - RETENTION_DAYS() * 864e5;
+
+/** Removes requests past the retention period (from the list and from storage). Returns how many. */
+export async function cleanLeads() {
+  const list = (await getJSON("leads/index")) || [], old = list.filter(expired), gone = [];
+  // The details first, the list last: one that couldn't be deleted stays on the list and is tried again tomorrow.
+  for (const r of old) await del(`leads/item/${r.id}`).then(() => gone.push(r.id), () => {});
+  if (gone.length) await updateJSON("leads/index", (now) => (now || []).filter((r) => !gone.includes(r.id)));
+  await findMissing(list);
+  return gone.length;
+}
+
+/** The index, without requests past the retention period. */
 export async function listLeads() {
-  const cutoff = Date.now() - RETENTION_DAYS() * 864e5, old = (r) => Date.parse(r.at) < cutoff;
-  let index = (await getJSON("leads/index")) || [];
-  if (index.some(old)) {
-    for (const r of index.filter(old)) await del(`leads/item/${r.id}`).catch(() => {});
-    index = await updateJSON("leads/index", (now) => (now || []).filter((r) => !old(r)));
-  }
-  if (await findMissing(index, cutoff)) index = (await getJSON("leads/index")) || [];
-  return index;
+  await cleanLeads();
+  return ((await getJSON("leads/index")) || []).filter((r) => !expired(r));
 }
 
-export const getLead = (id) => (/^[\w-]{1,40}$/.test(String(id)) ? getJSON(`leads/item/${id}`) : null);
+export async function getLead(id) {
+  const lead = /^[\w-]{1,40}$/.test(String(id)) ? await getJSON(`leads/item/${id}`) : null;
+  if (!lead || !expired(lead)) return lead;
+  await del(`leads/item/${id}`).catch(() => {});
+  return null;
+}
 
 export async function updateLead(id, { status, notes } = {}, user) {
   if (!(await getLead(id)) || (status !== undefined && !STATUSES[status])) return null;

@@ -1,5 +1,5 @@
 // Data access layer.
-import { homeKey, reviewHomeKey } from "./homekey.js";
+import { homeKey, reviewHomeKey, unitUnknown } from "./homekey.js";
 import { cleanTaps, LINE_MIN } from "./reviewer.js";
 import { cleanTour, mergeTours } from "./journal.js";
 import { decodeIndex } from "./decode.js";
@@ -22,7 +22,9 @@ const KEYS = {
   saved: "toured.saved",
   savedSearches: "toured.savedSearches",
   helpful: "toured.helpful",
-  draft: "toured.reviewDraft", // js/app.js
+  draft: "toured.reviewDraft", // an unfinished review (js/app.js)
+  todo: "toured.savesUnsent", // saved homes and searches the account doesn't have yet
+  account: "toured.account", // whose session this browser had last
   signedOut: "toured.signedOut", // a sign-out the server hasn't confirmed yet
 };
 
@@ -57,6 +59,7 @@ const read = (k, fallback) => {
   catch { return fallback; }
 };
 const write = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* storage blocked */ } };
+const drop = (...keys) => { for (const k of keys) try { localStorage.removeItem(k); } catch { /* blocked */ } };
 const uid = () => (crypto.randomUUID ? crypto.randomUUID() : String(Date.now()) + Math.random().toString(16).slice(2));
 
 /* ---------------- Auth ---------------- */
@@ -76,6 +79,58 @@ let serverReviewsDisabled = [];
 const listeners = new Set();
 export function onAuthChange(fn) { listeners.add(fn); return () => listeners.delete(fn); }
 const emit = () => listeners.forEach((fn) => fn(getUser()));
+
+/* ---------- whose things these are ---------- */
+// What belongs to a person is kept in this browser under their own account (toured.saved.<account id>): saved homes and
+// searches, tour notes, an unfinished review, helpful votes. The plain name (toured.saved) is only for someone who
+// isn't signed in, and only that joins an account at sign-in. So when a session runs out and somebody else signs in,
+// nothing of the first person is shown or sent to the second; it's back when the first signs in again.
+/** The account this page is for, or null. Until the server has answered: the one this browser had last. */
+export const accountId = () => (!remote ? null : remoteUser?.id || (!have.me && !signedOutHere() && read(KEYS.account, null)) || null);
+const own = (key, id = accountId()) => (id ? `${key}.${id}` : key);
+const list = (k) => { const a = read(k, []); return Array.isArray(a) ? a.filter((x) => typeof x === "string" && x) : []; };
+
+/** Things saved before accounts were kept apart (until Dec 23, 2026): the account they came from can only be guessed. */
+function sortOutOld(id) {
+  const DONE = "toured.apart";
+  if (read(DONE, null)) return;
+  write(DONE, 1);
+  if (id) return; // signed in: they join this account, as they always did
+  let known = [];
+  try { known = Object.keys(localStorage).map((k) => k.match(/^toured\.tours\.(.+)$/)?.[1]).filter(Boolean); } catch { /* blocked */ }
+  if (!known.length) return; // nobody signed in here: a guest's
+  const whose = known.length === 1 ? known[0] : "unclaimed"; // one account: that one's. Several: put aside, for nobody
+  if (whose !== "unclaimed") unsentSaves(whose, { add: list(KEYS.saved), addSearches: list(KEYS.savedSearches) });
+  for (const k of [KEYS.saved, KEYS.savedSearches, KEYS.helpful, KEYS.draft]) {
+    const v = read(k, null);
+    if (v != null && read(own(k, whose), null) == null) write(own(k, whose), v);
+    drop(k);
+  }
+}
+/** The server said who this is (null: nobody). What was done as a guest joins the account. */
+function isNow(user) {
+  remoteUser = user || null;
+  have.me = true;
+  sortOutOld(remoteUser?.id);
+  if (!remoteUser) { drop(KEYS.account); return; }
+  const id = remoteUser.id;
+  if (read(KEYS.account, null) !== id) write(KEYS.account, id);
+  const homes = list(KEYS.saved), searches = list(KEYS.savedSearches);
+  if (homes.length) write(own(KEYS.saved, id), [...new Set([...list(own(KEYS.saved, id)), ...homes])]);
+  if (searches.length) write(own(KEYS.savedSearches, id), [...new Set([...searches, ...list(own(KEYS.savedSearches, id))])].slice(0, MAX_SAVED_SEARCHES));
+  if (homes.length || searches.length) unsentSaves(id, { add: homes, addSearches: searches });
+  const draft = read(KEYS.draft, null), theirs = read(own(KEYS.draft, id), null);
+  if (draft && !(theirs?.at > draft.at)) write(own(KEYS.draft, id), draft);
+  const notes = readTours(KEYS_TOURS); // notes written before signing in
+  if (notes.rows.length) {
+    const d = readTours(own(KEYS_TOURS, id));
+    writeTours({ ...d, rows: mergeTours(d.rows, notes.rows), unsent: [...new Set([...d.unsent, ...notes.rows.map((t) => t.id)])] }, own(KEYS_TOURS, id));
+    delete toursInMemory[KEYS_TOURS];
+  }
+  drop(KEYS.saved, KEYS.savedSearches, KEYS.helpful, KEYS.draft, KEYS_TOURS);
+}
+// Another tab signed in, out or in as someone else: ask who it is now, before anything more is done here.
+globalThis.addEventListener?.("storage", (e) => { if (remote && have.me && (e.key === KEYS.account || e.key === KEYS.signedOut) && read(KEYS.account, null) !== (remoteUser?.id ?? null)) whoIsIt(); });
 
 // Every request says who this page thinks is signed in; if the session is somebody else's by now (another tab), the
 // server treats it as nobody's (netlify/lib/auth.mjs), so accounts never mix.
@@ -110,7 +165,7 @@ function ask() {
     if (signedOutHere()) await finishSignOut(); // first: the last sign-out never reached the server
     await Promise.allSettled([
       have.cfg || get("/api/auth/config").then((c) => { authCfg = c; have.cfg = true; }),
-      have.me || signedOutHere() || get("/api/auth/me").then((m) => { remoteUser = m.user; have.me = true; }),
+      have.me || signedOutHere() || get("/api/auth/me").then((m) => isNow(m.user)),
       have.reviews || get("/api/reviews").then(setReviews),
     ]);
     return serviceReady();
@@ -157,16 +212,17 @@ async function reloadReviews() { try { setReviews(await api("/api/reviews")); } 
 let checkingWho = null;
 function whoIsIt() {
   checkingWho ||= api("/api/auth/me").then(({ user }) => {
-    if (user?.id === remoteUser?.id) return;
-    forgetAccount();
-    remoteUser = user || null;
+    const now = signedOutHere() ? null : user;
+    if (now?.id === remoteUser?.id) return;
+    isNow(now); // the first person's things stay under their account
+    reviewCache = reviewCache.filter((r) => isPublic(r) || (now && r.userId === now.id));
     emit();
+    if (now) reloadReviews().then(emit); // (their own unpublished reviews)
   }).catch(() => {}).finally(() => { checkingWho = null; });
 }
 function signedInAs(user) {
-  try { localStorage.removeItem(KEYS.signedOut); } catch { /* blocked */ }
-  remoteUser = user;
-  have.me = true;
+  drop(KEYS.signedOut);
+  isNow(user);
 }
 export const authConfig = () => authCfg;
 
@@ -207,10 +263,11 @@ export async function signIn({ displayName, email }) {
   return user;
 }
 
-// What belongs to the account goes off this device with it: saved homes and searches (they're on the account), a review
-// someone was writing and which reviews they found helpful.
-function forgetAccount() {
-  for (const k of [KEYS.saved, KEYS.savedSearches, KEYS.helpful, KEYS.draft]) try { localStorage.removeItem(k); } catch { /* blocked */ }
+// Signing out: what belongs to the account goes off this device: saved homes and searches (they're on the account), a
+// review someone was writing and which reviews they found helpful. A save the account doesn't have yet stays, under it.
+function forgetAccount(id) {
+  drop(own(KEYS.helpful, id), own(KEYS.draft, id));
+  if (!savesWaiting(id)) drop(own(KEYS.saved, id), own(KEYS.savedSearches, id), own(KEYS.todo, id));
   reviewCache = reviewCache.filter((r) => isPublic(r));
 }
 /** Tells the server. Until it answers, this browser remembers it still has to, and acts signed out. */
@@ -231,11 +288,13 @@ export async function signOut() {
   let done = true;
   if (remote) {
     // Private notes and saves: sent to the account, then off this device.
+    const id = accountId();
     await Promise.all([forgetTours(), Promise.race([syncSaved(), new Promise((r) => setTimeout(r, 4000))])]);
     write(KEYS.signedOut, Date.now());
     remoteUser = null;
-    forgetAccount();
+    if (id) forgetAccount(id);
     done = await finishSignOut();
+    drop(KEYS.account); // (tells the other tabs)
     if (done) await reloadReviews(); else keepTrying();
     try { window.google?.accounts?.id?.disableAutoSelect(); } catch { /* ignore */ }
   } else {
@@ -362,8 +421,8 @@ export function getReviews(listingId) {
     .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
 }
 
-/** The home's key (null for listings with the address withheld). */
-export const homeKeyOf = (l) => (l && !l.AddressHidden ? homeKey(l.UnparsedAddress, l.PostalCode) : null);
+/** The home's key (null when the address is withheld, or is a condo's without its unit: that could be another home). */
+export const homeKeyOf = (l) => (l && !l.AddressHidden && !unitUnknown(l.PropertyType, l.UnparsedAddress) ? homeKey(l.UnparsedAddress, l.PostalCode) : null);
 
 /**
  * Every review of this home: ones written on this listing, plus ones from earlier listings of the
@@ -372,7 +431,7 @@ export const homeKeyOf = (l) => (l && !l.AddressHidden ? homeKey(l.UnparsedAddre
 export function getReviewsForHome(l) {
   const hk = homeKeyOf(l);
   return allReviews()
-    .filter((r) => r.listingId === l.ListingId || (hk && reviewHomeKey(r) === hk))
+    .filter((r) => r.listingId === l.ListingId || r.onListings?.includes(l.ListingId) || (hk && reviewHomeKey(r) === hk))
     .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
 }
 
@@ -401,7 +460,7 @@ export function getReviewSummaries(listings = []) {
   const blank = () => ({ count: 0, sum: 0, cats: {}, concerns: {}, positives: {} });
   for (const r of allReviews()) {
     if (!isPublic(r)) continue;
-    add((out[r.listingId] ||= blank()), r);
+    for (const id of new Set([r.listingId, ...(r.onListings || [])])) add((out[id] ||= blank()), r); // (onListings: the same home listed again, known by its parcel)
     const hk = reviewHomeKey(r);
     if (hk) add((byHome[hk] ||= blank()), r);
   }
@@ -448,12 +507,15 @@ export function validateReview(input, { listing, user, editing = null }) {
 async function sent(path, opts) {
   try { return await api(path, { signal: AbortSignal.timeout(25000), ...opts }); }
   catch (e) {
-    if (e.status === 401) throw new Error("You're no longer signed in, so this wasn't posted. Post it again to sign in.");
+    if (e.status === 401) throw Object.assign(new Error("You're no longer signed in, so this wasn't posted. Post it again to sign in."), { status: 401 });
     if (!e.status || e.status >= 500) throw new Error("This wasn't posted: we couldn't reach the server. What you wrote is still here. Please try again in a minute.");
     throw e;
   }
 }
+// A review goes up only under the account it was written on (`user`), whoever is signed in by the time it's sent.
+const sameUser = (user) => { if (remote && user?.id !== remoteUser?.id) throw new Error("This wasn't posted: a different account is signed in now."); };
 export async function addReview(input, { listing, user }) {
+  sameUser(user);
   const errors = validateReview(input, { listing, user });
   if (errors.length) throw Object.assign(new Error(errors[0]), { errors });
   if (remote) {
@@ -502,6 +564,7 @@ export async function addReview(input, { listing, user }) {
 
 /** Edits your own review (same checks as a new one). Returns the saved review (with `held`). */
 export async function updateReview(id, input, { listing, user }) {
+  sameUser(user);
   const errors = validateReview(input, { listing, user, editing: id });
   if (errors.length) throw Object.assign(new Error(errors[0]), { errors });
   if (remote) {
@@ -537,7 +600,7 @@ export async function deleteReview(id, user) {
 // Returns false if this browser already voted. On the real site the server also allows one vote
 // per signed-in user (callers make sure the user is signed in first).
 export function markHelpful(id) {
-  const voted = read(KEYS.helpful, []);
+  const voted = list(own(KEYS.helpful));
   if (voted.includes(id)) return false;
   const rows = allReviews();
   const r = rows.find((x) => x.id === id);
@@ -545,7 +608,7 @@ export function markHelpful(id) {
   r.helpful = (r.helpful || 0) + 1;
   if (remote) api(`/api/reviews/${encodeURIComponent(id)}/helpful`, { method: "POST" }).then((d) => { r.helpful = d.helpful; }).catch(() => {});
   else write(KEYS.reviews, rows);
-  write(KEYS.helpful, [...voted, id]);
+  write(own(KEYS.helpful), [...voted, id]);
   return true;
 }
 
@@ -578,6 +641,7 @@ export async function sendReport(body) {
   const d = await res.json().catch(() => ({}));
   throw new Error(d.error || String(res.status));
 }
+export const adminStorageCheck = () => api("/api/admin/health?storage=1");
 export const adminHealth = (days) => api(`/api/admin/health?days=${encodeURIComponent(days)}`);
 export const adminRecords = (params) => api(`/api/admin/records?${new URLSearchParams(Object.entries(params).filter(([, v]) => v != null && v !== ""))}`);
 export const adminMarket = () => api("/api/admin/market");
@@ -594,98 +658,158 @@ export async function adminSaveSettings(patch) {
 export { reloadReviews };
 
 /* ---------------- Saved homes ---------------- */
-export function getSaved() { return new Set(read(KEYS.saved, [])); }
+export function getSaved() { return new Set(list(own(KEYS.saved))); }
 export function toggleSaved(listingId) {
   const s = getSaved();
   s.has(listingId) ? s.delete(listingId) : s.add(listingId);
-  write(KEYS.saved, [...s]);
+  write(own(KEYS.saved), [...s]);
   const on = s.has(listingId);
-  if (remote && remoteUser) api("/api/saved", { method: "POST", body: JSON.stringify(on ? { add: [listingId] } : { remove: [listingId] }) }).catch(() => {});
+  sendSoon(on ? { add: [listingId] } : { remove: [listingId] });
   return on;
 }
-/** Signed in: saves made in this browser join the account's, and the account's come back here. */
-export async function syncSaved() {
-  if (!remote || !remoteUser) return getSaved();
-  const who = remoteUser.id;
-  try {
-    const { ids, searches } = await api("/api/saved", { method: "POST", body: JSON.stringify({ add: [...getSaved()], addSearches: getSavedSearches() }) });
-    if (remoteUser?.id !== who) return getSaved(); // signed out meanwhile: not on this device any more
-    write(KEYS.saved, ids);
-    if (Array.isArray(searches)) write(KEYS.savedSearches, searches);
-  } catch { /* keep this browser's list */ }
-  return getSaved();
+// Changes the account doesn't have yet: kept until the server has confirmed them (offline, session run out).
+const todoOf = (id) => { const t = read(own(KEYS.todo, id), null) || {}; return Object.fromEntries(["add", "remove", "addSearches", "removeSearches"].map((k) => [k, Array.isArray(t[k]) ? t[k] : []])); };
+const savesWaiting = (id) => Object.values(todoOf(id)).some((a) => a.length);
+function unsentSaves(id, { add = [], remove = [], addSearches = [], removeSearches = [] }) {
+  const t = todoOf(id), join = (a, more, off) => [...new Set([...a.filter((x) => !off.includes(x)), ...more])];
+  write(own(KEYS.todo, id), { add: join(t.add, add, remove), remove: join(t.remove, remove, add), addSearches: join(t.addSearches, addSearches, removeSearches), removeSearches: join(t.removeSearches, removeSearches, addSearches) });
+}
+function sendSoon(change) {
+  const id = accountId();
+  if (!id) return;
+  unsentSaves(id, change);
+  if (remoteUser) syncSaved();
+}
+/** Signed in: what changed here goes to the account, and the account's saves come back here. */
+let savesSync = null;
+export function syncSaved() {
+  if (!remote || !remoteUser) return Promise.resolve(getSaved());
+  const id = remoteUser.id;
+  if (savesSync?.id === id) return savesSync.done; // (it goes round again for what changed meanwhile)
+  const run = { id };
+  run.done = (async () => {
+    try {
+      for (let i = 0; i < 5; i++) {
+        const sent = todoOf(id), some = Object.values(sent).some((a) => a.length);
+        const { ids, searches } = await api("/api/saved", some ? { method: "POST", body: JSON.stringify(sent) } : {});
+        if (remoteUser?.id !== id) break; // signed out meanwhile: not on this device any more
+        const now = todoOf(id), left = {};
+        // (an "add" taken back while it was on its way is a "remove" by now, and stays)
+        for (const k of Object.keys(now)) left[k] = now[k].filter((x) => !sent[k].includes(x));
+        write(own(KEYS.todo, id), left);
+        write(own(KEYS.saved, id), [...new Set([...ids.filter((x) => !left.remove.includes(x)), ...left.add])]);
+        if (Array.isArray(searches)) write(own(KEYS.savedSearches, id), [...new Set([...left.addSearches, ...searches.filter((x) => !left.removeSearches.includes(x))])]);
+        if (!savesWaiting(id)) { drop(own(KEYS.todo, id)); break; }
+      }
+    } catch { /* kept here, sent with the next change or visit */ }
+    if (savesSync === run) savesSync = null;
+    return getSaved();
+  })();
+  savesSync = run;
+  return run.done;
 }
 
 /* ---------------- Saved searches ---------------- */
 // Each is a set of filters written as a URL query (see toQuery in filters.js), newest first.
 export const MAX_SAVED_SEARCHES = 20;
 export function getSavedSearches() {
-  const a = read(KEYS.savedSearches, []);
-  return Array.isArray(a) ? a.filter((q) => typeof q === "string" && q).slice(0, MAX_SAVED_SEARCHES) : [];
+  return list(own(KEYS.savedSearches)).slice(0, MAX_SAVED_SEARCHES);
 }
 /** Saves or un-saves a search; returns true when it is now saved. */
 export function setSearchSaved(qs, on) {
-  const list = getSavedSearches().filter((q) => q !== qs);
-  if (on) list.unshift(qs);
-  write(KEYS.savedSearches, list.slice(0, MAX_SAVED_SEARCHES));
-  if (remote && remoteUser) api("/api/saved", { method: "POST", body: JSON.stringify(on ? { addSearches: [qs] } : { removeSearches: [qs] }) }).catch(() => {});
+  const rows = getSavedSearches().filter((q) => q !== qs);
+  if (on) rows.unshift(qs);
+  write(own(KEYS.savedSearches), rows.slice(0, MAX_SAVED_SEARCHES));
+  sendSoon(on ? { addSearches: [qs] } : { removeSearches: [qs] });
   return on;
 }
 export const savesFollowAccount = () => remote;
 
+/* ---------------- An unfinished review ---------------- */
+// Stays in this browser for 7 days, for the account (`who`; null: not signed in) that started it.
+export function getDraft(listingId = "", who = accountId()) {
+  const d = read(own(KEYS.draft, who), null);
+  return d && Date.now() - d.at < 7 * 864e5 && d.home?.ListingId && (!listingId || d.home.ListingId === listingId) ? d : null;
+}
+export const saveDraft = (d, who = accountId()) => write(own(KEYS.draft, who), { ...d, at: Date.now() });
+export const clearDraft = (who = accountId()) => drop(own(KEYS.draft, who));
+
 /* ---------------- Tour journal ("My tours") ---------------- */
 // Private notes on toured homes (rules: js/journal.js). Kept in this browser, and on the account once signed in: every
 // change is saved here at once and sent a moment later. Each account has its own copy on this device, so two people
-// sharing a phone never see (or mix up) each other's notes.
-const toursKey = () => (remote && remoteUser ? `toured.tours.${remoteUser.id}` : "toured.tours");
+// sharing a phone never see (or mix up) each other's notes. The functions take the account (`who`; null: not signed in)
+// so that a window opened by one person never saves to another.
+//   { rows, unsent: [ids the account doesn't have yet], seen: { id: [versions of it known to be, or sent, there] } }
+const KEYS_TOURS = "toured.tours";
 const toursInMemory = {}; // when the browser's storage is full or blocked
-const readTours = (k = toursKey()) => { const d = toursInMemory[k] || read(k, null); return { rows: Array.isArray(d?.rows) ? d.rows : [], unsent: Array.isArray(d?.unsent) ? d.unsent : [] }; };
-function writeTours(d, k = toursKey()) {
+const readTours = (k) => { const d = toursInMemory[k] || read(k, null); return { rows: Array.isArray(d?.rows) ? d.rows : [], unsent: Array.isArray(d?.unsent) ? d.unsent : [], seen: d?.seen && typeof d.seen === "object" ? d.seen : {} }; };
+const toursOf = (who) => readTours(own(KEYS_TOURS, who));
+function writeTours(d, k) {
   try { localStorage.setItem(k, JSON.stringify(d)); delete toursInMemory[k]; return true; } catch { toursInMemory[k] = d; return false; }
 }
-export const getTours = () => readTours().rows.filter((t) => !t.gone);
-export const getTour = (id) => getTours().find((t) => t.id === id) || null;
+export const getTours = (who = accountId()) => toursOf(who).rows.filter((t) => !t.gone);
+export const getTour = (id, who = accountId()) => getTours(who).find((t) => t.id === id) || null;
 /** Was this home taken off My tours (here or on another device) after `since`? */
-export const tourGoneSince = (id, since) => readTours().rows.some((t) => t.id === id && t.gone && t.at >= since);
+export const tourGoneSince = (id, since, who = accountId()) => toursOf(who).rows.some((t) => t.id === id && t.gone && t.at >= since);
 /** Saves one entry ({ id, gone: true } removes it). Returns false when this browser couldn't store it. */
-export function putTour(tour) {
-  const d = readTours(), before = d.rows.find((t) => t.id === tour.id);
+export function putTour(tour, who = accountId()) {
+  const d = toursOf(who), before = d.rows.find((t) => t.id === tour.id);
   const t = cleanTour({ ...tour, at: Math.max(Date.now(), (before?.at || 0) + 1) });
   if (!t) return false;
-  return writeTours({ rows: mergeTours(d.rows, [t]), unsent: [...new Set([...d.unsent, t.id])] });
+  return writeTours({ ...d, rows: mergeTours(d.rows, [t]), unsent: [...new Set([...d.unsent, t.id])] }, own(KEYS_TOURS, who));
 }
-/** Signed in: sends what changed here and brings in what changed on other devices. True when the account is up to date. */
-let toursSync = null;
+/** Where the notes are: "account", "waiting" (on this device, the account doesn't have the last change yet) or "device" (not signed in). */
+export const toursKept = (who = accountId()) => (!who ? "device" : toursOf(who).unsent.length ? "waiting" : "account");
+export const toursSending = () => Boolean(toursSync && toursSync.who === accountId());
+export const toursWaiting = (who = accountId()) => (who ? toursOf(who).unsent.length : 0);
+/** Signed in: sends what changed here and brings in what changed on other devices. True when the account is up to date.
+ *  A change made while an earlier one is on its way goes right after it. What fails is tried again by itself. */
+let toursSync = null, toursAgain = 0, toursTries = 0;
 export function syncTours({ leaving = false } = {}) {
   if (!remote || !remoteUser) return Promise.resolve(false);
-  if (toursSync && !leaving) return toursSync;
-  const k = toursKey();
-  const run = (async () => {
-    const guest = readTours("toured.tours"); // notes written before signing in join the account
-    if (guest.rows.length) {
-      const mine = readTours(k);
-      writeTours({ rows: mergeTours(mine.rows, guest.rows), unsent: [...new Set([...mine.unsent, ...guest.rows.map((t) => t.id)])] }, k);
-      try { localStorage.removeItem("toured.tours"); } catch { /* blocked */ }
-      delete toursInMemory["toured.tours"];
+  const who = remoteUser.id;
+  if (leaving) return sendTours(who, true);
+  if (toursSync?.who === who) return toursSync.done;
+  clearTimeout(toursAgain);
+  const run = { who };
+  run.done = (async () => {
+    let ok = false;
+    for (let i = 0; i < 6; i++) { ok = await sendTours(who); if (!ok || !toursOf(who).unsent.length) break; }
+    if (toursSync === run) toursSync = null;
+    if (ok) toursTries = 0;
+    else if (accountId() === who && toursOf(who).unsent.length && toursTries < 6) {
+      toursAgain = setTimeout(() => syncTours(), [15, 60, 300][Math.min(toursTries++, 2)] * 1000);
+      toursAgain?.unref?.();
     }
-    const { rows, unsent } = readTours(k), sent = rows.filter((t) => unsent.includes(t.id));
-    try {
-      const body = JSON.stringify({ tours: sent });
-      const { tours } = await api("/api/journal", { method: "POST", body, keepalive: leaving && body.length < 60000 });
-      const now = readTours(k); // (it may have changed while this was on its way)
-      const stillUnsent = now.unsent.filter((id) => { const a = now.rows.find((t) => t.id === id), b = sent.find((t) => t.id === id); return a && (!b || a.at > b.at); });
-      writeTours({ rows: mergeTours(now.rows, tours), unsent: stillUnsent }, k);
-      return !stillUnsent.length;
-    } catch { return false; } // sent with the next change or visit
+    return ok && !toursOf(who).unsent.length;
   })();
-  if (!leaving) toursSync = run.finally(() => { toursSync = null; });
-  return run;
+  toursSync = run;
+  return run.done;
+}
+globalThis.addEventListener?.("online", () => { if (remoteUser && toursWaiting()) syncTours(); if (remoteUser && savesWaiting(remoteUser.id)) syncSaved(); });
+/** One request. False when it didn't get through. */
+async function sendTours(who, leaving = false) {
+  const k = own(KEYS_TOURS, who), d = readTours(k), sent = d.rows.filter((t) => d.unsent.includes(t.id));
+  const tours = sent.map((t) => ({ ...t, was: d.seen[t.id] || [] }));
+  for (const t of sent) d.seen[t.id] = [...(d.seen[t.id] || []).filter((at) => at !== t.at), t.at].slice(-8);
+  if (sent.length) writeTours(d, k);
+  try {
+    const body = JSON.stringify({ tours });
+    const back = await api("/api/journal", { method: "POST", body, keepalive: leaving && body.length < 60000, headers: { "X-iToured-User": who } });
+    const now = readTours(k); // (it may have changed while this was on its way)
+    const unsent = now.unsent.filter((id) => { const a = now.rows.find((t) => t.id === id), b = sent.find((t) => t.id === id); return a && (!b || a.at > b.at); });
+    // The account's version of an entry counts as seen only when it's the one shown here now.
+    const seen = {}, rows = mergeTours(now.rows, back.tours);
+    for (const t of back.tours) if (rows.some((x) => x.id === t.id && x.at === t.at)) seen[t.id] = [t.at]; else if (now.seen[t.id]) seen[t.id] = now.seen[t.id];
+    writeTours({ rows, unsent, seen }, k);
+    return true;
+  } catch { return false; }
 }
 async function forgetTours() {
   if (!remoteUser) return;
-  const k = toursKey();
+  const k = own(KEYS_TOURS, remoteUser.id);
   const done = await Promise.race([syncTours({ leaving: true }), new Promise((r) => setTimeout(() => r(false), 4000))]);
-  if (!done) return; // not on the account yet: kept here, shown again when this person signs back in
+  if (!done || readTours(k).unsent.length) return; // not on the account yet: kept here, shown again when this person signs back in
   try { localStorage.removeItem(k); } catch { /* blocked */ }
   delete toursInMemory[k];
 }

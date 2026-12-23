@@ -5,7 +5,11 @@
 //   delta      only listings modified or re-photographed since lastSyncTimestamp (5-min overlap);
 //              anything no longer Active is removed immediately (off-market purge)
 //   reconcile  once a day: list the keys of every active listing and remove index entries that
-//              are gone (deleted, withdrawn without an update, or opted out of IDX)
+//              are gone (deleted, withdrawn without an update, or opted out of IDX). When many are missing at once,
+//              only homes missing from two complete checks, an hour or more apart, are removed.
+//
+// Every run also keeps track of which tour reviews may be shown (visibility.mjs), and once a day removes tour requests
+// past their retention period (leads.mjs).
 //
 // Each run stops before `budgetMs` (scheduled functions are cut off at 30 s) and saves a
 // resume cursor; the next run continues. The index and state are saved together at the end
@@ -13,13 +17,15 @@
 
 import { idxConfig, ACTIVE } from "./config.mjs";
 import { firstPageUrl, fetchPage } from "./spark.mjs";
-import { normalizeListing, capDirections } from "./normalize.mjs";
+import { normalizeListing, capDirections, recordHomeKey } from "./normalize.mjs";
 import { INDEX_SCHEMA } from "./index-format.mjs";
 import { RemarksWriter } from "./remarks.mjs";
-import { getState, setState, getIndex, setIndex, getJSON, setJSON, del } from "./store.mjs";
+import { getState, setState, getIndex, setIndex, getJSON, setJSON, del, flDay } from "./store.mjs";
 import { toRow, INDEX_FIELDS, INDEX_FLAGS } from "./index-format.mjs";
 const NOPIN_BIT = 1 << INDEX_FLAGS.indexOf("NoPin"), HIDDEN_BIT = 1 << INDEX_FLAGS.indexOf("AddressHidden");
-import { warmParcels } from "./detail.mjs";
+import { warmParcels, fetchParcelNumber } from "./detail.mjs";
+import { saveHidden, syncHomes } from "./visibility.mjs";
+import { cleanLeads } from "./leads.mjs";
 import { isWrongPoint, CHECKS_KEY } from "./geocheck.mjs";
 import { refreshOpenHouses, OPEN_EVERY_MS, OPEN_KEY } from "./openhouses.mjs";
 
@@ -27,7 +33,10 @@ const OVERLAP_MS = 5 * 60 * 1000;
 const INDEX_STREET = INDEX_FIELDS.indexOf("StreetAddress");
 const INDEX_LAT = INDEX_FIELDS.indexOf("Latitude"), INDEX_LNG = INDEX_FIELDS.indexOf("Longitude");
 const RUN_MAX_MS = 32000;
-const DROP_MIN = 500, DROP_SHARE = 0.1; // a daily check that would remove more homes than this has to say so twice
+// A daily check that would remove more homes than this (the larger of the two) has to be confirmed home by home. Homes
+// that sell or are withdrawn are removed within a minute by the delta runs, so few are left for the daily check.
+const DROP_MIN = 20, DROP_SHARE = 0.01;
+const MISSING_KEY = "reconcile-missing"; // the homes missing from the last check that wasn't acted on
 const RECHECK_MS = 3600e3;
 const SAFETY_MS = 7000; // leaves time to write the index and description shards
 
@@ -85,7 +94,8 @@ export async function runSync({ budgetMs, force = false, reason = "scheduled" } 
   if (!force && !isDue(state, cfg)) return { skipped: true, reason: "not due", state };
   // Another run is still working (Netlify stops one after 30 s): two at once read the same pages twice and undo each
   // other's progress (seen live on Dec 23, 2026).
-  if (!force && state.lastAttemptAt && state.lastAttemptAt !== state.lastRun?.startedAt && started - Date.parse(state.lastAttemptAt) < RUN_MAX_MS) return { skipped: true, reason: "already running", state };
+  // (A forced run waits too, except while the site shows sample listings.)
+  if (!(force && cfg.mock) && state.lastAttemptAt && state.lastAttemptAt !== state.lastRun?.startedAt && started - Date.parse(state.lastAttemptAt) < RUN_MAX_MS) return { skipped: true, reason: "already running", state };
 
   if (cfg.mock) {
     log("MOCK MODE: SPARK_API_BEARER_TOKEN is not set. Serving sample listings; no MLS data is being fetched.");
@@ -107,6 +117,7 @@ export async function runSync({ budgetMs, force = false, reason = "scheduled" } 
       lastRun: { startedAt: new Date(started).toISOString(), finishedAt: now, reason, phase: "mock", fetched: 0, upserted: Object.keys(index).length, removed: 0, ms: Date.now() - started, error: null },
     };
     await setState(state);
+    await syncHomes(index, state, { hidden: await saveHidden(index), deadline: hardDeadline }).catch((e) => log("reviews' homes not updated:", e.message));
     await warmParcels(deadline).catch(() => 0);
     return { ok: true, state };
   }
@@ -132,14 +143,14 @@ export async function runSync({ budgetMs, force = false, reason = "scheduled" } 
   state.lastAttemptAt = new Date(started).toISOString();
   await setState(state);
 
-  const index = await getIndex();
+  const index = await getIndex(), baseVersion = state.version || 0;
   // Once: addresses saved before Dec 23 2026 said "Nw 14th Avenue". Corrected in place, without asking the MLS again.
   const fixCaps = !state.streetCaps;
   if (fixCaps) for (const row of Object.values(index)) row[INDEX_STREET] = capDirections(row[INDEX_STREET]);
   state.streetCaps = true;
   const geoChecks = (await getJSON(CHECKS_KEY)) || {}; // MLS map points found to be wrong (geocheck.mjs)
   const remarks = new RemarksWriter(); // searchable descriptions (see remarks.mjs)
-  const stats = { fetched: 0, upserted: 0, removed: 0, pages: 0 };
+  const stats = { fetched: 0, upserted: 0, removed: 0, pages: 0 }, hiddenKeys = {};
   // Listings whose MLS map point was found to be wrong (idx-geocheck-scheduled.mjs) stay on the site without a map pin
   // (NoPin flag): found by searching the address, never on the map. The next sync with a fixed point clears it.
   for (const [key, row] of Object.entries(index)) {
@@ -181,6 +192,7 @@ export async function runSync({ budgetMs, force = false, reason = "scheduled" } 
           if (isWrongPoint(geoChecks, key, l.Latitude, l.Longitude)) l.NoPin = true;
           // The seller stopped showing the address: the county record saved for it would still give it away.
           if (l.AddressHidden && index[key] && !((index[key][index[key].length - 1] || 0) & HIDDEN_BIT)) await del(`parcel/${key}`);
+          if (l.AddressHidden) hiddenKeys[key] = recordHomeKey(rec); // kept on the server only (visibility.mjs)
           index[key] = toRow(l);
           await remarks.set(key, searchText(rec));
           stats.upserted++;
@@ -201,19 +213,40 @@ export async function runSync({ budgetMs, force = false, reason = "scheduled" } 
     log("sync error:", e.message);
   }
 
+  // Another run took over in the meantime (this one took too long): its list is the newer one, so nothing is saved here.
+  let latest;
+  const takenOver = async () => { latest = await getState(); return Boolean(latest.lastAttemptAt && latest.lastAttemptAt !== state.lastAttemptAt); };
+  const giveWay = () => { log("another run took over; nothing saved"); return { skipped: true, reason: "another run took over", state: latest }; };
+  if (await takenOver()) return giveWay();
+
   if (finished) {
     if (phase === "reconcile") {
       const keys = Object.keys(index), gone = keys.filter((key) => !seen.has(key));
-      if (gone.length > Math.max(DROP_MIN, keys.length * DROP_SHARE) && !state.bigDrop) {
-        // More likely a bad answer from the feed than hundreds of homes gone at once: keep them, check again in an hour.
-        error = `The daily check would remove ${gone.length} of ${keys.length} homes; checking again before removing any`;
+      const many = (n) => n > Math.max(DROP_MIN, keys.length * DROP_SHARE), again = () => { state.lastReconcileAt = new Date(Date.now() - cfg.reconcileHours * 3600e3 + RECHECK_MS).toISOString(); };
+      if (!seen.size && keys.length) {
+        // An empty list is never "every home was sold", and says nothing about any home.
+        error = `The daily check got an empty list; checking again before removing any of ${keys.length} homes`;
         log(error);
-        state.bigDrop = gone.length;
-        state.lastReconcileAt = new Date(Date.now() - cfg.reconcileHours * 3600e3 + RECHECK_MS).toISOString();
+        again();
       } else {
-        for (const key of gone) if (await removeListing(index, key, remarks)) stats.removed++;
-        state.bigDrop = null;
-        state.lastReconcileAt = new Date().toISOString();
+        // More likely a bad answer from the feed than that many homes gone at once: only the ones missing from the
+        // previous check as well are removed; the others are kept and checked again in an hour.
+        const before = many(gone.length) ? await getJSON(MISSING_KEY) : null;
+        const last = new Set(before && before.run !== state.runStartedAt && Array.isArray(before.keys) ? before.keys : []);
+        const sure = many(gone.length) ? gone.filter((key) => last.has(key)) : gone, unsure = gone.length - sure.length;
+        const remove = many(unsure) || !many(gone.length) ? sure : gone;
+        for (const key of remove) if (await removeListing(index, key, remarks)) stats.removed++;
+        if (remove.length < gone.length) {
+          error = `The daily check would remove ${unsure} of ${keys.length} homes; checking again before removing ${sure.length ? "those" : "any"}`;
+          log(error);
+          state.bigDrop = unsure;
+          await setJSON(MISSING_KEY, { run: state.runStartedAt, keys: gone.filter((key) => index[key]) });
+          again();
+        } else {
+          if (state.bigDrop) await del(MISSING_KEY).catch(() => {});
+          state.bigDrop = null;
+          state.lastReconcileAt = new Date().toISOString();
+        }
       }
       // Reconcile doesn't advance lastSyncTimestamp; the next run does a delta.
     } else {
@@ -245,8 +278,22 @@ export async function runSync({ budgetMs, force = false, reason = "scheduled" } 
     startedAt: new Date(started).toISOString(), finishedAt: new Date().toISOString(), reason, phase,
     completedPhase: finished, ...stats, ms: Date.now() - started, error,
   };
+  if (await takenOver()) return giveWay();
+  state.version = Math.max(state.version || 0, (latest.version || 0) > baseVersion ? latest.version + 1 : 0); // (a home taken out meanwhile: detail.mjs purge)
   try { await remarks.flush(); } catch (e) { log("description index write failed:", e.message); }
   await setIndex(index);
+  // Which tour reviews may be shown: whenever a listing changed, or it's time to ask the MLS about one again.
+  if (stats.upserted || stats.removed || !state.homesAt || (state.homesDue && state.homesDue <= Date.now())) {
+    try {
+      const hidden = await saveHidden(index, hiddenKeys);
+      state.homesDue = await syncHomes(index, state, { hidden, deadline: hardDeadline, parcelOf: (key) => fetchParcelNumber(key, { deadline: hardDeadline }) });
+      state.homesAt = new Date().toISOString();
+    } catch (e) { log("reviews' homes not updated:", e.message); state.homesAt = null; } // the next run tries again
+  }
+  // Once a day: tour requests past the retention period.
+  if (state.leadsCleaned !== flDay() && hardDeadline - Date.now() > 3000) {
+    try { const n = await cleanLeads(); state.leadsCleaned = flDay(); if (n) log(`${n} tour request(s) past the retention period removed`); } catch (e) { log("tour requests not cleaned:", e.message); }
+  }
   await setState(state);
   if (finished && phase === "reconcile") await del("reconcile-keys").catch(() => {}); // only now that the state says it's done
   // Spare time: look up public records that were too slow to load on request.

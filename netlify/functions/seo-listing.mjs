@@ -1,5 +1,5 @@
 // GET /homes/<ListingKey>-<slug> — indexable listing page (see netlify/lib/seo.mjs).
-import { PAGE_HEADERS } from "../lib/page-headers.mjs";
+import { PAGE_HEADERS, FRESH } from "../lib/page-headers.mjs";
 import { findListing, listingPath, renderListingPage, renderGonePage, siteUrl, publishedReviews, reviewsForListing, reviewPageForListing } from "../lib/seo.mjs";
 import { listingExtras } from "../lib/listing-extras.mjs";
 
@@ -21,7 +21,7 @@ export default async (req) => {
   if (!l) {
     // Off the market: its tour reviews live on at the home's permanent review page.
     const page = await reviewPageForListing(m[1]).catch(() => null);
-    if (page) return Response.redirect(new URL(page, u.origin).toString(), 301);
+    if (page) return Response.redirect(new URL(page, u.origin).toString(), 302); // (not for good: the home may be listed again)
     return new Response(renderGonePage(html), { status: 410, headers });
   }
   const path = listingPath(l);
@@ -31,7 +31,9 @@ export default async (req) => {
     publishedReviews().then((pr) => reviewsForListing(l, pr)).catch(() => []),
     listingExtras(l).catch(() => ({})),
   ]);
-  if (extras.remarksMissing) headers["Netlify-CDN-Cache-Control"] = "public, durable, s-maxage=600, stale-while-revalidate=600";
+  // Reviews can stop being shown when a seller asks: copies of pages with reviews are kept for minutes, not a day.
+  if (reviews.length) Object.assign(headers, FRESH);
+  else if (extras.remarksMissing) headers["Netlify-CDN-Cache-Control"] = "public, durable, s-maxage=600, stale-while-revalidate=600";
   return new Response(renderListingPage(html, l, { canonical: siteUrl() + path, reviews, extras }), { headers });
 };
 

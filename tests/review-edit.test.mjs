@@ -7,6 +7,11 @@ import { join } from "node:path";
 
 process.env.IDX_CACHE_DIR = mkdtempSync(join(tmpdir(), "rev-"));
 const R = await import("../netlify/lib/reviews.mjs");
+const S = await import("../netlify/lib/store.mjs");
+const { INDEX_FIELDS } = await import("../netlify/lib/index-format.mjs");
+// The homes are for sale, by sellers who allow reviews (a home nothing is known about is held back: visibility.mjs).
+await S.setIndex(Object.fromEntries(["1", "9", "11"].map((n) => { const r = Array(INDEX_FIELDS.length + 1).fill(null), put = (f, v) => { r[INDEX_FIELDS.indexOf(f)] = v; };
+  put("StreetAddress", `${n} Main St`); put("City", "Boca Raton"); put("PostalCode", "33431"); r[INDEX_FIELDS.length] = 0; return [`L${n}`, r]; })));
 const today = new Date().toISOString().slice(0, 10);
 const good = { listingId: "L1", address: "1 Main St, Boca Raton, FL 33431", certified: true, tourType: "private_showing", tourDate: today, ratings: { overall: 4 },
   title: "Bright and quiet", body: "Toured on a Saturday; the unit was bright and the street was quiet all afternoon." };

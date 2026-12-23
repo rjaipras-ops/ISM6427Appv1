@@ -1,0 +1,210 @@
+// Which tour reviews may be shown publicly right now.
+//
+// Writing a review and showing it are two different things. A review belongs to the home, for good, and is always taken.
+// Whether it's shown depends on the home's listings today: while any of them is from a seller who said no to consumer
+// comments (InternetConsumerCommentYN false; BeachesMLS rule 20.2.8), every review of that home is held back from the
+// public, whenever and wherever it was written. Nothing here changes or deletes a review.
+//
+// A listing counts until the MLS itself says it ended. One that merely stops being on the site (under contract,
+// temporarily off market, an incomplete sync, an outage) still counts: the owner's decision, Dec 23, 2026.
+//
+// Saved in one small private entry, so a page view never needs the big listings file:
+//   reviews/homes   { homes: { [home]: { at, listings: { [id]: { off, gone?, asked?, miss?, guess?, maybe?, hidden? } }, ended: [ids] } } }
+//                   only homes with reviews. off = the seller said no; gone = since when it isn't on the site;
+//                   guess = the MLS hasn't been asked about it yet; maybe = the same building, unit not known.
+//   hidden-homes    { [listing id]: home key or null } listings whose address may not be shown. Never sent to browsers.
+// The sync (sync.mjs) keeps both up to date.
+
+import { getJSON, setJSON, updateJSON, readIndex, getState } from "./store.mjs";
+import { INDEX_FIELDS, INDEX_FLAGS } from "./index-format.mjs";
+import { homeKey, reviewHomeKey, unitUnknown } from "../../js/homekey.js";
+import { fetchStatuses } from "./spark.mjs";
+
+export const HOMES_KEY = "reviews/homes", HIDDEN_KEY = "hidden-homes";
+const COL = Object.fromEntries(INDEX_FIELDS.map((f, i) => [f, i])), FLAGS = INDEX_FIELDS.length;
+const OFF = 1 << INDEX_FLAGS.indexOf("CommentsOff"), HIDDEN = 1 << INDEX_FLAGS.indexOf("AddressHidden");
+const ASK_EVERY = 3600e3, ASK_AGAIN = 10 * 60e3; // under contract: asked every hour; after a failed answer: 10 minutes
+const MISSING_FOR = 20 * 3600e3; // no longer in the feed at all: only after two answers this far apart
+const KEEP_NEW = 10 * 60e3;
+
+/** The seller said no to consumer comments and reviews, from an index row. */
+export const commentsOff = (row) => Boolean((row?.[FLAGS] || 0) & OFF);
+export const addressHiddenIn = (row) => Boolean((row?.[FLAGS] || 0) & HIDDEN);
+const addressIn = (row) => `${row[COL.StreetAddress]}, ${row[COL.City]}, FL ${row[COL.PostalCode]}`;
+
+/* ---------- which home ---------- */
+
+// A condo whose address doesn't say which unit gets a home key of its own, with its parcel number (or its listing): two
+// such listings in one building may be two homes. "878 crystal lake dr parcel 484205aa0010 33441"
+const marked = (base, kind, id) => base.replace(/ (\d{5})$/, ` ${kind} ${String(id).toLowerCase().replace(/[^a-z0-9]/g, "")} $1`);
+const MARKED = /^(.+) (?:parcel|listing) [a-z0-9]+ (\d{5})$/;
+/** Parcel numbers that stand for a whole building or lot say nothing about the unit. */
+export const unitParcel = (p) => { const s = String(p || "").toLowerCase().replace(/[^a-z0-9]/g, ""); return s.length >= 10 && !/000[01]$/.test(s) ? s : null; };
+
+/** The key of a home from its address; `parcel` and `id` are used only when the address leaves the unit open. */
+export function identify({ address, zip, type, parcel, id }) {
+  const base = homeKey(address, zip);
+  if (!base || !unitUnknown(type, address)) return base;
+  const p = unitParcel(parcel);
+  return p ? marked(base, "parcel", p) : marked(base, "listing", id);
+}
+/** The home of an index row. */
+export async function rowHome(row, id, hidden) {
+  if (addressHiddenIn(row)) return hidden?.[id] || null;
+  const address = addressIn(row), type = row[COL.PropertyType];
+  const parcel = unitUnknown(type, address) ? (await getJSON(`listing/${id}`).catch(() => null))?.listing?.ParcelNumber : null;
+  return identify({ address, zip: row[COL.PostalCode], type, parcel, id });
+}
+/** What a review is filed under: its home, or the one listing it was written on when the home can't be told. */
+export const homeOf = (r) => reviewHomeKey(r) || `id:${r.listingId}`;
+const isListing = (id) => Boolean(id) && !/^[PA]-/.test(id); // P-/A-: from "Look up a home"
+
+/* ---------- may it be shown ---------- */
+
+export const savedHomes = async () => (await getJSON(HOMES_KEY))?.homes || {};
+/** null: may be shown. "seller": a seller said no. "check": not known (yet), or not to be told why. */
+export function heldBack(r, homes) {
+  const e = homes?.[homeOf(r)];
+  if (!e || e.unsure) return "check";
+  const no = Object.values(e.listings).filter((x) => x.off);
+  if (!no.length) return null;
+  return no.some((x) => !x.hidden && !x.guess && !x.maybe) ? "seller" : "check";
+}
+/** The listings on the site that are certainly this home, without any whose address may not be shown. */
+export const listingsOf = (r, homes) => Object.entries(homes?.[homeOf(r)]?.listings || {}).filter(([, x]) => !x.gone && !x.maybe && !x.hidden).map(([id]) => id);
+/** The same, for homes whose address alone can't tell (for others the page finds them by address). */
+export const listedAs = (r, homes) => (MARKED.test(homeOf(r)) ? listingsOf(r, homes) : []);
+
+/* ---------- keeping track ---------- */
+
+/** The listings on the site of these homes: Map(home -> [{ id, off, hidden?, maybe? }]). One pass over the index. */
+function scan(index, hidden, homes) {
+  const found = new Map([...homes.keys()].map((h) => [h, []])), near = new Map();
+  for (const h of found.keys()) {
+    if (h.startsWith("id:")) continue;
+    const m = h.match(MARKED), k = `${h.slice(-5)}|${h.split(" ")[0]}`;
+    (near.get(k) || near.set(k, []).get(k)).push({ h, base: m ? `${m[1]} ${m[2]}` : null });
+  }
+  for (const [id, row] of Object.entries(index)) {
+    if (addressHiddenIn(row)) { const h = hidden?.[id]; if (found.has(h)) found.get(h).push({ id, off: commentsOff(row), hidden: 1 }); continue; }
+    const cand = near.get(`${row[COL.PostalCode]}|${(/^\s*(\d+[a-z]?)/i.exec(row[COL.StreetAddress] || "") || [])[1]?.toLowerCase()}`);
+    if (!cand) continue;
+    const address = addressIn(row), key = homeKey(address, row[COL.PostalCode]), open = unitUnknown(row[COL.PropertyType], address);
+    for (const { h, base } of cand) if (open ? base === key : h === key) found.get(h).push({ id, off: commentsOff(row), ...(open ? { maybe: 1 } : {}) });
+  }
+  for (const [h, ids] of homes) for (const id of ids) { // also when its address reads differently now
+    if (!index[id]) continue;
+    const have = found.get(h).find((x) => x.id === id);
+    if (have) delete have.maybe; else found.get(h).push({ id, off: commentsOff(index[id]), ...(addressHiddenIn(index[id]) ? { hidden: 1 } : {}) });
+  }
+  return found;
+}
+const loaded = (index, state) => Object.keys(index || {}).length > 0 && !(state?.phase === "initial" && !state.initialCompletedAt);
+
+/** The entries for these reviews' homes, brought up to date with the listings now on the site. */
+function refresh(was, reviews, found, ok, now) {
+  const homes = {};
+  for (const r of reviews) {
+    const h = homeOf(r), old = was?.[h];
+    let e = homes[h];
+    if (!e) {
+      e = homes[h] = { at: old?.at || now, listings: {}, ...(old?.ended ? { ended: old.ended } : {}), ...(old?.not ? { not: old.not } : {}) };
+      if (!ok) { Object.assign(e.listings, old?.listings); if (!old || old.unsure) { e.unsure = true; continue; } } // no list of homes to go by
+      else for (const { id, ...x } of found.get(h) || []) if (!old?.not?.includes(id)) e.listings[id] = old?.listings[id] && !old.listings[id].maybe && x.maybe ? { off: x.off } : x;
+      // No longer on the site: counts as it did until the MLS says that listing ended.
+      for (const [id, x] of Object.entries(old?.listings || {})) if (!e.listings[id] && !old.not?.includes(id)) e.listings[id] = { ...x, gone: x.gone || now };
+      for (const id of e.ended || []) if (e.listings[id]) e.ended = e.ended.filter((x) => x !== id); // for sale again
+    }
+    // Written on a listing that isn't on the site and that nothing is known about: held back until the MLS answers.
+    for (const id of [r.listingId, r.waitFor]) if (isListing(id) && !e.unsure && !e.listings[id] && !e.ended?.includes(id)) e.listings[id] = { off: true, gone: now, ...(id === r.waitFor ? {} : { guess: 1 }) };
+  }
+  return homes;
+}
+
+/** Before a new review is saved: note its home, so it's known right away whether it may be shown. */
+export async function trackHome(review) {
+  const [index, state, hidden] = await Promise.all([readIndex().catch(() => null), getState().catch(() => null), getJSON(HIDDEN_KEY).catch(() => null)]);
+  const ok = loaded(index, state), h = homeOf(review), now = Date.now();
+  const found = ok ? scan(index, hidden, new Map([[h, [review.listingId]]])) : new Map();
+  const saved = await updateJSON(HOMES_KEY, (was) => ({ ...was, homes: { ...was?.homes, [h]: { ...refresh(was?.homes, [review], found, ok, now)[h], at: now } } }));
+  return heldBack(review, saved.homes);
+}
+
+const ENDED = /^(closed|sold|withdrawn|expired|cancell?ed|deleted?|leased|rented)$/i;
+/** Has this listing ended? "Temporarily off market" hasn't: the listing agreement still stands. */
+export const hasEnded = (a) => ENDED.test(String(a.status || "").trim()) && !/temp/i.test(a.mls || "");
+
+/** What the MLS said about listings that left the site (`answers`: Map from fetchStatuses), put into the entries. */
+function settle(homes, asked, answers, now) {
+  for (const e of Object.values(homes)) {
+    for (const [id, x] of Object.entries(e.listings)) {
+      if (!x.gone || !asked.has(id)) continue;
+      const a = answers.get(id);
+      if (a) { if (!hasEnded(a)) { e.listings[id] = { off: a.off, gone: x.gone, asked: now, ...(x.maybe ? { maybe: 1 } : {}), ...(x.hidden || a.hidden ? { hidden: 1 } : {}) }; continue; } }
+      else if (!x.miss || now - x.miss < MISSING_FOR) { x.asked = now; x.miss ||= now; continue; }
+      delete e.listings[id];
+      e.ended = [...new Set([...(e.ended || []), id])].slice(-20);
+    }
+  }
+}
+
+/** Part of every sync run: which listings hide their address (`newHidden`: home keys seen in this run). */
+export async function saveHidden(index, newHidden = {}) {
+  const was = await getJSON(HIDDEN_KEY), now = {};
+  for (const [id, row] of Object.entries(index)) if (addressHiddenIn(row)) now[id] = newHidden[id] ?? was?.[id] ?? null;
+  if (JSON.stringify(was) !== JSON.stringify(now)) await setJSON(HIDDEN_KEY, now);
+  return now;
+}
+
+/**
+ * Part of every sync run that changed something (or when a listing is due to be asked about): brings `reviews/homes` up to
+ * date, asking the MLS about listings of reviewed homes that left the site. Returns when it wants to run again (ms), or null.
+ */
+export async function syncHomes(index, state, { hidden, deadline, ask = fetchStatuses, parcelOf = null } = {}) {
+  const reviews = (await getJSON("reviews/all")) || [];
+  const was = await getJSON(HOMES_KEY);
+  if (!reviews.length && !was) return null;
+  const now = Date.now(), ok = loaded(index, state), wanted = new Map();
+  for (const r of reviews) { const h = homeOf(r); (wanted.get(h) || wanted.set(h, new Set()).get(h)).add(r.listingId); }
+  const found = ok ? scan(index, hidden, wanted) : new Map();
+  // The same building, no unit: its parcel number says whether it's this home.
+  let looks = 3;
+  for (const [h, list] of found) for (const x of list) {
+    if (!x.maybe || !parcelOf || was?.homes?.[h]?.not?.includes(x.id)) continue;
+    const known = was?.homes?.[h]?.listings?.[x.id];
+    if (known && !known.maybe) { delete x.maybe; continue; }
+    const mine = (h.match(/ parcel ([a-z0-9]+) \d{5}$/) || [])[1];
+    if (known?.tried) x.tried = known.tried;
+    if (!mine || now - x.tried < 864e5 || looks < 1 || deadline - Date.now() < 4000) continue; // (held back meanwhile if that seller said no)
+    looks--;
+    const p = unitParcel(await parcelOf(x.id).catch(() => null));
+    if (!p) x.tried = now; else if (p === mine) delete x.maybe; else x.not = true;
+  }
+  const nots = new Map([...found].map(([h, list]) => [h, list.filter((x) => x.not).map((x) => x.id)]));
+  for (const [h, list] of found) found.set(h, list.filter((x) => !x.not));
+  // Which ones to ask about: every hour while they are under contract, along with one home that is for sale for certain.
+  const draft = refresh(was?.homes, reviews, found, ok, now);
+  const due = new Set();
+  for (const e of Object.values(draft)) for (const [id, x] of Object.entries(e.listings)) if (x.gone && !(now - x.asked < ASK_EVERY)) due.add(id);
+  let answers = null, failed = false;
+  if (due.size && deadline - Date.now() > 4000) {
+    const ids = [...due].slice(0, 100), control = Object.keys(index).at(-1);
+    due.clear(); ids.forEach((id) => due.add(id));
+    try {
+      answers = await ask([...ids, ...(control ? [control] : [])], { deadline });
+      // A home that is for sale isn't in the answer either: the answer can't be trusted to say what's gone.
+      if (!control || !answers.has(control)) for (const id of ids) if (!answers.has(id)) { due.delete(id); failed = true; }
+    } catch (e) { console.warn("[reviews] listing status not read:", e.message.slice(0, 120)); failed = true; answers = null; }
+  } else if (due.size) failed = true;
+  let next = null;
+  await updateJSON(HOMES_KEY, (cur) => {
+    const homes = refresh(cur?.homes, reviews, found, ok, now);
+    for (const [h, ids] of nots) if (ids.length && homes[h]) homes[h].not = [...new Set([...(homes[h].not || []), ...ids])];
+    if (answers) settle(homes, due, answers, now);
+    for (const [h, e] of Object.entries(cur?.homes || {})) if (!homes[h] && now - (e.at || 0) < KEEP_NEW) homes[h] = e; // its review is being saved right now
+    const times = Object.values(homes).flatMap((e) => Object.values(e.listings)).filter((x) => x.gone).map((x) => (x.asked || now - ASK_EVERY) + ASK_EVERY);
+    next = times.length ? Math.max(Math.min(...times), now + (failed ? ASK_AGAIN : 0)) : null;
+    return JSON.stringify(cur?.homes) === JSON.stringify(homes) ? undefined : { ...cur, homes };
+  });
+  return next;
+}
