@@ -41,19 +41,7 @@ own phone before a batch goes live.
 
 ## Pending for the next deploy
 
-- URGENT fix: listing pages show their description and all photos again (js/store.js was missing the checkLot import since
-  the Dec 22 second deploy, so every listing said "Listing details are temporarily unavailable" and showed 1 photo). New
-  unit test (tests/listing-detail.test.mjs) and smoke check "listing page: description loads".
-- robots.txt is a plain file (was a function, robots.mjs), so crawlers can read it even when functions fail. Same rules,
-  plus /api/idx/starter allowed. scripts/preview.sh gives the preview its own "keep out" copy.
-- The home page shows Google its first 120 homes ("Showing 120 of N homes") instead of "Couldn't load listings"; when
-  homes can't load, visitors get "Homes aren't loading right now" with Try again.
-- Listing pages (/homes/) carry a full server-made summary (netlify/lib/listing-extras.mjs: saved data only, no outside
-  requests): key facts, saved description, features, open house, flood, parks, schools, 6 homes nearby with their
-  brokerages. It stays when /api/ is blocked (Google) and makes way for the app otherwise, with no page jump. Left out:
-  county values, last sale, price comparisons (open BeachesMLS questions).
-- The made-up sample reviews can only show on localhost (they could appear on the live site if the review service failed).
-- New smoke checks: "[google] ..." and "listing link opens, then the map works"; SMOKE_DEVICES runs one screen.
+Nothing yet.
 
 Not a site change (already active, no deploy needed): the daily site check on GitHub
 (.github/workflows/site-check.yml) runs the smoke test against itoured.com at 11:23 UTC, opens or updates a
@@ -62,7 +50,14 @@ Not a site change (already active, no deploy needed): the daily site check on Gi
 Held back by the owner (Dec 10): the rental income filter (reported rent and gross yield; must now use index schema 12, since 11 is the description costs),
 commit 7569754, pending the owner's IDX research. See knowledge/idx-compliance-expert/open-questions.md.
 
-(Last deploy, Dec 22 2026, third: "Open house this week" works (the feed's OpenHouse list read once an hour with the sync,
+(Last deploy, Dec 23 2026: listing pages show descriptions and all photos again (js/store.js had lost its checkLot import on
+Dec 22; new test and smoke check). For search engines: robots.txt is a plain file (preview gets its own "keep out" copy from
+scripts/preview.sh) and allows /api/idx/starter; the home page shows Google its first 120 homes; listing pages (/homes/)
+carry a full server-made summary (netlify/lib/listing-extras.mjs: saved data only; left out: county values, last sale, price
+comparisons, open BeachesMLS questions) that stays when /api/ is blocked and makes way for the app otherwise, with no page
+jump. "Homes aren't loading right now" with Try again; made-up sample reviews only on localhost. New smoke checks
+"[google] ..." and "listing link opens, then the map works".
+Before that, Dec 22 2026, third: "Open house this week" works (the feed's OpenHouse list read once an hour with the sync,
 netlify/lib/openhouses.mjs and js/openhouse.js; day and time in the home's own time zone, never the agent's remarks); the
 home page no longer jumps on phones while homes load (places held for the MLS line, count, filter chips and cards; layout
 shift 0.74 to about 0); listings with no city show their county, or just the ZIP (js/place.js; never a guessed city).
@@ -177,6 +172,7 @@ Deploy log (billing period from Dec 12, 2026):
 - Dec 22 2026 (description costs, auction labels, floor and type checks, fairer below-area, newest-first Recommended, empty reviews message, pitch line, certified wording, one h1, Admin AI lines, error log fixes, print layout)
 - Dec 22 2026, second (See N homes, phone map groups with prices and swipe card, fast search and ad links, Google Ads tag, faster Look up, install pop-up after interest, Admin visits by ad)
 - Dec 22 2026, third (open house filter from the feed, no page jump on phones, addresses with no city)
+- Dec 23 2026 (listing descriptions and photos fix, robots.txt as a plain file, home and listing pages readable by Google)
 
 Previous period (to Dec 11): Nov 25, Nov 26, Nov 27, Dec 3 (x2), Dec 9 (x2), Dec 10 (x3), Dec 11 (x2).
 
