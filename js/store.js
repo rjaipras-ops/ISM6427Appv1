@@ -1,6 +1,7 @@
 // Data access layer.
 import { homeKey, reviewHomeKey } from "./homekey.js";
 import { cleanTaps, LINE_MIN } from "./reviewer.js";
+import { cleanTour, mergeTours } from "./journal.js";
 import { decodeIndex } from "./decode.js";
 import { checkLot } from "./lotsize.js";
 import { PHRASE_FILTERS, MOTIVATED_PHRASES } from "./filters.js";
@@ -144,6 +145,7 @@ export async function signIn({ displayName, email }) {
 
 export async function signOut() {
   if (remote) {
+    await forgetTours(); // private notes: sent to the account, then off this device
     await api("/api/auth/logout", { method: "POST" }).catch(() => {});
     remoteUser = null;
     write(KEYS.saved, []); // they're kept on the account; don't leave them on a shared device
@@ -498,6 +500,70 @@ export function setSearchSaved(qs, on) {
   return on;
 }
 export const savesFollowAccount = () => remote;
+
+/* ---------------- Tour journal ("My tours") ---------------- */
+// Private notes on toured homes (rules: js/journal.js). Kept in this browser, and on the account once signed in: every
+// change is saved here at once and sent a moment later. Each account has its own copy on this device, so two people
+// sharing a phone never see (or mix up) each other's notes.
+const toursKey = () => (remote && remoteUser ? `toured.tours.${remoteUser.id}` : "toured.tours");
+const toursInMemory = {}; // when the browser's storage is full or blocked
+const readTours = (k = toursKey()) => { const d = toursInMemory[k] || read(k, null); return { rows: Array.isArray(d?.rows) ? d.rows : [], unsent: Array.isArray(d?.unsent) ? d.unsent : [] }; };
+function writeTours(d, k = toursKey()) {
+  try { localStorage.setItem(k, JSON.stringify(d)); delete toursInMemory[k]; return true; } catch { toursInMemory[k] = d; return false; }
+}
+export const getTours = () => readTours().rows.filter((t) => !t.gone);
+export const getTour = (id) => getTours().find((t) => t.id === id) || null;
+/** Saves one entry ({ id, gone: true } removes it). Returns false when this browser couldn't store it. */
+export function putTour(tour) {
+  const d = readTours(), before = d.rows.find((t) => t.id === tour.id);
+  const t = cleanTour({ ...tour, at: Math.max(Date.now(), (before?.at || 0) + 1) });
+  if (!t) return false;
+  return writeTours({ rows: mergeTours(d.rows, [t]), unsent: [...new Set([...d.unsent, t.id])] });
+}
+/** Signed in: sends what changed here and brings in what changed on other devices. True when the account is up to date. */
+let toursSync = null;
+export function syncTours({ leaving = false } = {}) {
+  if (!remote || !remoteUser) return Promise.resolve(false);
+  if (toursSync && !leaving) return toursSync;
+  const k = toursKey();
+  const run = (async () => {
+    const guest = readTours("toured.tours"); // notes written before signing in join the account
+    if (guest.rows.length) {
+      const mine = readTours(k);
+      writeTours({ rows: mergeTours(mine.rows, guest.rows), unsent: [...new Set([...mine.unsent, ...guest.rows.map((t) => t.id)])] }, k);
+      try { localStorage.removeItem("toured.tours"); } catch { /* blocked */ }
+      delete toursInMemory["toured.tours"];
+    }
+    const { rows, unsent } = readTours(k), sent = rows.filter((t) => unsent.includes(t.id));
+    try {
+      const body = JSON.stringify({ tours: sent });
+      const { tours } = await api("/api/journal", { method: "POST", body, keepalive: leaving && body.length < 60000 });
+      const now = readTours(k); // (it may have changed while this was on its way)
+      const stillUnsent = now.unsent.filter((id) => { const a = now.rows.find((t) => t.id === id), b = sent.find((t) => t.id === id); return a && (!b || a.at > b.at); });
+      writeTours({ rows: mergeTours(now.rows, tours), unsent: stillUnsent }, k);
+      return !stillUnsent.length;
+    } catch { return false; } // sent with the next change or visit
+  })();
+  if (!leaving) toursSync = run.finally(() => { toursSync = null; });
+  return run;
+}
+async function forgetTours() {
+  if (!remoteUser) return;
+  const k = toursKey();
+  const done = await Promise.race([syncTours({ leaving: true }), new Promise((r) => setTimeout(() => r(false), 4000))]);
+  if (!done) return; // not on the account yet: kept here, shown again when this person signs back in
+  try { localStorage.removeItem(k); } catch { /* blocked */ }
+  delete toursInMemory[k];
+}
+/** Turns a recording into text (signed-in users; netlify/lib/voice.mjs). The recording isn't kept. */
+export async function voiceToText(blob) {
+  let res;
+  try { res = await fetch("/api/journal/voice", { method: "POST", headers: { "Content-Type": blob.type.split(";")[0] || "audio/webm" }, body: blob }); }
+  catch { throw new Error("No connection. Your recording is still here: try again when you're back online."); }
+  const data = await res.json().catch(() => null);
+  if (!res.ok || !data?.text) throw Object.assign(new Error(data?.error || "Couldn't turn that into text. Please try again."), { status: res.status });
+  return data.text;
+}
 
 /* ---------------- Listings ---------------- */
 // Listings come from the site's IDX API (Netlify Functions → BeachesMLS / Flexmls Spark feed).

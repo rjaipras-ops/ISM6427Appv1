@@ -6,13 +6,14 @@ import { summary } from "../lib/insights.mjs";
 import { visitSummary } from "../lib/journey.mjs";
 import { reasonerStatus } from "../lib/reasoner.mjs";
 import { aiSearchStatus } from "../lib/ai-search.mjs";
+import { voiceStatus } from "../lib/voice.mjs";
 
 export default async (req) => {
   if (!isAdmin(await sessionUser(req))) return json({ error: "Not allowed" }, { status: 403 });
   const q = new URL(req.url).searchParams;
   if (q.get("part") === "visits") return json(await visitSummary(q.get("days")));
-  const [s, ai, aiSearch] = await Promise.all([summary(q.get("days")), reasonerStatus().catch(() => null), aiSearchStatus().catch(() => null)]);
-  return json({ ...s, ai, aiSearch });
+  const [s, ai, aiSearch, voice] = await Promise.all([summary(q.get("days")), reasonerStatus().catch(() => null), aiSearchStatus().catch(() => null), voiceStatus().catch(() => null)]);
+  return json({ ...s, ai, aiSearch, voice });
 };
 
 export const config = { path: "/api/admin/insights" };

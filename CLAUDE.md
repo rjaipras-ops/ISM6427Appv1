@@ -45,6 +45,13 @@ own phone before a batch goes live.
 
 1. An X in the corner of the pop-ups that only had Cancel at the bottom (review form, Request a tour, Report a problem, Report a
    review): .modal-x, stays in view while scrolling. (owner, Dec 23)
+2. My tours, the private tour journal (owner, Dec 23): "Toured it? Add private notes" on listing pages; decision (Shortlist /
+   Revisit / Undecided / Passed), stars, date, notes, voice notes; the My tours page (#/my-tours, tabs Notes and Reviews; the menu's
+   "My tour reviews" is now "My tours"), side-by-side compare, and "Help the next buyer?" (the buyer ticks what goes into the review
+   form). Code: js/tours.js (screens, loaded when needed), js/journal.js (rules), netlify/lib/journal.mjs, netlify/lib/voice.mjs.
+   Voice: the recording goes to Groq (whisper-large-v3-turbo) and is never stored; signed-in only; 25 a day per person, 200 a day in
+   all (VOICE_PER_USER, VOICE_DAILY_LIMIT). It needs GROQ_API_KEY in Netlify, and the button stays hidden without it. Tested only with
+   a stand-in for Groq: try a real recording on the preview (iPhone and Android) before deploying. Admin > Search insights shows it.
 
 Not a site change (already active, no deploy needed): the daily site check on GitHub
 (.github/workflows/site-check.yml) runs the smoke test against itoured.com at 11:23 UTC, opens or updates a

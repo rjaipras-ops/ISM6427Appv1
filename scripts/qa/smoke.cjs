@@ -126,6 +126,18 @@ const errs = (p) => { const e = p.errs.splice(0); return e.length ? e.slice(0, 2
         await p.waitForTimeout(300);
         if (hasX) check(T("quick review form: X closes it, also when scrolled down"), !(await p.locator("#reviewModal").evaluate((d) => d.open)));
       }
+      // Private tour notes: write one, find it in My tours, remove it (kept in this test browser only; skipped until the live site has them).
+      if (await p.locator("#tourSlot [data-tour-notes]").count()) {
+        await p.locator("#tourSlot [data-tour-notes]").click(); await p.waitForSelector("#tourModal[open]", { timeout: 8000 }).catch(() => {});
+        await p.locator("label[for=t-decision-0]").click(); await p.fill("#tourNote", "Smoke test note"); await p.locator("#tourDone").click(); await p.waitForTimeout(400);
+        const slot = await p.locator("#tourSlot").innerText(), here = p.url();
+        await p.goto(base + "#/my-tours"); await p.waitForSelector(".tj-card", { timeout: 8000 }).catch(() => {});
+        const kept = (await p.locator(".tj-card").count()) === 1 && /Smoke test note/.test(await p.locator(".tj-card").innerText()) && (await overflow(p)) <= 1;
+        p.once("dialog", (d) => d.accept());
+        await p.locator('.tj-card [data-tj="edit"]').click(); await p.locator("#tourRemove").click(); await p.waitForTimeout(400);
+        check(T("tour notes: write one, find it in My tours, remove it"), /Smoke test note/.test(slot) && kept && !(await p.locator(".tj-card").count()), errs(p));
+        await p.goto(here); await p.waitForSelector("#view-detail .crumbs [data-back]"); await p.waitForTimeout(800);
+      }
       await p.locator("#view-detail .crumbs [data-back]").click(); await p.waitForTimeout(1200);
       check(T("Back to search returns to the list"), (await p.locator("#view-search").isVisible()) && (await p.locator(".card").count()) > 0);
       // A listing's own address (from Google or a shared link): the server's summary gives way to the full page, and the map still works

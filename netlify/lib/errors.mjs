@@ -12,7 +12,7 @@ const MAX_ERRORS = 150;          // distinct errors per day
 const DAILY_LIMIT = 3000;        // reports per day, all visitors
 const PER_VISITOR = 15;          // reports per visitor per day
 const AUTOMATED = /bot|crawl|spider|slurp|preview|headless|lighthouse|curl|wget|python|scrap|itoured-site-check/i;
-const PAGES = ["search", "listing", "saved", "reviews", "lookup", "admin", "map", "other", "page"];
+const PAGES = ["search", "listing", "saved", "tours", "reviews", "lookup", "admin", "map", "other", "page"];
 const day = (d = new Date()) => d.toISOString().slice(0, 10);
 
 /** Message without anything personal: emails, phone-like or long numbers, links' query strings. */

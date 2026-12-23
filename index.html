@@ -55,6 +55,7 @@
   <link rel="modulepreload" href="js/filters.js" />
   <link rel="modulepreload" href="js/payment.js" />
   <link rel="modulepreload" href="js/reviewer.js" />
+  <link rel="modulepreload" href="js/journal.js" />
   <link rel="modulepreload" href="js/taxlinks.js" />
   <link rel="modulepreload" href="js/ranges.js" />
   <link rel="modulepreload" href="js/taxes.js" />
@@ -89,7 +90,7 @@
     <nav class="mainnav" aria-label="Primary">
       <a href="#/" class="is-active">Buy</a>
       <a href="#/saved">Saved homes</a>
-      <a href="#/my-reviews">My tour reviews</a>
+      <a href="#/my-tours">My tours</a>
       <a href="#/lookup">Look up a home</a>
       <a href="/about">About</a>
     </nav>
@@ -104,7 +105,7 @@
   <nav class="tabbar" aria-label="Primary">
     <a href="#/" data-view="view-search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="m20 20-4-4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg><span>Search</span></a>
     <a href="#/saved" data-view="view-saved"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg><span>Saved</span></a>
-    <a href="#/my-reviews" data-view="view-myreviews"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3.5 2.6 5.3 5.8.8-4.2 4.1 1 5.8L12 16.8l-5.2 2.7 1-5.8-4.2-4.1 5.8-.8z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg><span>My reviews</span></a>
+    <a href="#/my-tours" data-view="view-myreviews"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3.5 2.6 5.3 5.8.8-4.2 4.1 1 5.8L12 16.8l-5.2 2.7 1-5.8-4.2-4.1 5.8-.8z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg><span>My tours</span></a>
     <a href="#/lookup" data-view="view-mlssearch"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11 12 4l8 7v8a1 1 0 0 1-1 1h-5v-5h-4v5H5a1 1 0 0 1-1-1z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg><span>Look up</span></a>
     <a href="/about"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 11v5.5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="12" cy="7.8" r="1.3" fill="currentColor"/></svg><span>About</span></a>
   </nav>
@@ -515,6 +516,16 @@
   <dialog class="modal modal-wide" id="reviewModal" aria-labelledby="reviewTitle">
     <button class="iconbtn modal-x" type="button" aria-label="Close" onclick="this.closest('dialog').close()">✕</button>
     <form method="dialog" class="modal-body" id="reviewForm"></form>
+  </dialog>
+
+  <!-- My tours (js/tours.js): private notes on a toured home, and homes side by side -->
+  <dialog class="modal modal-wide" id="tourModal" aria-labelledby="tourTitle">
+    <button class="iconbtn modal-x" type="button" aria-label="Close" onclick="this.closest('dialog').close()">✕</button>
+    <form method="dialog" class="modal-body" id="tourForm"></form>
+  </dialog>
+  <dialog class="modal modal-compare" id="compareModal" aria-labelledby="compareTitle">
+    <button class="iconbtn modal-x" type="button" aria-label="Close" onclick="this.closest('dialog').close()">✕</button>
+    <div class="modal-body" id="compareBody"></div>
   </dialog>
 
   <!-- Report a review -->

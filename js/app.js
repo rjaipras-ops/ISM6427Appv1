@@ -15,6 +15,7 @@ import { monthlyCost, parseMoney, PAY_DEFAULTS, hoaOdd, hoaUnknown } from "./pay
 import { dataIssues, dataIssueCounts } from "./datacheck.js";
 import { upfrontFees, lotRent, openingBid } from "./remarks.js";
 import { reviewerStats, firstReviews, isFirstToTour, LEVELS, BADGES, POINTS, MAX_HELPFUL_PER_REVIEW, MAX_REVIEWS_PER_DAY, nextStepText, MATCH, WORTH, STOOD_OUT, tapAnswers } from "./reviewer.js";
+import { DECISIONS } from "./journal.js";
 import { taxBillLink, formatPcn, SEARCH_ONLY_TAX_SITES } from "./taxlinks.js";
 import { RANGES, buildRanges, syncRanges, wireRanges } from "./ranges.js";
 import { taxEstimates } from "./taxes.js";
@@ -22,7 +23,7 @@ import { houseSVG, typeIcon } from "./art.js";
 import { SITE } from "./config.js";
 import { outreachEmail, FOLLOW_UP_DAYS } from "./outreach.js";
 import { share, SHARE_ICON, copyText } from "./share.js";
-import { startTranslating, setLang, isEs, LOCALE } from "./i18n.js";
+import { startTranslating, setLang, isEs, LOCALE, translate } from "./i18n.js";
 import { parseSearch } from "./nlsearch.js";
 import { homeKey, homeSlug, reviewHomeKey } from "./homekey.js";
 import { satelliteThumb, satelliteMap, addParcelOutline } from "./imagery.js";
@@ -162,7 +163,7 @@ async function init() {
   initMap();
   renderAccount();
   renderBrokerage();
-  store.onAuthChange(async (u) => { S.user = u; if (u?.isAdmin) optOut(); renderAccount(); route(); await syncSaves(); noteReviewerProgress(); });
+  store.onAuthChange(async (u) => { S.user = u; if (u?.isAdmin) optOut(); renderAccount(); route(); if (u) syncTours(true); await syncSaves(); noteReviewerProgress(); });
   noteReviewerProgress();
   syncSaves();
   wireEvents();
@@ -882,6 +883,7 @@ function aiTally(r, last, yesterday) {
   return `<b class="ai-warn">Partly working</b> (${ok} of ${ok + failed} worked today${err})`;
 }
 const aiSearchLine = (s) => !s ? "" : `<p class="ai-status">AI search (first reading): ${!s.enabled ? `<b class="ai-bad">Off</b> (no AI key set)` : aiTally(s, s.lastError ? { ok: false, code: s.lastError.code } : null, s.yesterday)}${s.lastError ? ` · last error ${esc(fmtDateTime(s.lastError.at))}` : ""}. When it fails, visitors get the simpler phrase search.</p>`;
+const voiceLine = (v) => !v ? "" : `<p class="ai-status">Voice notes (My tours): ${!v.enabled ? `<b class="ai-bad">Off</b> (no GROQ_API_KEY set)` : aiTally(v, v.lastCode ? { ok: false, code: v.lastCode } : null)} · at most ${v.dailyLimit} a day.</p>`;
 
 function hideSearchNote() { const n = $("#nlNote"); n.hidden = true; n.dataset.kind = ""; }
 function showSearchNote(r) {
@@ -915,6 +917,7 @@ async function initOptionalFeatures() {
   let feat = {};
   try { feat = await (await fetch("/api/features")).json(); } catch { /* off */ }
   S.features = feat;
+  if (toursUI) toursUI.then((t) => t.redrawVoice()).catch(() => {}); // notes opened before this answered
   startAds(feat.ads);
   if (!feat.commute) {
     if (S.f.commuteQ) setFilters({ commuteQ: "", commuteMin: null, commuteMode: "" });
@@ -2191,7 +2194,7 @@ const adVisit = !!adSourceOf(location.search);
 // Read from the address, so it's right even before the page has finished opening.
 function visitContext() {
   const h = location.hash || "";
-  const screen = /^#\/home\//.test(h) || /^\/homes\//.test(location.pathname) ? "listing" : h === "#/saved" ? "saved" : h === "#/my-reviews" ? "reviews"
+  const screen = /^#\/home\//.test(h) || /^\/homes\//.test(location.pathname) ? "listing" : h === "#/saved" ? "saved" : h === "#/my-tours" ? "tours" : h === "#/my-reviews" ? "reviews"
     : /^#\/(lookup|mls-search)/.test(h) ? "lookup" : /^#\/(admin|contact)/.test(h) ? "other"
     : $("#view-search")?.classList.contains("show-map") ? "map" : "search";
   const open = (id) => !!$(id)?.open;
@@ -2209,7 +2212,7 @@ function show(id) {
   $$(".mainnav a").forEach((a) => a.classList.toggle("is-active",
     (id === "view-search" && a.getAttribute("href") === "#/") ||
     (id === "view-saved" && a.getAttribute("href") === "#/saved") ||
-    (id === "view-myreviews" && a.getAttribute("href") === "#/my-reviews") ||
+    (id === "view-myreviews" && a.getAttribute("href") === "#/my-tours") ||
     (id === "view-mlssearch" && a.getAttribute("href") === "#/lookup")));
   $$(".tabbar a").forEach((a) => a.classList.toggle("is-active", a.dataset.view === id || (id === "view-detail" && a.dataset.view === "view-search")));
   document.body.classList.toggle("on-search", id === "view-search");
@@ -2246,6 +2249,7 @@ function route() {
   }
   if (h === "#/saved") { show("view-saved"); renderSaved(); step("savedPage"); return; }
   if (h === "#/my-reviews") { show("view-myreviews"); renderMyReviews(); return; }
+  if (h === "#/my-tours") { show("view-myreviews"); renderMyTours(); return; }
   if (h === "#/admin") { show("view-admin"); renderAdmin(); return; }
   if (h === "#/lookup") {
     show("view-mlssearch"); renderMlsSearch(); step("lookup");
@@ -2544,6 +2548,7 @@ function renderDetail(l) {
           ${l.NoPin ? "" : `<a class="linkbtn" href="#/map/${esc(l.ListingId)}">View on iToured map</a><span aria-hidden="true">·</span>`}
           <a class="linkbtn" href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(l.AddressHidden ? addressOf(l) : l.UnparsedAddress)}" target="_blank" rel="noopener noreferrer">Open in Google Maps ↗</a>
         </div>
+        <div id="tourSlot">${tourSlotHTML(l)}</div>
         <div class="status-line">
           <span><span class="dot ${statusDot}"></span> ${d.StandardStatus} ${est}</span>
           <span>·</span><span>${esc(l.Neighborhood)}</span><span>·</span><span>${esc(l.County)} County</span>
@@ -2583,7 +2588,7 @@ function renderDetail(l) {
       <aside>
         <div class="side-card">
           <h3>Want to see it in person?</h3>
-          <p class="muted" style="font-size:14px">Request a tour and a licensed local agent will reach out, usually within the hour. After you tour, come back and write a tour review.</p>
+          <p class="muted" style="font-size:14px">Request a tour and a licensed local agent will reach out, usually within the hour. After you tour, come back to keep your notes or write a tour review.</p>
           <button class="btn" type="button" id="reqTour">Request a tour</button>
           ${reviewsOff || (sellerOff && mine) ? "" : `<button class="btn btn-ghost" type="button" style="margin-top:8px" id="sideReview">${mine ? "View your review" : "I toured this home"}</button>`}
         </div>
@@ -2596,6 +2601,8 @@ function renderDetail(l) {
   requestAnimationFrame(fitRemarks); // after fonts and layout settle
   watchHighlights(l);
 
+  $("#tourSlot").onclick = (e) => { if (e.target.closest("[data-tour-notes]")) openTourNotes(l); };
+  syncTours();
   $("#writeReview")?.addEventListener("click", () => openReviewForm(l));
   $("#sideReview")?.addEventListener("click", () => mine ? $("#reviewList").scrollIntoView({ behavior: "smooth" }) : openReviewForm(l));
   const requestTour = () => {
@@ -2998,7 +3005,10 @@ function panelClick(e) {
   const p = panel.property;
   if (act === "clear") { panel.seq++; $("#tpAddr").value = ""; renderPanelHome(); $("#tpAddr").focus(); }
   if (act === "draft") { const d = readDraft(); if (d) openReviewForm({ ...d.home, onReviewChange: () => panelLookup(d.home.UnparsedAddress) }); }
-  if (act === "review" && p) openReviewForm(panelListing(p));
+  if (act === "review" && p) {
+    const from = S.fromTours && addrNorm(p.address).startsWith(addrNorm(S.fromTours.address).split(" ").slice(0, 3).join(" ")) ? S.fromTours.prefill : null;
+    openReviewForm(panelListing(p), null, from);
+  }
   if (act === "tour" && p) {
     contactAgent(`Tour request: ${p.address}`, isEs ? `Me gustaría visitar ${p.address}.` : `I'd like to tour ${p.address}.`, p.address);
   }
@@ -3452,7 +3462,8 @@ function saveDraft(l, form) {
   const { ListingId, UnparsedAddress, StreetAddress, PostalCode, County, Latitude, Longitude } = l;
   try { localStorage.setItem(DRAFT, JSON.stringify({ at: Date.now(), home: { ListingId, UnparsedAddress, StreetAddress, PostalCode, County, Latitude, Longitude }, fields })); } catch { /* full or private mode */ }
 }
-function openReviewForm(l, existing = null) {
+// `prefill`: what someone chose to share from their private tour notes (js/tours.js); it goes in like typed text.
+function openReviewForm(l, existing = null, prefill = null) {
   const form = $("#reviewForm");
   if (!existing) step("reviewOpen");
   const localDay = (t) => { const d = new Date(t); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
@@ -3520,6 +3531,12 @@ function openReviewForm(l, existing = null) {
     if (k === "tags") continue;
     if (k.startsWith("rate-")) { const r = form.querySelector(`#r-${CSS.escape(k.slice(5))}-${CSS.escape(v)}`); if (r) r.checked = true; }
     else if (form.elements[k] && (k !== "tourDate" || v >= minDate)) form.elements[k].value = v;
+  }
+  if (prefill && !existing) {
+    if (prefill.tourDate >= minDate && prefill.tourDate <= today) form.tourDate.value = prefill.tourDate;
+    if (prefill.rating) form.querySelector(`#r-overall-${prefill.rating}`).checked = true;
+    if (prefill.title) form.title.value = prefill.title;
+    if (prefill.body) form.body.value = prefill.body;
   }
   // The detailed part opens by itself when it already holds something.
   $("#moreReview").open = Boolean(form.elements.body.value || form.elements.pros.value || form.elements.cons.value || $("#moreReview .star-input input:checked"));
@@ -3790,7 +3807,7 @@ const FEATURE_LABELS = { pool: "Pool", waterfront: "Waterfront", view: "View", f
   floor_ground: "Ground floor", floor_top: "No units above", floorRange: "Floor range", corner: "Corner unit" };
 /* Site health: visitors' browser errors (js/errlog.js -> netlify/lib/errors.mjs), the AI second look and the
    MLS feed, in one place for the site owner. The daily site check's results are on GitHub (Actions tab). */
-const PAGE_NAMES = { search: "Search", listing: "Listing page", saved: "Saved homes", reviews: "My reviews", lookup: "Look up", admin: "Admin", map: "View on iToured map", page: "Other page", other: "Other" };
+const PAGE_NAMES = { search: "Search", listing: "Listing page", saved: "Saved homes", tours: "My tours", reviews: "My reviews", lookup: "Look up", admin: "Admin", map: "View on iToured map", page: "Other page", other: "Other" };
 async function renderHealth() {
   const el = $("#view-admin");
   const days = admin.healthDays || 7;
@@ -3887,7 +3904,7 @@ async function renderInsights() {
     <div class="ins-stats"><div><b>${d.searches.toLocaleString("en-US")}</b><span>searches</span></div><div><b>${d.typedCount.toLocaleString("en-US")}</b><span>typed requests</span></div><div><b>${d.views.toLocaleString("en-US")}</b><span>homes opened</span></div></div>
     ${d.ai ? (() => { const a = d.ai, l = a.last;
       const state = !a.enabled ? `<b class="ai-bad">Off</b> (no AI key set)` : aiTally(a.results, l, a.yesterday);
-      return `${aiSearchLine(d.aiSearch)}<p class="ai-status">AI reasoning (second look): ${state} · ${esc((l && l.model) || a.model)} · used ${a.today} of ${a.dailyLimit} times today${l ? ` · last try ${esc(fmtDateTime(l.at))}${l.ms ? `, ${(l.ms / 1000).toFixed(1)} s` : ""}${l.lookups ? `, ${l.lookups} listing lookup${l.lookups === 1 ? "" : "s"}` : ""}` : ""}</p>`; })() : ""}
+      return `${aiSearchLine(d.aiSearch)}${voiceLine(d.voice)}<p class="ai-status">AI reasoning (second look): ${state} · ${esc((l && l.model) || a.model)} · used ${a.today} of ${a.dailyLimit} times today${l ? ` · last try ${esc(fmtDateTime(l.at))}${l.ms ? `, ${(l.ms / 1000).toFixed(1)} s` : ""}${l.lookups ? `, ${l.lookups} listing lookup${l.lookups === 1 ? "" : "s"}` : ""}` : ""}</p>`; })() : ""}
     <div class="ins-days" aria-label="Activity per day">${d.byDay.map((x) => `<span title="${x.day}: ${x.searches} searches, ${x.views} homes opened" style="height:${Math.round(((x.searches + x.views) / maxDay) * 100)}%"></span>`).join("")}</div>
     ${(() => {
       const rows = d.unmet || [], idea = Object.fromEntries(rows.map(([w, , n]) => [w, n]));
@@ -4595,6 +4612,53 @@ function reviewerCardHTML(s) {
       </ul></details>
   </section>`;
 }
+/* ---------------- My tours: the private tour journal (screens: js/tours.js, loaded when first needed) ---------------- */
+let toursUI = null;
+function loadToursUI() {
+  toursUI ||= import("./tours.js").then((m) => m.setup({
+    S, store, esc, toast, step, requireAuth, openReviewForm, reviewsOffFor, listedMatches, addrNorm, listingHref, factsHTML, isMls, mlsMark, houseSVG, typeIcon,
+    fmt$, fmtN, fmtDate, placeOf,
+    monthly: (l) => `${fmt$(monthlyCost(l, { down: S.f.payDown, rate: S.f.payRate }).total)}${hoaUnknown(l) || l.demo.LotRentMissing ? "+" : ""}`,
+    hoaText: (l) => (l.demo.AssociationFee ? `${fmt$(l.demo.AssociationFee)}/mo${hoaOdd(l) ? ` <span class="fact-warn">Looks wrong. Ask the listing agent.</span>` : ""}` : l.demo.HoaMissing ? "Not given" : "None listed"),
+    changed: tourChanged, tr: (x) => (isEs && translate(x)) || x,
+    reviewByAddress: (address, prefill) => { S.fromTours = { address, prefill }; S.lookupAddress = address; location.hash = "#/lookup"; toast("Check the address, then tap Write a review."); },
+  }));
+  toursUI.catch(() => { toursUI = null; });
+  return toursUI;
+}
+const toursFailed = (e) => { console.warn(e); toast("Couldn't open My tours. Check your connection and try again."); };
+const openTourNotes = (l) => loadToursUI().then((t) => t.openNotes({ id: l.ListingId, address: l.UnparsedAddress }, { onClose: tourChanged })).catch(toursFailed);
+// On a listing page: a quiet link until the home is in My tours, then the notes themselves.
+function tourSlotHTML(l) {
+  const t = store.getTour(l.ListingId);
+  if (!t) return `<button class="tj-addlink" type="button" data-tour-notes><span aria-hidden="true">✎</span> <span>Toured it? Add private notes</span></button>`;
+  return `<section class="tj-mine" aria-label="My tour notes"><div class="tj-top"><b>My tour notes</b>${t.decision ? `<span class="tj-badge tj-${t.decision}">${DECISIONS[t.decision]}</span>` : ""}${t.rating ? `<span class="tj-stars" role="img" aria-label="${t.rating} of 5 stars">${"★".repeat(t.rating)}<i>${"★".repeat(5 - t.rating)}</i></span>` : ""}</div>
+    ${t.note ? `<p class="tj-text" translate="no">${esc(t.note)}</p>` : ""}
+    <div class="tj-btns"><button class="linkbtn" type="button" data-tour-notes>${t.note || t.decision || t.rating ? "Edit notes" : "Add notes"}</button><a class="linkbtn" href="#/my-tours">See all my tours</a><span class="muted">Private</span></div></section>`;
+}
+// After a change: whatever is on screen shows it.
+function tourChanged() {
+  S.summaries = store.getReviewSummaries(S.listings);
+  if (location.hash === "#/my-tours") { renderMyTours(); return; }
+  const l = S.byId.get(location.hash.match(/^#\/home\/([\w-]+)/)?.[1]);
+  if (l && $("#tourSlot")) $("#tourSlot").innerHTML = tourSlotHTML(l);
+}
+// The account's copy, once per page load (and after signing in).
+let toursSynced = false;
+function syncTours(again = false) {
+  if (!S.user || (toursSynced && !again)) return;
+  toursSynced = true;
+  const before = JSON.stringify(store.getTours());
+  store.syncTours().then(() => { if (JSON.stringify(store.getTours()) !== before || again) tourChanged(); });
+}
+const tourTabs = (on) => `<nav class="tj-tabs" aria-label="My tours">${[["my-tours", "Notes"], ["my-reviews", "Reviews"]].map(([h, t]) => `<a href="#/${h}"${h === on ? ' aria-current="page"' : ""}>${t}</a>`).join("")}</nav>`;
+function renderMyTours() {
+  const el = $("#view-myreviews");
+  if (!el.querySelector("#toursPage")) el.innerHTML = `${tourTabs("my-tours")}<div id="toursPage"><h1>My tours</h1><p class="muted">Loading…</p></div>`;
+  syncTours();
+  loadToursUI().then((t) => { const box = el.querySelector("#toursPage"); if (box) t.renderPage(box); }).catch(toursFailed);
+}
+
 // The iToured video (a 30-second YouTube Short asking people who toured a home to review it).
 const VIDEO_ID = "yFdFtbVP8zY";
 const videoHTML = (caption) => `<figure class="video-short">
@@ -4603,12 +4667,12 @@ const videoHTML = (caption) => `<figure class="video-short">
 function renderMyReviews() {
   const el = $("#view-myreviews");
   if (!S.user) {
-    el.innerHTML = `<h1>My tour reviews</h1><div class="empty"><h2>Sign in to see your reviews</h2><p>Only signed-in users who certify they toured a home can review it.</p><button class="btn" type="button" id="myIn">Sign in</button></div>${videoHTML("Why review a home you toured: 30 seconds.")}`;
+    el.innerHTML = `${tourTabs("my-reviews")}<h1>My tour reviews</h1><div class="empty"><h2>Sign in to see your reviews</h2><p>Only signed-in users who certify they toured a home can review it.</p><button class="btn" type="button" id="myIn">Sign in</button></div>${videoHTML("Why review a home you toured: 30 seconds.")}`;
     $("#myIn").onclick = () => requireAuth(() => renderMyReviews());
     return;
   }
   const rows = store.getReviewsByUser(S.user.id);
-  el.innerHTML = `<h1>My tour reviews</h1><p class="muted" style="margin-bottom:18px">Signed in as ${esc(S.user.displayName)}</p>
+  el.innerHTML = `${tourTabs("my-reviews")}<h1>My tour reviews</h1><p class="muted" style="margin-bottom:18px">Signed in as ${esc(S.user.displayName)}</p>
     ${reviewerCardHTML(reviewerInfo().stats(S.user.id))}
     ${rows.length ? rows.map((r) => { const l = S.byId.get(r.listingId); return `<div class="side-card" style="position:static;margin-bottom:14px"><a href="#/home/${r.listingId}"><b>${esc(l?.UnparsedAddress || r.listingId)}</b></a>${reviewHTML(r)}</div>`; }).join("")
       : `<div class="empty"><h2>No reviews yet</h2><p>Open a home you've toured and choose “I toured this home”.</p><a class="btn" href="#/" style="text-decoration:none;display:inline-block">Find a home</a></div>${videoHTML("Why review a home you toured: 30 seconds.")}`}`;

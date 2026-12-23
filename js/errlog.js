@@ -10,6 +10,7 @@
     if (/^#\/home\//.test(h) || /^\/homes\//.test(p)) return "listing";
     if (/^#\/map\//.test(h)) return "map";
     if (/^#\/saved/.test(h)) return "saved";
+    if (/^#\/my-tours/.test(h)) return "tours";
     if (/^#\/my-reviews/.test(h)) return "reviews";
     if (/^#\/(lookup|mls-search)/.test(h)) return "lookup";
     if (/^#\/admin/.test(h)) return "admin";
