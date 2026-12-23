@@ -89,18 +89,18 @@ if (process.env.KIND === "statuses") {
   const { hasEnded } = await import("../../../netlify/lib/visibility.mjs");
   const deadline = Date.now() + 5 * 60000, keys = {};
   const word = (v) => (/^[A-Za-z][A-Za-z /-]{0,39}$/.test(v) ? v : v ? "(other)" : "(empty)");
-  for (const [name, op] of [["for sale", "eq"], ["not for sale", "ne"]]) {
+  for (const [name, cond] of [["for sale", `eq '${ACTIVE}'`], ["not for sale", `ne '${ACTIVE}'`], ...["Pending", "Active Under Contract", "Withdrawn", "Hold", "Expired", "Canceled", "Coming Soon", "Delete", "Incomplete"].map((x) => [x, `eq '${x}'`])]) {
     try {
-      const j = await sparkGet(`${cfg.baseUrl}/Property?${qs({ $filter: `StandardStatus ${op} '${ACTIVE}' and StateOrProvince eq 'FL'`, $top: "50", $select: "ListingKey,StandardStatus" })}`, { deadline });
+      const j = await sparkGet(`${cfg.baseUrl}/Property?${qs({ $filter: `StandardStatus ${cond} and StateOrProvince eq 'FL'`, $top: "50", $select: "ListingKey,StandardStatus" })}`, { deadline });
       keys[name] = (j.value || []).map((r) => String(r.ListingKey));
       console.log(`${name}: ${keys[name].length} sampled`);
     } catch (e) { keys[name] = []; console.log(`${name}: ${String(e.message).replace(/\d{6,}/g, "#").slice(0, 160)}`); }
   }
-  const all = [...keys["for sale"], ...keys["not for sale"]], t0 = Date.now();
-  const got = await fetchStatuses([...all.filter((_, i) => i % 50 < 24), "20990101000000000000000000"], { deadline });
-  console.log(`Asked about ${all.filter((_, i) => i % 50 < 24).length} and one that doesn't exist: ${got.size} answers in ${Date.now() - t0} ms`);
+  const ask = Object.entries(keys).flatMap(([name, k]) => k.slice(0, / sale/.test(name) ? 7 : 5)), t0 = Date.now();
+  const got = await fetchStatuses([...ask.slice(0, 49), "20990101000000000000000000"], { deadline });
+  console.log(`Asked about ${Math.min(ask.length, 49)} and one that doesn't exist: ${got.size} answers in ${Date.now() - t0} ms`);
   const tally = {};
-  for (const a of got.values()) { const k = `${word(a.status)} / ${word(a.mls)} -> ${hasEnded(a) ? "ended" : "still counts"}`; tally[k] = (tally[k] || 0) + 1; }
+  for (const a of got.values()) { const k = `${word(a.status)} / ${word(a.mls)} -> ${hasEnded(a) ? "ended" : "still counts"}${a.off ? ", seller said no to reviews" : ""}`; tally[k] = (tally[k] || 0) + 1; }
   console.log(JSON.stringify(tally, null, 1));
   process.exit(0);
 }
