@@ -61,6 +61,9 @@ Quick review form: taps plus one line of 10+ characters, detailed part optional;
 STOOD_OUT: as many drawbacks as good points, never the people; the server keeps only those); "Toured this home?" on cards,
 except where the seller said no to reviews. HOA fees that can't be right are flagged and left out of the monthly cost and of
 HOA and payment searches (js/payment.js hoaOdd: fee against price and size together).
+Checked live: smoke test all passed, addresses corrected by the 17:23 UTC sync, AI search set 30 of 32 (case 6 got a 502, case 32
+hit the daily limit: rerun both another day). In the first minute after the deploy two phone-size checks waited over 20 s for
+the homes list; every load since took 1.5 to 3 s. Cause not known: watch the first minute after the next deploy.
 Before that, Dec 23 2026, second: opened homes stay in the search (their details had wiped the sale date, park and road
 distances: js/app.js addDetails; smoke check "[search] opened homes stay..."); faster filtered searches (the server answers
 Last sold, flood zone, parks, busy roads and A-rated schools for the first homes; the page asks for everything a filter needs
