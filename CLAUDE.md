@@ -12,6 +12,8 @@ Every push to the production branch normally starts a Netlify deploy, and each d
   owner says otherwise. When they say "push a batch" (or "publish"), push a normal commit
   without `[skip netlify]` (an empty commit is fine if nothing new is pending); every change
   saved since the last deploy goes live together.
+- **Pause a deploy when checks turn anything up** (owner, Dec 23): fix it and put it in the same batch, so it never costs
+  a second deploy. Test with real data exactly as it comes, before deploying, not after.
 - **Show the owner screenshots of site changes before they are published** (phone and desktop
   where layout is involved).
 - Changes that only touch `scripts/records/` (the daily record check, run by GitHub Actions)

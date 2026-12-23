@@ -18,6 +18,10 @@ or skipped check without saying so.
    `node scripts/qa/ai-eval.mjs https://itoured.com` and `... assistant` against the live site, before and
    after the deploy. Each run uses a visitor's daily AI allowance, so once a day per mode.
 5. **Screenshots (visible change):** phone and desktop, sent to the owner before the change is published.
-6. Stop the servers you started.
+6. **Real data, unchanged (anything that reads saved or MLS data):** test with real answers copied from the live site
+   (`/api/idx/listings`, `/api/idx/listing/<key>`, ...) exactly as they came. Never edit a value to make a test pass:
+   on Dec 23, 2026 a test copy with its dates made to match hid a bug that only showed after the deploy. Then look for
+   each new part of the page by name (every section, not only "the page opens").
+7. Stop the servers you started.
 
 The live site is also checked every morning by `.github/workflows/site-check.yml`.

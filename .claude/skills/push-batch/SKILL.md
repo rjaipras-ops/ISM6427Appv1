@@ -13,6 +13,9 @@ only when the owner asks. Never deploy on your own initiative.
 2. **What goes out.** Read "Pending for the next deploy" in `CLAUDE.md`; that list is the batch.
    Anything held back by the owner (listed there) stays out.
 3. **Checks.** Run the `pre-deploy-checks` skill. Don't deploy with a failing check; report it instead.
+   **Pause rule:** if anything turns up before the deploy, even something small, stop. Fix it, add it to this batch and
+   check again, so it goes out in the same deploy instead of costing a second one. Tell the owner about the delay; if
+   the live site is badly broken, ask whether to deploy the urgent fix first.
 4. **Notes.** In `CLAUDE.md`: replace the pending list with "Nothing yet.", update "Last deploy" with
    the date and a one-line summary, and add the deploy to the deploy log.
 5. **Deploy.** Commit without `[skip netlify]` (the message starts with "Deploy:"), push to the
@@ -23,5 +26,7 @@ only when the owner asks. Never deploy on your own initiative.
    check posts a test tour request (dropped as spam), and it must pass. A failing form check is an
    emergency: tell the owner right away (Dec 20, 2026: tour requests failed with a 404 for an unknown
    time because Netlify wasn't handling the form, and nobody noticed until the owner tried one).
+   Problems found only now are fixed and saved for the next batch. Don't suggest a second deploy for them unless
+   visitors are seriously affected.
 7. **Report.** Tell the owner what went live, the credit estimate, and anything to re-check later
    (for example the AI test set, `scripts/qa/ai-eval.mjs`, the next day).
