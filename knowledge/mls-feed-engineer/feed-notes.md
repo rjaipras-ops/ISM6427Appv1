@@ -59,3 +59,9 @@
   3 seconds. Times are UTC (`OpenHouseStartTime`, `OpenHouseEndTime`); there is no OpenHouseDate. A few dates are typing
   mistakes (years away), so netlify/lib/openhouses.mjs keeps 90 days, 12 hours at most, starting 7 am to 8 pm local.
 - About 460 active listings have `City` null; the county is usually filled ("Other" on some). The site shows the county.
+
+## Asking about single listings (Dec 23, 2026, checked on the live feed)
+- A filter may hold at most 75 conditions ("ListingKey eq … or …"), else HTTP 400. The site asks about 49 plus one control.
+- Answered with their status: Active, Closed, Pending, Active Under Contract, Coming Soon. None came back for Withdrawn, Expired
+  or Hold; Canceled timed out. A key that the feed no longer has is simply missing from the answer.
+- The check: Actions > Feed field check, kind "statuses" (counts only).

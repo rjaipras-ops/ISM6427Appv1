@@ -43,9 +43,16 @@ own phone before a batch goes live.
 
 ## Pending for the next deploy
 
-- The 9 findings of the second outside audit (Dec 23), being finished: accounts sharing a device kept apart, units after a comma,
-  one rule for which reviews are shown (netlify/lib/visibility.mjs), stricter address setting wins, safer daily MLS check, notes
-  sent reliably, saves never blind, tour requests cleaned up daily.
+- The 9 findings of the second outside audit (Dec 23), finished and tested; the owner wants to approve this deploy explicitly.
+  Tests: tests/audit2-server.test.mjs (scenarios A to I), tests/audit2-account.test.mjs.
+  - Accounts sharing a device are kept apart (js/store.js own(): notes, saves, searches, review drafts, recordings; open windows
+    close when the account changes). Notes say "Saved on this device" / "Saved to your account" / not on the account yet, and retry.
+  - Reviews: one rule for what's shown (netlify/lib/visibility.mjs), used by every page. Always taken; hidden while any listing
+    of the home says no, including under contract (owner, Dec 23), until the MLS says it ended. Saved in reviews/homes.
+  - Units after a comma etc. (js/homekey.js); condos with no unit given are never combined. Stricter address setting wins.
+  - Daily MLS check removes a listing only after two complete checks agree, and never on an odd answer.
+  - Saves are never blind (store.mjs); Admin > Site health > Storage checks it. Tour requests over the limit are cleaned up daily.
+  - After the deploy: press Admin > Site health > Storage; reviews show from the first sync on (within a minute).
 
 Not a site change (already active, no deploy needed): the daily site check on GitHub
 (.github/workflows/site-check.yml) runs the smoke test against itoured.com at 11:23 UTC, opens or updates a
