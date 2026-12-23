@@ -7,7 +7,7 @@
 //    who the home suits (race, religion, national origin, familial status, disability…)
 // The site owner then approves, edits out, or hides it from the admin page.
 
-import { getJSON, setJSON } from "./store.mjs";
+import { getJSON, updateJSON } from "./store.mjs";
 
 const SETTINGS_KEY = "reviews/settings";
 const DEFAULT_SETTINGS = { approveAll: false, reviewsDisabled: [], reportThreshold: 3 };
@@ -16,11 +16,12 @@ export async function getSettings() {
   return { ...DEFAULT_SETTINGS, ...((await getJSON(SETTINGS_KEY)) || {}) };
 }
 export async function saveSettings(patch) {
-  const s = { ...(await getSettings()), ...patch };
+  return updateJSON(SETTINGS_KEY, (now) => cleanSettings({ ...DEFAULT_SETTINGS, ...(now || {}), ...patch }));
+}
+function cleanSettings(s) {
   s.reviewsDisabled = [...new Set((s.reviewsDisabled || []).map((x) => String(x).trim()).filter(Boolean))].slice(0, 2000);
   s.approveAll = !!s.approveAll;
   s.reportThreshold = Math.min(10, Math.max(1, Number(s.reportThreshold) || 3));
-  await setJSON(SETTINGS_KEY, s);
   return s;
 }
 

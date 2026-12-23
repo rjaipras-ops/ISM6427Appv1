@@ -9,11 +9,11 @@
 //   parcel/<key>     cached public-records lookup for a listing
 //   reconcile-keys   keys seen during an in-progress reconcile
 
-import { mkdir, readFile, writeFile, rm } from "node:fs/promises";
+import { mkdir, readFile, writeFile, rename, readdir, rm } from "node:fs/promises";
 import { INDEX_FIELDS } from "./index-format.mjs";
 import { join, dirname } from "node:path";
 
-let backendPromise;
+let backendPromise, writes = 0;
 
 function onNetlify() {
   return Boolean(process.env.NETLIFY_BLOBS_CONTEXT || (process.env.NETLIFY_SITE_ID && process.env.NETLIFY_AUTH_TOKEN));
@@ -37,6 +37,16 @@ async function backend() {
           get: (k) => s().get(k, { type: "json" }),
           set: (k, v) => s().setJSON(k, v),
           del: (k) => s().delete(k),
+          read: async (k) => { const r = await s().getWithMetadata(k, { type: "json" }); return r ? { value: r.data, etag: r.etag } : { value: null, etag: null }; },
+          // Saves only if nobody else saved since that read. True when it was saved.
+          setIf: async (k, v, was) => {
+            const r = await s().setJSON(k, v, was.etag ? { onlyIfMatch: was.etag } : { onlyIfNew: true });
+            if (!r.modified) return false;
+            // The library calls every answer but "somebody else saved" a success, a server error included: those have no etag.
+            if (r.etag || JSON.stringify(await s().get(k, { type: "json" })) === JSON.stringify(v)) return true;
+            throw new Error(`Couldn't save ${k.split("/")[0]}`);
+          },
+          list: async (prefix) => (await s().list({ prefix })).blobs.map((b) => b.key),
         };
       }
       const dir = process.env.IDX_CACHE_DIR || join(process.cwd(), ".idx-cache");
@@ -44,8 +54,10 @@ async function backend() {
       return {
         kind: "local-files",
         get: async (k) => { try { return JSON.parse(await readFile(file(k), "utf8")); } catch { return null; } },
-        set: async (k, v) => { await mkdir(dirname(file(k)), { recursive: true }); await writeFile(file(k), JSON.stringify(v)); },
+        // (Written beside the file, then moved into place, so nobody reads half a file.)
+        set: async (k, v) => { const f = file(k), tmp = `${f}.${process.pid}-${++writes}.tmp`; await mkdir(dirname(f), { recursive: true }); await writeFile(tmp, JSON.stringify(v)); await rename(tmp, f); },
         del: async (k) => { await rm(file(k), { force: true }); },
+        list: async (prefix) => (await readdir(join(dir, dirname(`${prefix}x`))).catch(() => [])).filter((f) => f.endsWith(".json")).map((f) => `${dirname(`${prefix}x`)}/${f.slice(0, -5)}`).filter((k) => k.startsWith(prefix)),
       };
     })();
   }
@@ -56,6 +68,41 @@ export async function storeKind() { return (await backend()).kind; }
 export async function getJSON(key) { return (await backend()).get(key); }
 export async function setJSON(key, value) { return (await backend()).set(key, value); }
 export async function del(key) { return (await backend()).del(key); }
+/** The keys that start with `prefix` (a folder, like "leads/item/"). */
+export async function listKeys(prefix) { return (await backend()).list(prefix); }
+
+const turns = new Map(); // key -> the last change under way in this process
+/**
+ * Changes a stored value without losing anyone else's change: `change(current)` gets the value as it is now and
+ * returns the new one (undefined = leave it as it is). When somebody else saved in between, it runs again on their
+ * version, so it must not have side effects other than filling in its answer. Returns the value now stored.
+ * Use this, never getJSON + setJSON, for anything two people or two devices can change at once.
+ */
+export async function updateJSON(key, change) {
+  const before = turns.get(key), run = (async () => { await before?.catch(() => {}); return changeOnce(await backend(), key, change); })();
+  turns.set(key, run);
+  try { return await run; } finally { if (turns.get(key) === run) turns.delete(key); }
+}
+export async function changeOnce(b, key, change, tries = 12) {
+  if (!b.setIf) { // files on this computer: one process, already taking turns
+    const was = await b.get(key), next = await change(was);
+    if (next !== undefined) await b.set(key, next);
+    return next === undefined ? was : next;
+  }
+  let last = null, same = 0;
+  for (let i = 0; i < tries; i++) {
+    const was = await b.read(key), next = await change(was.value === null ? null : structuredClone(was.value));
+    if (next === undefined) return was.value;
+    // Refused three times although nobody changed it: the version check itself isn't working. Better saved than lost.
+    const text = JSON.stringify(was.value);
+    same = last !== null && text === last ? same + 1 : 0;
+    last = text;
+    if (same >= 3) { console.warn("[store] version check refused; saved without it:", key.split("/")[0]); await b.set(key, next); return next; }
+    if (await b.setIf(key, next, was)) return next;
+    await new Promise((r) => setTimeout(r, 20 + Math.random() * 60 * (i + 1)));
+  }
+  throw new Error("Too many people are saving at once. Please try again.");
+}
 
 export async function getState() {
   return (await getJSON("state")) || {

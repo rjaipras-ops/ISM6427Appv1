@@ -6,7 +6,7 @@
 // Logs never include what was written.
 
 import { createHash, randomUUID } from "node:crypto";
-import { getJSON, setJSON } from "./store.mjs";
+import { getJSON, setJSON, updateJSON } from "./store.mjs";
 import { browserFamily } from "./errors.mjs";
 
 const KEY = "reports/all";
@@ -63,9 +63,7 @@ export async function saveReport(body, { userAgent = "", visitor = "", user = nu
   const r = cleanReport(body, { userAgent, user });
   if (r.error) return { ok: false, reason: r.error };
   if (!(await underLimit(visitor))) return { ok: false, reason: "limit" };
-  const list = (await getJSON(KEY).catch(() => null)) || [];
-  list.unshift(r.report);
-  await setJSON(KEY, list.slice(0, KEEP));
+  await updateJSON(KEY, (list) => [r.report, ...(list || [])].slice(0, KEEP));
   return { ok: true };
 }
 
@@ -77,11 +75,14 @@ export async function listReports() {
 
 /** For the owner: mark a report fixed (or open again), or delete it. */
 export async function updateReport(id, action) {
-  const list = (await getJSON(KEY).catch(() => null)) || [];
-  const i = list.findIndex((r) => r.id === id);
-  if (i < 0) return false;
-  if (action === "delete") list.splice(i, 1);
-  else list[i].status = action === "reopen" ? "open" : "done";
-  await setJSON(KEY, list);
-  return true;
+  let found = false;
+  await updateJSON(KEY, (now) => {
+    const list = now || [], i = list.findIndex((r) => r.id === id);
+    found = i >= 0;
+    if (!found) return undefined;
+    if (action === "delete") list.splice(i, 1);
+    else list[i].status = action === "reopen" ? "open" : "done";
+    return list;
+  });
+  return found;
 }

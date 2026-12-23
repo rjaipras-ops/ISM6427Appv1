@@ -19,10 +19,10 @@
 // phone numbers, emails or links in the message) are removed before the text goes to the AI service.
 
 import { createHash } from "node:crypto";
-import { getJSON, setJSON, del } from "./store.mjs";
+import { getJSON, setJSON, updateJSON, listKeys, del } from "./store.mjs";
 
 export const STATUSES = { new: "New", contacted: "Contacted", touring: "Touring scheduled", referred: "Referred", closed: "Closed", not_a_lead: "Not a lead / spam" };
-const MAX_INDEX = 5000;
+const MAX_INDEX = () => Number(process.env.LEAD_MAX) || 20000;
 const RETENTION_DAYS = () => Number(process.env.LEAD_RETENTION_DAYS) || 1825;
 const AI_DAILY_CAP = () => Number(process.env.LEAD_AI_DAILY_CAP) || 50;
 
@@ -212,49 +212,74 @@ const indexRow = (l) => ({ id: l.id, at: l.at, status: l.status, name: l.name, h
 /** Stores a new lead (idempotent per submission id). `listing` is a listingSnapshot or null. */
 export async function saveLead(lead, listing) {
   const existing = await getJSON(`leads/item/${lead.id}`);
-  if (existing) return existing;
+  if (existing) { await addToList(existing); return existing; } // (a first try may have stopped before the list was saved)
   const { myCounties } = await getLeadSettings();
   const full = { ...lead, listing, triage: triage(lead, listing, myCounties) };
   await setJSON(`leads/item/${lead.id}`, full);
-  const index = (await getJSON("leads/index")) || [];
-  await setJSON("leads/index", [indexRow(full), ...index.filter((r) => r.id !== lead.id)].slice(0, MAX_INDEX));
+  await addToList(full);
   return full;
+}
+/** Puts leads on the owner's list, newest first. Past MAX_INDEX the oldest go for good, not just off the list. */
+async function addToList(...leads) {
+  let cut = [];
+  await updateJSON("leads/index", (now) => {
+    const have = new Set((now || []).map((r) => r.id)), add = leads.filter((l) => !have.has(l.id));
+    cut = [];
+    if (!add.length) return undefined;
+    const rows = [...add.map(indexRow), ...(now || [])].sort((a, b) => String(b.at).localeCompare(String(a.at)));
+    cut = rows.slice(MAX_INDEX());
+    return rows.slice(0, MAX_INDEX());
+  });
+  for (const r of cut) await del(`leads/item/${r.id}`).catch(() => {});
+}
+/** Requests that were saved but never made it onto the list (the save was cut off): put them on it, or remove old ones. */
+async function findMissing(index, cutoff) {
+  const have = new Set(index.map((r) => `leads/item/${r.id}`));
+  const missing = (await listKeys("leads/item/").catch(() => [])).filter((k) => !have.has(k));
+  const found = [];
+  for (let i = 0; i < missing.length; i += 20) {
+    await Promise.all(missing.slice(i, i + 20).map(async (k) => {
+      const l = await getJSON(k).catch(() => null);
+      if (!l?.id || !l.triage) return;
+      if (Date.parse(l.at) < cutoff) await del(k).catch(() => {}); else found.push(l);
+    }));
+  }
+  if (found.length) await addToList(...found);
+  return found.length;
 }
 
 /** The index, after removing leads past the retention period. */
 export async function listLeads() {
-  const index = (await getJSON("leads/index")) || [];
-  const cutoff = Date.now() - RETENTION_DAYS() * 864e5;
-  const keep = index.filter((r) => Date.parse(r.at) >= cutoff);
-  if (keep.length !== index.length) {
-    for (const r of index.filter((x) => !keep.includes(x))) await del(`leads/item/${r.id}`).catch(() => {});
-    await setJSON("leads/index", keep);
+  const cutoff = Date.now() - RETENTION_DAYS() * 864e5, old = (r) => Date.parse(r.at) < cutoff;
+  let index = (await getJSON("leads/index")) || [];
+  if (index.some(old)) {
+    for (const r of index.filter(old)) await del(`leads/item/${r.id}`).catch(() => {});
+    index = await updateJSON("leads/index", (now) => (now || []).filter((r) => !old(r)));
   }
-  return keep;
+  if (await findMissing(index, cutoff)) index = (await getJSON("leads/index")) || [];
+  return index;
 }
 
 export const getLead = (id) => (/^[\w-]{1,40}$/.test(String(id)) ? getJSON(`leads/item/${id}`) : null);
 
 export async function updateLead(id, { status, notes } = {}, user) {
-  const lead = await getLead(id);
+  if (!(await getLead(id)) || (status !== undefined && !STATUSES[status])) return null;
+  const lead = await updateJSON(`leads/item/${id}`, (l) => {
+    if (!l) return undefined;
+    if (status !== undefined) l.status = status;
+    if (notes !== undefined) l.notes = clip(notes, 2000);
+    l.updatedAt = new Date().toISOString();
+    l.updatedBy = user?.email ? createHash("sha256").update(user.email).digest("hex").slice(0, 8) : null;
+    return l;
+  });
   if (!lead) return null;
-  if (status !== undefined) {
-    if (!STATUSES[status]) return null;
-    lead.status = status;
-  }
-  if (notes !== undefined) lead.notes = clip(notes, 2000);
-  lead.updatedAt = new Date().toISOString();
-  lead.updatedBy = user?.email ? createHash("sha256").update(user.email).digest("hex").slice(0, 8) : null;
-  await setJSON(`leads/item/${id}`, lead);
-  const index = (await getJSON("leads/index")) || [];
-  await setJSON("leads/index", index.map((r) => (r.id === id ? indexRow(lead) : r)));
+  await updateJSON("leads/index", (now) => (now || []).map((r) => (r.id === id ? indexRow(lead) : r)));
   return lead;
 }
 
 export async function deleteLead(id) {
   if (!(await getLead(id))) return false;
   await del(`leads/item/${id}`);
-  const index = (await getJSON("leads/index")) || [];
-  await setJSON("leads/index", index.filter((r) => r.id !== id));
+  await updateJSON("leads/index", (now) => (now || []).filter((r) => r.id !== id));
   return true;
 }

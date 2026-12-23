@@ -115,8 +115,9 @@ export async function filteredStarter(m, search, { rate = mortgageRate, n = STAR
 const fromSearch = (search) => { const d = defaults(), f = fromQuery(search); return Object.fromEntries(Object.entries(f).filter(([k, v]) => JSON.stringify(v) !== JSON.stringify(d[k]))); };
 const reviewedIds = async () => {
   try {
-    const { allReviews, statusOf } = await import("../lib/reviews.mjs");
-    return new Set((await allReviews()).filter((r) => statusOf(r) === "published" && !r.waitFor).map((r) => r.listingId));
+    const [{ allReviews, visibleTo, offList }, { getSettings }] = await Promise.all([import("../lib/reviews.mjs"), import("../lib/moderation.mjs")]);
+    const [rows, settings] = await Promise.all([allReviews(), getSettings()]);
+    return new Set(visibleTo(rows, null, null, offList(settings)).map((r) => r.listingId));
   } catch { return new Set(); }
 };
 

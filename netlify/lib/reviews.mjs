@@ -8,7 +8,7 @@
 // Reviewers always see their own reviews, with a note when they're pending or hidden.
 
 import { randomUUID } from "node:crypto";
-import { getJSON, setJSON, readIndex } from "./store.mjs";
+import { getJSON, updateJSON, readIndex } from "./store.mjs";
 import { INDEX_FIELDS, INDEX_FLAGS } from "./index-format.mjs";
 import { homeKey, reviewHomeKey } from "../../js/homekey.js";
 import { cleanTaps, LINE_MIN } from "../../js/reviewer.js";
@@ -29,13 +29,14 @@ export const POSITIVES = ["Better natural light", "Quieter than expected", "Bigg
 const clip = (s, n) => String(s ?? "").trim().slice(0, n);
 
 export async function allReviews() { return (await getJSON(KEY)) || []; }
-async function save(rows) { await setJSON(KEY, rows); }
+/** Changes the reviews (all in one place) without losing one saved at the same moment: see updateJSON in store.mjs. */
+const change = (fn) => updateJSON(KEY, (rows) => fn(rows || []));
 export const statusOf = (r) => r.status || "published";
 
 /** Public view: no voter/reporter lists or moderation notes. The review's language, home type and ZIP (kept for
  *  the author's own badges) go only to the author: language can stand in for national origin (fair housing), and
  *  the MLS home type shouldn't follow a review around after the listing leaves the feed. */
-export const publicReview = ({ helpfulBy, reports, flags, moderation, lang, propertyType, postalCode, waitFor, ...r }, user = null, index = null) => ({
+export const publicReview = ({ helpfulBy, reports, flags, moderation, lang, propertyType, postalCode, waitFor, mlsNumber, ...r }, user = null, index = null) => ({
   ...r, status: statusOf(r) === "published" && waiting({ waitFor }, index) ? "waiting" : statusOf(r),
   ...(user && user.id === r.userId ? { lang, propertyType, postalCode, waitFor } : {}),
 });
@@ -47,9 +48,10 @@ export const publicReview = ({ helpfulBy, reports, flags, moderation, lang, prop
 export const waiting = (r, index) => Boolean(r.waitFor) && (!index || Boolean(index[r.waitFor]));
 export const WAIT_NOTE = "The seller asked that reviews not be shown while this home is for sale. Yours will be published after it leaves the market.";
 
-/** What a visitor may see: published reviews, plus their own in any state. Pass the index when any review waits. */
-export function visibleTo(rows, user, index = null) {
-  return rows.filter((r) => (statusOf(r) === "published" && !waiting(r, index)) || (user && r.userId === user.id));
+/** What a visitor may see: published reviews, plus their own in any state. Pass the index when any review waits, and
+ *  offList(settings): reviews of a home whose reviews were turned off go to nobody but their author. */
+export function visibleTo(rows, user, index = null, off = null) {
+  return rows.filter((r) => (statusOf(r) === "published" && !waiting(r, index) && !(off?.size && isOff(off, { listingId: r.listingId, mlsNumber: r.mlsNumber, hk: reviewHomeKey(r) }))) || (user && r.userId === user.id));
 }
 
 function cleanObservations(input) {
@@ -140,11 +142,22 @@ function reviewText(input, title, body) {
  * The author edits their own review. It goes through the same checks and screening as a new one;
  * an edit to a review that wasn't published (held or removed) goes back for a check.
  */
-export async function editReview(id, input, user) {
+export async function editReview(id, sent, user) {
   const settings = await getSettings();
-  const rows = await allReviews();
-  const r = rows.find((x) => x.id === id);
+  let answer;
+  await change((rows) => {
+    const r = rows.find((x) => x.id === id);
+    answer = applyEdit(r, sent, user, settings);
+    return answer.review ? rows : undefined;
+  });
+  return answer;
+}
+// What an edit may leave out stays as it was: the form doesn't show every answer an older review has.
+const KEPT = ["body", "pros", "cons", "observations", "positives", "positivesNote", "match", "worth", "tags"];
+function applyEdit(r, sent, user, settings) {
   if (!r || r.userId !== user.id) return { errors: ["Review not found."], status: 404 };
+  const input = { ...sent };
+  for (const k of KEPT) if (input[k] === undefined) input[k] = r[k];
   const c = checkTour(input);
   if (c.errors.length) return { errors: c.errors };
   const t = reviewText(input, c.title, c.body);
@@ -157,7 +170,6 @@ export async function editReview(id, input, user) {
     ratings: c.ratings, ...cleanTaps(input), title: c.title, body: c.body, pros: t.fields.pros, cons: t.fields.cons,
     observations: t.observations, positives: t.positives, positivesNote: t.fields.positivesNote,
   });
-  await save(rows);
   return { review: r, held: status === "pending", heldReasons: t.flags.length ? t.flags : status === "pending" ? ["Edited reviews are checked before they're published again"] : [] };
 }
 
@@ -174,13 +186,12 @@ export async function createReview(input, user) {
   }
   const { errors: tourErrors, tourDate, ratings, title, body } = checkTour(input);
   errors.push(...tourErrors);
-
-  const rows = await allReviews();
-  // (The same house counts once, whether it was found as a listing, by county record or by address.)
-  if (rows.some((r) => r.userId === user.id && (r.listingId === listingId || (hk && reviewHomeKey(r) === hk)))) errors.push("You've already reviewed this home.");
-  const dayAgo = Date.now() - 864e5;
-  if (rows.filter((r) => r.userId === user.id && Date.parse(r.createdAt) > dayAgo).length >= MAX_PER_DAY) errors.push("You've posted a lot of reviews today. Please try again tomorrow.");
-  if (errors.length) return { errors };
+  const againErrors = (rows) => [
+    // (The same house counts once, whether it was found as a listing, by county record or by address.)
+    rows.some((r) => r.userId === user.id && (r.listingId === listingId || (hk && reviewHomeKey(r) === hk))) && "You've already reviewed this home.",
+    rows.filter((r) => r.userId === user.id && Date.parse(r.createdAt) > Date.now() - 864e5).length >= MAX_PER_DAY && "You've posted a lot of reviews today. Please try again tomorrow.",
+  ].filter(Boolean);
+  if (errors.length) return { errors: [...errors, ...againErrors(await allReviews())] };
 
   const { observations, positives, fields, flags } = reviewText(input, title, body);
   const status = flags.length || settings.approveAll ? "pending" : "published";
@@ -217,33 +228,40 @@ export async function createReview(input, user) {
     propertyType: row ? row[COL("PropertyType")] || null : (HOME_TYPE_SET.has(input.propertyType) ? input.propertyType : null),
     postalCode: row ? String(row[COL("PostalCode")] || "").slice(0, 5) || null : (String(input.postalCode || "").match(/\b\d{5}\b/)?.[0] || null),
     lang: input.lang === "es" ? "es" : "en",
+    mlsNumber: row ? row[COL("MlsNumber")] || null : null, // a home's reviews can be turned off by MLS number (never shown)
     ...(waitFor ? { waitFor } : {}),
   };
-  rows.push(review);
-  await save(rows);
+  let again = [];
+  await change((rows) => { again = againErrors(rows); return again.length ? undefined : [...rows, review]; });
+  if (again.length) return { errors: again };
   const reasons = flags.length ? flags : settings.approveAll ? ["All new reviews are checked before they're published"] : [];
   return { review, held: status === "pending" || Boolean(waitFor), heldReasons: waitFor ? [...reasons, WAIT_NOTE] : reasons };
 }
 
 export async function deleteReview(id, user, { admin = false } = {}) {
-  const rows = await allReviews();
-  const r = rows.find((x) => x.id === id);
-  if (!r || (!admin && r.userId !== user.id)) return false;
-  await save(rows.filter((x) => x.id !== id));
-  return true;
+  let ok = false;
+  await change((rows) => {
+    const r = rows.find((x) => x.id === id);
+    ok = Boolean(r && (admin || r.userId === user.id));
+    return ok ? rows.filter((x) => x.id !== id) : undefined;
+  });
+  return ok;
 }
 
 /** One "helpful" vote per signed-in user; returns the new count, or null if not found. */
 export async function markHelpful(id, user) {
-  const rows = await allReviews();
-  const r = rows.find((x) => x.id === id);
-  if (!r || statusOf(r) !== "published") return null;
-  r.helpfulBy ||= [];
-  if (r.helpfulBy.includes(user.id) || r.userId === user.id) return r.helpful || 0;
-  r.helpfulBy.push(user.id);
-  r.helpful = (r.helpful || 0) + 1;
-  await save(rows);
-  return r.helpful;
+  let count = null;
+  await change((rows) => {
+    const r = rows.find((x) => x.id === id);
+    if (!r || statusOf(r) !== "published") { count = null; return undefined; }
+    r.helpfulBy ||= [];
+    count = r.helpful || 0;
+    if (r.helpfulBy.includes(user.id) || r.userId === user.id) return undefined;
+    r.helpfulBy.push(user.id);
+    count = r.helpful = count + 1;
+    return rows;
+  });
+  return count;
 }
 
 export const REPORT_REASONS = {
@@ -259,31 +277,36 @@ export const REPORT_REASONS = {
 /** Report a review (one report per user). Auto-hides at the report threshold. */
 export async function reportReview(id, user, reason, note) {
   if (!REPORT_REASONS[reason]) return { error: "Choose a reason." };
-  const rows = await allReviews();
-  const r = rows.find((x) => x.id === id);
-  if (!r) return { error: "Not found", status: 404 };
-  if (r.userId === user.id) return { error: "You can delete your own review instead." };
-  r.reports ||= [];
-  if (r.reports.some((x) => x.userId === user.id)) return { ok: true, already: true };
-  r.reports.push({ userId: user.id, reason, note: clip(note, 300), at: new Date().toISOString() });
   const { reportThreshold } = await getSettings();
-  if (statusOf(r) === "published" && r.reports.length >= reportThreshold) {
-    r.status = "hidden";
-    r.moderation = { action: "auto-hidden", reason: `${r.reports.length} reports`, at: new Date().toISOString() };
-  }
-  await save(rows);
-  return { ok: true };
+  let answer;
+  await change((rows) => {
+    const r = rows.find((x) => x.id === id);
+    if (!r) { answer = { error: "Not found", status: 404 }; return undefined; }
+    if (r.userId === user.id) { answer = { error: "You can delete your own review instead." }; return undefined; }
+    r.reports ||= [];
+    if (r.reports.some((x) => x.userId === user.id)) { answer = { ok: true, already: true }; return undefined; }
+    r.reports.push({ userId: user.id, reason, note: clip(note, 300), at: new Date().toISOString() });
+    if (statusOf(r) === "published" && r.reports.length >= reportThreshold) {
+      r.status = "hidden";
+      r.moderation = { action: "auto-hidden", reason: `${r.reports.length} reports`, at: new Date().toISOString() };
+    }
+    answer = { ok: true };
+    return rows;
+  });
+  return answer;
 }
 
 /** Owner actions: approve (publish), hide, restore. */
 export async function moderate(id, action, admin) {
-  const rows = await allReviews();
-  const r = rows.find((x) => x.id === id);
-  if (!r) return null;
-  if (action === "approve" || action === "restore") { r.status = "published"; if (action === "approve") r.reports = []; }
-  else if (action === "hide") r.status = "hidden";
-  else return null;
-  r.moderation = { action, by: admin.email, at: new Date().toISOString() };
-  await save(rows);
-  return r;
+  if (!["approve", "restore", "hide"].includes(action)) return null;
+  let done = null;
+  await change((rows) => {
+    const r = done = rows.find((x) => x.id === id) || null;
+    if (!r) return undefined;
+    r.status = action === "hide" ? "hidden" : "published";
+    if (action === "approve") r.reports = [];
+    r.moderation = { action, by: admin.email, at: new Date().toISOString() };
+    return rows;
+  });
+  return done;
 }

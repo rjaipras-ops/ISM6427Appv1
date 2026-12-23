@@ -6,7 +6,7 @@
 import { idxConfig, ACTIVE } from "./config.mjs";
 import { sparkGet, RESO_SELECT, qs } from "./spark.mjs";
 import { normalizeListing } from "./normalize.mjs";
-import { getJSON, setJSON, del, getIndex, setIndex, getState, setState, readIndex } from "./store.mjs";
+import { getJSON, setJSON, updateJSON, del, readIndex } from "./store.mjs";
 import { lookupParcel } from "./parcels.mjs";
 import { INDEX_FIELDS, INDEX_FLAGS } from "./index-format.mjs";
 import { savedChecks, isWrongPoint } from "./geocheck.mjs";
@@ -90,14 +90,17 @@ export async function fetchRemarks(key, modified, { deadline = Date.now() + 2200
 
 /** Removes a listing that is no longer active/displayable from the index right away. */
 async function purge(key) {
-  const index = await getIndex();
-  if (!index[key]) return;
-  delete index[key];
-  await setIndex(index);
-  const state = await getState();
-  state.activeCount = Object.keys(index).length;
-  state.version = (state.version || 0) + 1;
-  await setState(state);
+  // (A sync may be saving at the same moment: only this home is taken out, whatever else changed.)
+  let left = null;
+  await updateJSON("index", (index) => {
+    left = null;
+    if (!index?.[key]) return undefined;
+    delete index[key];
+    left = Object.keys(index).length;
+    return index;
+  });
+  if (left === null) return;
+  await updateJSON("state", (state) => (state ? { ...state, activeCount: left, version: (state.version || 0) + 1 } : undefined));
   await Promise.all([del(`listing/${key}`), del(`parcel/${key}`), del(`about/${key}`)]);
 }
 
@@ -135,15 +138,27 @@ async function lookupAndCache(listing, ms) {
   return entry;
 }
 
+/**
+ * Did the seller choose not to show this home's address? Read from the full listing saved in the last few minutes (the
+ * listing page has just asked for it, and the sync drops it when the listing changes), else from the listings index,
+ * which is a big file.
+ */
+async function addressHidden(key) {
+  const d = await getJSON(`listing/${key}`).catch(() => null);
+  if (d?.listing && Date.now() - Date.parse(d.fetchedAt) < 10 * 60e3) return !!d.listing.AddressHidden;
+  return !!(((await readIndex())[key]?.[INDEX_FIELDS.length] || 0) & (1 << INDEX_FLAGS.indexOf("AddressHidden")));
+}
+
 /** Returns { status: "matched" | "no_match" | "ambiguous" | "unit_not_found" | "pending", parcel }. */
 export async function getParcel(key) {
-  const cached = await getJSON(`parcel/${key}`);
+  const [cached, hidden] = await Promise.all([getJSON(`parcel/${key}`), addressHidden(key)]);
+  // County records would give the address away, also ones saved before the seller chose to hide it.
+  if (hidden) { if (cached) await del(`parcel/${key}`); return { status: "no_match", parcel: null }; }
   // Keep matches; retry failures made by an older matcher or more than a week ago.
   const fresh = cached && cached.v === MATCH_VERSION && (cached.status === "matched" || Date.now() - Date.parse(cached.at) < 7 * 864e5);
   if (fresh) return { status: cached.status, parcel: cached.parcel };
   const listing = await listingFromIndex(key);
   if (!listing) return { status: "gone", parcel: null };
-  // The seller chose not to show the address: county record links would reveal it.
   if (listing.AddressHidden) return { status: "no_match", parcel: null };
   try {
     return await lookupAndCache(listing, 8000);

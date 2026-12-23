@@ -5,7 +5,7 @@
 // The free plan's audio limit is shared by the whole site, so there is a cap per person and one for the site.
 // Environment (Netlify): GROQ_API_KEY (the one the AI search's second look uses), VOICE_MODEL, VOICE_DAILY_LIMIT and
 // VOICE_PER_USER (all but the key optional).
-import { getJSON, setJSON, flDay } from "./store.mjs";
+import { getJSON, updateJSON, flDay } from "./store.mjs";
 
 const key = () => (process.env.GROQ_API_KEY || "").trim();
 const API = () => process.env.GROQ_API_BASE || "https://api.groq.com";
@@ -36,19 +36,24 @@ export function spokenText(data) {
 
 const usageKey = () => `voice/usage-${flDay()}`;
 async function takeTurn(userId) {
-  const u = (await getJSON(usageKey()).catch(() => null)) || { total: 0, by: {} };
-  if ((u.by[userId] || 0) >= PER_USER()) return "user";
-  if (u.total >= DAILY()) return "site";
-  u.total += 1; u.by[userId] = (u.by[userId] || 0) + 1;
-  await setJSON(usageKey(), u).catch(() => {});
-  return null;
+  let over = null;
+  await updateJSON(usageKey(), (now) => {
+    const u = now || { total: 0, by: {} };
+    over = (u.by[userId] || 0) >= PER_USER() ? "user" : u.total >= DAILY() ? "site" : null;
+    if (over) return undefined;
+    u.total += 1; u.by[userId] = (u.by[userId] || 0) + 1;
+    return u;
+  }).catch(() => {});
+  return over;
 }
 /** Today's tally for the admin page (counts and error codes only). */
 async function note(ok, code = null) {
-  const k = `voice/results-${flDay()}`, r = (await getJSON(k).catch(() => null)) || { ok: 0, failed: 0 };
-  r[ok ? "ok" : "failed"] += 1;
-  if (code) r.lastCode = code;
-  await setJSON(k, r).catch(() => {});
+  await updateJSON(`voice/results-${flDay()}`, (now) => {
+    const r = now || { ok: 0, failed: 0 };
+    r[ok ? "ok" : "failed"] += 1;
+    if (code) r.lastCode = code;
+    return r;
+  }).catch(() => {});
 }
 export async function voiceStatus() {
   const r = (await getJSON(`voice/results-${flDay()}`).catch(() => null)) || { ok: 0, failed: 0 };

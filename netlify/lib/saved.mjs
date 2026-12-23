@@ -1,6 +1,6 @@
 // Saved homes for signed-in users, so they follow the account to other devices.
 // Stored privately under saved/<userId>; nobody else can read them.
-import { getJSON, setJSON } from "./store.mjs";
+import { getJSON, updateJSON } from "./store.mjs";
 
 export const MAX_SAVED = 500;
 const validId = (id) => typeof id === "string" && id.length > 0 && id.length <= 40 && /^[A-Za-z0-9_.-]+$/.test(id);
@@ -13,14 +13,14 @@ export async function getSavedIds(userId) {
 
 /** Adds and removes ids; returns the full list (newest saves last, capped). */
 export async function updateSaved(userId, { add, remove } = {}) {
-  const ids = await getSavedIds(userId);
   const drop = new Set(clean(remove));
-  const out = ids.filter((id) => !drop.has(id));
-  const have = new Set(out);
-  for (const id of clean(add)) if (!have.has(id) && !drop.has(id)) { out.push(id); have.add(id); }
-  const capped = out.slice(-MAX_SAVED);
-  await setJSON(`saved/${userId}`, { ids: capped, updatedAt: new Date().toISOString() });
-  return capped;
+  const rec = await updateJSON(`saved/${userId}`, (now) => {
+    const out = (Array.isArray(now?.ids) ? now.ids : []).filter((id) => !drop.has(id));
+    const have = new Set(out);
+    for (const id of clean(add)) if (!have.has(id) && !drop.has(id)) { out.push(id); have.add(id); }
+    return { ids: out.slice(-MAX_SAVED), updatedAt: new Date().toISOString() };
+  });
+  return rec.ids;
 }
 
 // Saved searches: each is a set of filters written as a URL query (what the address bar shows for a
@@ -36,10 +36,11 @@ export async function getSavedSearches(userId) {
 
 /** Adds and removes searches; returns the full list (newest first, capped). */
 export async function updateSavedSearches(userId, { add, remove } = {}) {
-  const have = await getSavedSearches(userId);
   const drop = new Set(cleanQs(remove));
   const added = cleanQs(add).filter((q) => !drop.has(q));
-  const out = [...new Set([...added, ...have.filter((q) => !drop.has(q))])].slice(0, MAX_SEARCHES);
-  await setJSON(`saved-searches/${userId}`, { searches: out, updatedAt: new Date().toISOString() });
-  return out;
+  const rec = await updateJSON(`saved-searches/${userId}`, (now) => {
+    const have = Array.isArray(now?.searches) ? now.searches.filter(validQs) : [];
+    return { searches: [...new Set([...added, ...have.filter((q) => !drop.has(q))])].slice(0, MAX_SEARCHES), updatedAt: new Date().toISOString() };
+  });
+  return rec.searches;
 }

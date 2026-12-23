@@ -1,7 +1,7 @@
 // GET  /api/reviews  — published reviews (+ the signed-in user's own), and homes with reviews turned off
 // POST /api/reviews  — create a review (must be signed in); may be held for approval
 import { sessionUser, sameOrigin, json } from "../lib/auth.mjs";
-import { allReviews, createReview, publicReview, visibleTo } from "../lib/reviews.mjs";
+import { allReviews, createReview, offList, publicReview, visibleTo } from "../lib/reviews.mjs";
 import { readIndex } from "../lib/store.mjs";
 import { getSettings } from "../lib/moderation.mjs";
 
@@ -10,7 +10,7 @@ export default async (req) => {
     const [user, rows, settings] = await Promise.all([sessionUser(req), allReviews(), getSettings()]);
     // Reviews waiting for a listing to end: read the index only when there are some (null on failure keeps them hidden).
     const index = rows.some((r) => r.waitFor) ? await readIndex().catch(() => null) : null;
-    return json({ reviews: visibleTo(rows, user, index).map((r) => publicReview(r, user, index)), reviewsDisabled: settings.reviewsDisabled });
+    return json({ reviews: visibleTo(rows, user, index, offList(settings)).map((r) => publicReview(r, user, index)), reviewsDisabled: settings.reviewsDisabled });
   }
   if (req.method !== "POST") return json({ error: "Method not allowed" }, { status: 405 });
   if (!sameOrigin(req)) return json({ error: "Forbidden" }, { status: 403 });

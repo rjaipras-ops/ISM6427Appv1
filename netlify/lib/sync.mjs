@@ -18,7 +18,7 @@ import { INDEX_SCHEMA } from "./index-format.mjs";
 import { RemarksWriter } from "./remarks.mjs";
 import { getState, setState, getIndex, setIndex, getJSON, setJSON, del } from "./store.mjs";
 import { toRow, INDEX_FIELDS, INDEX_FLAGS } from "./index-format.mjs";
-const NOPIN_BIT = 1 << INDEX_FLAGS.indexOf("NoPin");
+const NOPIN_BIT = 1 << INDEX_FLAGS.indexOf("NoPin"), HIDDEN_BIT = 1 << INDEX_FLAGS.indexOf("AddressHidden");
 import { warmParcels } from "./detail.mjs";
 import { isWrongPoint, CHECKS_KEY } from "./geocheck.mjs";
 import { refreshOpenHouses, OPEN_EVERY_MS, OPEN_KEY } from "./openhouses.mjs";
@@ -27,6 +27,8 @@ const OVERLAP_MS = 5 * 60 * 1000;
 const INDEX_STREET = INDEX_FIELDS.indexOf("StreetAddress");
 const INDEX_LAT = INDEX_FIELDS.indexOf("Latitude"), INDEX_LNG = INDEX_FIELDS.indexOf("Longitude");
 const RUN_MAX_MS = 32000;
+const DROP_MIN = 500, DROP_SHARE = 0.1; // a daily check that would remove more homes than this has to say so twice
+const RECHECK_MS = 3600e3;
 const SAFETY_MS = 7000; // leaves time to write the index and description shards
 
 const log = (...a) => console.log("[IDX]", ...a);
@@ -124,7 +126,6 @@ export async function runSync({ budgetMs, force = false, reason = "scheduled" } 
     state.phase = state.lastSyncTimestamp ? (reconcileDue ? "reconcile" : "delta") : "initial";
     state.next = null;
     state.runStartedAt = new Date().toISOString();
-    if (state.phase === "reconcile") await setJSON("reconcile-keys", []);
   }
   if (!state.runStartedAt) state.runStartedAt = new Date().toISOString();
   // Record the attempt up front, so the status page shows runs even if one is cut off.
@@ -144,7 +145,19 @@ export async function runSync({ budgetMs, force = false, reason = "scheduled" } 
   for (const [key, row] of Object.entries(index)) {
     if (isWrongPoint(geoChecks, key, row[INDEX_LAT], row[INDEX_LNG])) row[row.length - 1] |= NOPIN_BIT;
   }
-  let seen = state.phase === "reconcile" ? new Set((await getJSON("reconcile-keys")) || []) : null;
+  // The daily check removes every home it didn't see, so it may only go on with the homes seen so far in hand. If they
+  // are missing or from another check (a run was cut off), it starts over: on Dec 23 2026 a test showed homes still for
+  // sale disappearing here.
+  let seen = null;
+  if (state.phase === "reconcile") {
+    const saved = state.next ? await getJSON("reconcile-keys") : null;
+    if (state.next && !(saved?.run === state.runStartedAt && Array.isArray(saved.keys))) {
+      log("daily check: the homes seen so far are missing, starting it over");
+      state.next = null;
+      state.runStartedAt = new Date().toISOString();
+    }
+    seen = new Set(state.next ? saved.keys : []);
+  }
   let url = state.next || (
     state.phase === "initial" ? firstPageUrl("active")
     : state.phase === "delta" ? firstPageUrl("changed", { since: new Date(Date.parse(state.lastSyncTimestamp) - OVERLAP_MS).toISOString() })
@@ -166,6 +179,8 @@ export async function runSync({ budgetMs, force = false, reason = "scheduled" } 
         const l = normalizeListing(rec, { syncedAt });
         if (l && l.demo.StandardStatus === ACTIVE) {
           if (isWrongPoint(geoChecks, key, l.Latitude, l.Longitude)) l.NoPin = true;
+          // The seller stopped showing the address: the county record saved for it would still give it away.
+          if (l.AddressHidden && index[key] && !((index[key][index[key].length - 1] || 0) & HIDDEN_BIT)) await del(`parcel/${key}`);
           index[key] = toRow(l);
           await remarks.set(key, searchText(rec));
           stats.upserted++;
@@ -188,9 +203,18 @@ export async function runSync({ budgetMs, force = false, reason = "scheduled" } 
 
   if (finished) {
     if (phase === "reconcile") {
-      for (const key of Object.keys(index)) if (!seen.has(key) && (await removeListing(index, key, remarks))) stats.removed++;
-      state.lastReconcileAt = new Date().toISOString();
-      await del("reconcile-keys");
+      const keys = Object.keys(index), gone = keys.filter((key) => !seen.has(key));
+      if (gone.length > Math.max(DROP_MIN, keys.length * DROP_SHARE) && !state.bigDrop) {
+        // More likely a bad answer from the feed than hundreds of homes gone at once: keep them, check again in an hour.
+        error = `The daily check would remove ${gone.length} of ${keys.length} homes; checking again before removing any`;
+        log(error);
+        state.bigDrop = gone.length;
+        state.lastReconcileAt = new Date(Date.now() - cfg.reconcileHours * 3600e3 + RECHECK_MS).toISOString();
+      } else {
+        for (const key of gone) if (await removeListing(index, key, remarks)) stats.removed++;
+        state.bigDrop = null;
+        state.lastReconcileAt = new Date().toISOString();
+      }
       // Reconcile doesn't advance lastSyncTimestamp; the next run does a delta.
     } else {
       // Everything changed up to when this phase began is now in the index.
@@ -201,7 +225,7 @@ export async function runSync({ budgetMs, force = false, reason = "scheduled" } 
     state.next = null;
     state.runStartedAt = null;
   } else if (phase === "reconcile") {
-    await setJSON("reconcile-keys", [...seen]);
+    await setJSON("reconcile-keys", { run: state.runStartedAt, keys: [...seen] });
   }
 
   // Open houses: the whole list, at most once an hour, when this run has time to spare (openhouses.mjs).
@@ -224,6 +248,7 @@ export async function runSync({ budgetMs, force = false, reason = "scheduled" } 
   try { await remarks.flush(); } catch (e) { log("description index write failed:", e.message); }
   await setIndex(index);
   await setState(state);
+  if (finished && phase === "reconcile") await del("reconcile-keys").catch(() => {}); // only now that the state says it's done
   // Spare time: look up public records that were too slow to load on request.
   const warmed = await warmParcels(deadline).catch(() => 0);
   if (warmed) log(`public records cached for ${warmed} queued listing(s)`);

@@ -57,7 +57,7 @@ export async function publishedReviews() {
   for (const r of rows) {
     if (statusOf(r) !== "published" || waiting(r, index)) continue;
     const hk = reviewHomeKey(r);
-    if (isOff(off, { listingId: r.listingId, hk })) continue;
+    if (isOff(off, { listingId: r.listingId, mlsNumber: r.mlsNumber, hk })) continue;
     push(byListing, r.listingId, r);
     if (hk) push(byHome, hk, r);
   }
