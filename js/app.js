@@ -7,7 +7,7 @@ import {
   applyFlood, applyPlaces, applySales, setFemaZone,
   unjudged, usesPublicData,
   PHRASE_FILTERS, setPhraseKeys, phraseKeysLoaded, searchChecks, keywordTerms, OPT_KEYS, optKeys, optScore, floorInfo,
-  parseLot, fmtLotInput, starterQuery, addrNorm,
+  parseLot, fmtLotInput, starterQuery, addrNorm, placeMatches,
 } from "./filters.js";
 import { addressOf, placeOf } from "./place.js";
 import { openThisWeek, upcoming, slotDay, slotTime } from "./openhouse.js";
@@ -24,7 +24,7 @@ import { SITE } from "./config.js";
 import { outreachEmail, FOLLOW_UP_DAYS } from "./outreach.js";
 import { share, SHARE_ICON, copyText } from "./share.js";
 import { startTranslating, setLang, isEs, LOCALE, translate } from "./i18n.js";
-import { parseSearch } from "./nlsearch.js";
+import { parseSearch, routeSearch } from "./nlsearch.js";
 import { homeKey, sameHome, homeSlug, reviewHomeKey } from "./homekey.js";
 import { satelliteThumb, satelliteMap, addParcelOutline } from "./imagery.js";
 import { carouselHTML, initCarousel, openLightbox } from "./gallery.js";
@@ -566,7 +566,7 @@ function syncControls() {
 
 // Anonymous search insights for the admin page (netlify/lib/insights.mjs). Filter changes are
 // reported once they've settled for a few seconds; map panning and sorting aren't reported.
-const insight = { timer: 0, last: "", text: "", unmet: null };
+const insight = { timer: 0, last: "", text: "", unmet: null, how: null }; // how: what read a typed search
 function sendInsight(ev) {
   try { fetch("/api/insights", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(ev), keepalive: true }).catch(() => {}); } catch { /* ignore */ }
 }
@@ -707,8 +707,8 @@ function noteSearch(text) {
     insight.last = sig;
     step("search");
     if (insight.unmet?.length) signal("unmet");
-    sendInsight({ kind: "search", f, text: insight.text || undefined, unmet: insight.unmet || undefined });
-    insight.text = ""; insight.unmet = null;
+    sendInsight({ kind: "search", f, text: insight.text || undefined, unmet: insight.unmet || undefined, how: insight.how || undefined });
+    insight.text = ""; insight.unmet = null; insight.how = null;
   }, 4000);
 }
 
@@ -862,6 +862,7 @@ async function runAiSearch(text, phrase) {
     if (seq !== aiSearch.seq) return;
     if (!r) { if (phrase.isPrompt) return applyPhraseSearch({ ...phrase, blocked: phrase.blocked || ai.declined }); throw new Error("nothing understood"); }
     insight.unmet = (ai.ideas || []).length ? ai.ideas : null;
+    if (ai.known && insight.how) insight.how = "known";
     S.f = r.f;
     setFilters({ bounds: null });
     const softFor = S.f.softQ ? (S.f.softLabel || "") : "";
@@ -869,7 +870,8 @@ async function runAiSearch(text, phrase) {
       skipped: (ai.unsupported || []).filter((w) => !softFor || w.toLowerCase() !== softFor.toLowerCase()), dropped: r.dropped, blocked: !!ai.declined || phrase.blocked });
   } catch {
     if (seq !== aiSearch.seq) return;
-    if (phrase.isPrompt) { signal("aiFail"); applyPhraseSearch(phrase, { aiFailed: true }); }
+    if (insight.how) insight.how = "failed";
+    if (phrase.isPrompt || phrase.patch.q) { signal("aiFail"); applyPhraseSearch(phrase, { aiFailed: true }); }
     else { hideSearchNote(); setFilters({ q: text, bounds: null }); }
   }
 }
@@ -1074,13 +1076,15 @@ function wireEvents() {
   // (When GEMINI_API_KEY is set, requests the phrase search can't fully handle are read by AI.)
   // The search box takes a place (filters as you type) or a plain-English request such as
   // "3 beds, no HOA, pool under 500k" (applied when you press Enter). See js/nlsearch.js.
+  // (While the full file loads, a place that isn't in the first homes may still be in the rest.)
+  const searchRoute = (r, text) => routeSearch(r, text, { ai: aiSearch.enabled, finds: () => S.partial || S.listings.some((l) => placeMatches(l, text)) });
   let qTimer;
   $("#q").addEventListener("input", (e) => {
     clearTimeout(qTimer);
     const text = e.target.value.trim();
     qTimer = setTimeout(() => {
       const live = parseSearch(text, searchPlaces());
-      if (live.isPrompt || (aiSearch.enabled && live.words >= 4 && !live.patch.q && !/^\d+\s/.test(text))) { showSearchNote({ hint: true }); return; }
+      if (searchRoute(live, text) !== "text") { showSearchNote({ hint: true }); return; }
       hideSearchNote();
       setFilters({ q: text, bounds: null });
     }, 250);
@@ -1102,9 +1106,10 @@ function wireEvents() {
     if (location.hash.startsWith("#/home")) location.hash = "#/";
     // Requests the phrase search can't fully handle go to the AI (when it's switched on); a plain
     // place name, or a request it understood completely, never does.
-    const sentence = !r.isPrompt && r.words >= 4 && !r.patch.q && !/^\d+\s/.test(text);
-    if (aiSearch.enabled && ((r.isPrompt && !r.complete) || sentence)) { runAiSearch(text, r); return; }
-    if (r.isPrompt) applyPhraseSearch(r);
+    const route = searchRoute(r, text);
+    if (text) insight.how = route;
+    if (route === "ai") { runAiSearch(text, r); return; }
+    if (route === "phrase") applyPhraseSearch(r);
     else { hideSearchNote(); setFilters({ q: text, bounds: null }); }
     saveRecent(); // pressing search is a deliberate search: list it in Recent right away, not 2.5 s later
   });
@@ -3588,6 +3593,9 @@ function openReviewForm(l, existing = null, prefill = null) {
     if (prefill.rating) form.querySelector(`#r-overall-${prefill.rating}`).checked = true;
     if (prefill.title) form.title.value = prefill.title;
     if (prefill.body) form.body.value = prefill.body;
+    if (prefill.pros) form.pros.value = prefill.pros;
+    if (prefill.cons) form.cons.value = prefill.cons;
+    if (prefill.tags?.length) setTaps({ tags: prefill.tags });
   }
   // The detailed part opens by itself when it already holds something.
   $("#moreReview").open = Boolean(form.elements.body.value || form.elements.pros.value || form.elements.cons.value || $("#moreReview .star-input input:checked"));
@@ -3976,6 +3984,7 @@ async function renderInsights() {
     ${d.ai ? (() => { const a = d.ai, l = a.last;
       const state = !a.enabled ? `<b class="ai-bad">Off</b> (no AI key set)` : aiTally(a.results, l, a.yesterday);
       return `${aiSearchLine(d.aiSearch)}${voiceLine(d.voice)}<p class="ai-status">AI reasoning (second look): ${state} · ${esc((l && l.model) || a.model)} · used ${a.today} of ${a.dailyLimit} times today${l ? ` · last try ${esc(fmtDateTime(l.at))}${l.ms ? `, ${(l.ms / 1000).toFixed(1)} s` : ""}${l.lookups ? `, ${l.lookups} listing lookup${l.lookups === 1 ? "" : "s"}` : ""}` : ""}</p>`; })() : ""}
+    <section class="ins-card ai-use" id="aiUse"><h2>AI use today</h2><p class="muted">Loading…</p></section>
     <div class="ins-days" aria-label="Activity per day">${d.byDay.map((x) => `<span title="${x.day}: ${x.searches} searches, ${x.views} homes opened" style="height:${Math.round(((x.searches + x.views) / maxDay) * 100)}%"></span>`).join("")}</div>
     ${(() => {
       const rows = d.unmet || [], idea = Object.fromEntries(rows.map(([w, , n]) => [w, n]));
@@ -3998,6 +4007,26 @@ async function renderInsights() {
       ${table("Bathrooms", d.baths, esc)}
     </div>`;
   el.onclick = (e) => { const b = e.target.closest("[data-insdays]"); if (b) { admin.insightDays = Number(b.dataset.insdays); renderInsights(); } };
+  const box = $("#aiUse");
+  store.adminAiUse(days).then((u) => { box.innerHTML = aiUseHTML(u); }).catch((err) => { box.innerHTML = `<h2>AI use today</h2><p class="form-error">${esc(err.message)}</p>`; });
+}
+/** How much of each AI service is used (netlify/lib/ai-report.mjs). */
+function aiUseHTML(u) {
+  const n = (x) => Number(x || 0).toLocaleString("en-US"), usd = (x) => `$${Number(x || 0).toFixed(2)}`, share = (a, b) => (b ? `${Math.round((a / b) * 100)}%` : "–");
+  const row = (r) => { const p = r.limit ? Math.round((r.used / r.limit) * 100) : 0; return `<tr><th scope="row">${esc(r.name)}</th>
+    <td>${n(r.used)} of ${n(r.limit)}${r.unit ? ` ${r.unit}` : ""}</td><td class="${p >= 90 ? "ai-bad" : p >= 70 ? "ai-warn" : ""}"><b>${p}%</b></td>
+    <td>${r.requests == null ? "–" : n(r.requests)}</td><td>${r.requests == null ? "–" : n(r.failed)}</td><td>${r.requests == null ? "–" : n(r.limited)}</td></tr>`; };
+  const s = u.searches, t = u.tours, fact = (label, value, more) => `<div><b>${value}</b><span>${label}</span><small>${more}</small></div>`;
+  return `<h2>AI use today</h2>
+    <p class="muted ins-note">Used against the site's own daily limits, which are set to stay inside the free plans. Groq publishes its limits${u.groqLimit ? ` (this account: ${n(u.groqLimit)} reasoning requests a day)` : ""}; Google shows yours only at <a href="https://aistudio.google.com/rate-limit" target="_blank" rel="noopener">aistudio.google.com/rate-limit</a>. One search or chat message can take several requests.</p>
+    <div class="ai-scroll"><table><thead><tr><th scope="col">Service</th><th scope="col">Used</th><th scope="col"></th><th scope="col">Requests</th><th scope="col">Failed</th><th scope="col">Over limit</th></tr></thead><tbody>${u.rows.map(row).join("")}</tbody></table></div>
+    <div class="ai-facts">
+      ${fact("AI cost this month", usd(u.cost.text + u.cost.voice), `What it would be on paid plans: ${usd(u.cost.text)} text, ${usd(u.cost.voice)} voice. On the free plans it's $0.`)}
+      ${fact("typed searches answered without asking an AI", share(s.noAi, s.total), `${n(s.noAi)} of ${n(s.total)}, last ${u.days} days${s.failed ? `; the AI didn't answer ${n(s.failed)}` : ""}`)}
+      ${fact("average recording", u.voice.seconds ? `${u.voice.seconds} s` : "–", `${n(u.voice.clips)} written down this month`)}
+      ${fact("reviews posted from voice notes", n(t.voiceReviews), `${n(t.noteReviews)} from tour notes of any kind, last ${u.days} days`)}
+      ${fact("of visits with tour notes were for another home", share(t.again, t.notes), `${n(t.again)} of ${n(t.notes)}, last ${u.days} days: people using My tours more than once`)}
+    </div>`;
 }
 
 /* Visits: how far visits get, what got in the way and where they ended (js/journey.js, netlify/lib/journey.mjs).

@@ -2,19 +2,23 @@
 // passed on and forgotten: never stored, never logged, and neither are the words (they go back to the buyer's page).
 // Groq gets the audio only, with no name, email, account or address. Its terms say it doesn't train on API inputs.
 //
-// The free plan's limits are shared by the whole site (Dec 23, 2026: 100 recordings and 2 hours of audio a day, 10
-// recordings a minute), so there is a cap per person and one for the site. A buyer talking their way through a tour uses
-// one per clip; clips that don't fit today wait on their phone (js/clips.js).
-// Environment (Netlify): GROQ_API_KEY (the one the AI search's second look uses), VOICE_MODEL, VOICE_DAILY_LIMIT and
-// VOICE_PER_USER (all but the key optional).
+// The free plan's limits are shared by the whole site (Dec 23, 2026: 100 recordings and 120 minutes of audio a day, 30 minutes
+// an hour, 10 recordings a minute). The site counts both and stays inside them, so nobody's recording is sent just to be
+// refused; a clip that doesn't fit now waits on the buyer's phone (js/clips.js) and is told when to come back. Per person the
+// cap is mostly minutes: someone talking their way through a home makes many short clips.
+// Environment (Netlify): GROQ_API_KEY (the one the AI search's second look uses). Optional, for a bigger Groq plan:
+// VOICE_DAILY_LIMIT, VOICE_PER_MINUTE, VOICE_MINUTES_DAY, VOICE_MINUTES_HOUR, VOICE_PER_USER, VOICE_USER_MINUTES, VOICE_MODEL.
 import { getJSON, updateJSON, flDay } from "./store.mjs";
 
 const key = () => (process.env.GROQ_API_KEY || "").trim();
 const API = () => process.env.GROQ_API_BASE || "https://api.groq.com";
 const MODEL = () => process.env.VOICE_MODEL || "whisper-large-v3-turbo";
-const DAILY = () => Number(process.env.VOICE_DAILY_LIMIT) || 100;
-const PER_USER = () => Number(process.env.VOICE_PER_USER) || 40;
-export const MAX_AUDIO = 4 * 1024 * 1024; // 2 minutes is about 0.5 MB on Android and 2 MB on an iPhone
+const env = (name, otherwise) => Number(process.env[name]) || otherwise;
+const LIMITS = () => ({ clips: env("VOICE_DAILY_LIMIT", 100), perMinute: env("VOICE_PER_MINUTE", 10), day: env("VOICE_MINUTES_DAY", 120) * 60,
+  hour: env("VOICE_MINUTES_HOUR", 30) * 60, userClips: env("VOICE_PER_USER", 40), user: env("VOICE_USER_MINUTES", 20) * 60 });
+export const MAX_AUDIO = 4 * 1024 * 1024; // 90 seconds is about 0.4 MB on Android and 1.5 MB on an iPhone
+export const MAX_SECONDS = 90, LEAST_SECONDS = 10; // Groq counts at least 10 seconds for every recording
+export const VOICE_HOUR_USD = 0.04; // its price for an hour of audio on a paid plan (Dec 23, 2026)
 
 export const voiceEnabled = () => Boolean(key());
 
@@ -36,48 +40,64 @@ export function spokenText(data) {
     .map((s) => String(s.text || "").trim()).filter(Boolean).join(" ").trim();
 }
 
-const usageKey = () => `voice/usage-${flDay()}`;
-async function takeTurn(userId) {
-  let over = null;
+// One document a day: how many recordings and seconds (in all, and by account), the last hour's [time, seconds], and how they
+// went. Counts only, never words or which home.
+export const usageKey = (d = flDay()) => `voice/usage-${d}`;
+const MIN = 60e3, HOUR = 3600e3;
+/** Takes a place for a recording of `sec` seconds: { at, sec }, or { over: "user" | "site" | "busy", wait: seconds }. */
+async function takeTurn(userId, sec) {
+  let out = { at: Date.now(), sec };
   await updateJSON(usageKey(), (now) => {
-    const u = now || { total: 0, by: {} };
-    over = (u.by[userId] || 0) >= PER_USER() ? "user" : u.total >= DAILY() ? "site" : null;
-    if (over) return undefined;
+    const u = { total: 0, by: {}, sec: 0, bySec: {}, recent: [], ...now }, L = LIMITS(), t = Date.now();
+    u.recent = u.recent.filter(([at]) => t - at < HOUR);
+    const inMinute = u.recent.filter(([at]) => t - at < MIN);
+    let hour = u.recent.reduce((n, [, s]) => n + s, 0), wait = 0;
+    for (const [at, s] of u.recent) { if (hour + sec <= L.hour) break; hour -= s; wait = at + HOUR - t; } // until enough of the hour has passed
+    if (inMinute.length >= L.perMinute) wait = Math.max(wait, inMinute[inMinute.length - L.perMinute][0] + MIN - t);
+    wait = Math.max(wait, (u.until || 0) - t);
+    const over = (u.by[userId] || 0) >= L.userClips || (u.bySec[userId] || 0) + sec > L.user ? "user" : u.total >= L.clips || u.sec + sec > L.day ? "site" : wait > 0 ? "busy" : null;
+    if (over) { out = { over, wait: over === "busy" ? Math.ceil(wait / 1e3) : 3600 }; return undefined; }
+    out = { at: t, sec };
     u.total += 1; u.by[userId] = (u.by[userId] || 0) + 1;
+    u.sec += sec; u.bySec[userId] = (u.bySec[userId] || 0) + sec;
+    u.recent.push([t, sec]);
     return u;
   }).catch(() => {});
-  return over;
+  return out;
 }
-/** Groq was too busy to take it: that doesn't use up anyone's day. */
-const giveBack = (userId) => updateJSON(usageKey(), (u) => {
-  if (!u?.by?.[userId]) return undefined;
-  u.total -= 1; u.by[userId] -= 1;
+/**
+ * How it went. `real`: the recording's true length in seconds. `back`: Groq didn't take it, so it uses up nobody's day.
+ * `wait`: Groq said how long to leave it alone.
+ */
+const settle = (userId, turn, { ok = false, code = null, real = null, back = false, wait = 0 } = {}) => updateJSON(usageKey(), (now) => {
+  const u = { total: 0, by: {}, sec: 0, bySec: {}, recent: [], ...now };
+  const i = u.recent.findIndex(([at, s]) => at === turn.at && s === turn.sec), used = back ? 0 : real == null ? turn.sec : Math.max(LEAST_SECONDS, Math.ceil(real));
+  if (back) { u.total = Math.max(0, u.total - 1); u.by[userId] = Math.max(0, (u.by[userId] || 0) - 1); }
+  u.sec = Math.max(0, u.sec + used - turn.sec); u.bySec[userId] = Math.max(0, (u.bySec[userId] || 0) + used - turn.sec);
+  if (i >= 0) { if (back) u.recent.splice(i, 1); else u.recent[i] = [turn.at, used]; }
+  u.ok = (u.ok || 0) + (ok ? 1 : 0);
+  if (!ok) { if (code === 429) u.limited = (u.limited || 0) + 1; u.failed = (u.failed || 0) + 1; u.lastCode = code; }
+  else if (real > 0) u.heard = Math.round((u.heard || 0) + real); // what people really recorded
+  if (wait > 0) u.until = Date.now() + wait * 1e3;
   return u;
 }).catch(() => {});
-/** Today's tally for the admin page (counts and error codes only). */
-async function note(ok, code = null) {
-  await updateJSON(`voice/results-${flDay()}`, (now) => {
-    const r = now || { ok: 0, failed: 0 };
-    r[ok ? "ok" : "failed"] += 1;
-    if (code) r.lastCode = code;
-    return r;
-  }).catch(() => {});
-}
 export async function voiceStatus() {
-  const r = (await getJSON(`voice/results-${flDay()}`).catch(() => null)) || { ok: 0, failed: 0 };
-  return { enabled: voiceEnabled(), ok: r.ok, failed: r.failed, lastCode: r.lastCode || null, dailyLimit: DAILY() };
+  const u = (await getJSON(usageKey()).catch(() => null)) || {}, L = LIMITS();
+  return { enabled: voiceEnabled(), ok: u.ok || 0, failed: u.failed || 0, limited: u.limited || 0, lastCode: u.lastCode || null, dailyLimit: L.clips,
+    used: u.total || 0, sec: u.sec || 0, dayLimit: L.day, hourSec: (u.recent || []).filter(([at]) => Date.now() - at < HOUR).reduce((n, [, s]) => n + s, 0), hourLimit: L.hour };
 }
 
-const fail = (status, error) => ({ status, body: { error } });
-/** Turns one recording into text: { status, body: { text } | { error } }. */
-export async function transcribe(userId, bytes, { timeoutMs = 20000 } = {}) {
+const fail = (status, error, wait = 0) => ({ status, body: wait ? { error, wait } : { error } }); // wait: seconds until it's worth trying again
+/** Turns one recording into text: { status, body: { text } | { error, wait } }. `seconds`: how long the page says it is. */
+export async function transcribe(userId, bytes, { timeoutMs = 20000, seconds = 0 } = {}) {
   if (!voiceEnabled()) return fail(503, "Voice notes are off right now. You can type your note, or use the microphone on your keyboard.");
   if (!bytes?.length) return fail(400, "The recording was empty. Please try again.");
-  if (bytes.length > MAX_AUDIO) return fail(413, "That recording is too long. Keep it under 2 minutes.");
+  if (bytes.length > MAX_AUDIO) return fail(413, "That recording is too long. Keep it under 90 seconds.");
   const kind = audioKind(bytes);
   if (!kind) return fail(415, "This browser's recording can't be read. Please type your note.");
-  const over = await takeTurn(userId);
-  if (over) return fail(429, over === "user" ? "That's all the voice notes for today. You can still type." : "Voice notes are busy today. You can still type.");
+  const turn = await takeTurn(userId, Math.min(MAX_SECONDS + 10, Math.max(LEAST_SECONDS, Math.ceil(Number(seconds)) || MAX_SECONDS)));
+  if (turn.over === "busy") return fail(429, "Voice notes are busy right now. Try again in a minute.", turn.wait);
+  if (turn.over) return fail(429, turn.over === "user" ? "That's all the voice notes for today. You can still type." : "Voice notes are busy today. You can still type.", turn.wait);
   const form = new FormData();
   form.append("file", new Blob([bytes], { type: kind.type }), `note.${kind.ext}`);
   form.append("model", MODEL());
@@ -87,14 +107,27 @@ export async function transcribe(userId, bytes, { timeoutMs = 20000 } = {}) {
     const res = await fetch(`${API()}/openai/v1/audio/transcriptions`, {
       method: "POST", headers: { Authorization: `Bearer ${key()}` }, body: form, signal: AbortSignal.timeout(timeoutMs),
     });
-    if (res.status === 429) { await Promise.all([note(false, 429), giveBack(userId)]); return fail(429, "Voice notes are busy right now. Try again in a minute."); }
-    if (res.status === 400) { await note(false, 400); return fail(415, "This browser's recording can't be read. Please type your note."); }
-    if (!res.ok) { await note(false, res.status); return fail(502, "Couldn't turn that into text. Please try again."); }
-    const text = spokenText(await res.json());
-    await note(true);
+    if (res.status === 429) {
+      const wait = Math.min(3600, Math.max(5, Math.ceil(Number(res.headers.get("retry-after"))) || 60));
+      await settle(userId, turn, { code: 429, back: true, wait });
+      return fail(429, "Voice notes are busy right now. Try again in a minute.", wait);
+    }
+    if (res.status === 400 || res.status === 401 || res.status === 403) {
+      // Not the recording's fault: the account's monthly spending limit was reached (Groq answers 400 "blocked_api_access"), or the key isn't good.
+      const reason = (await res.json().catch(() => null))?.error?.code;
+      if (res.status !== 400 || reason === "blocked_api_access") {
+        await settle(userId, turn, { code: reason === "blocked_api_access" ? "spending limit" : res.status, back: true, wait: 3600 });
+        return fail(503, "Voice notes are off right now. You can type your note, or use the microphone on your keyboard.", 3600);
+      }
+      await settle(userId, turn, { code: 400 });
+      return fail(415, "This browser's recording can't be read. Please type your note.");
+    }
+    if (!res.ok) { await settle(userId, turn, { code: res.status, back: true }); return fail(502, "Couldn't turn that into text. Please try again."); }
+    const data = await res.json(), text = spokenText(data);
+    await settle(userId, turn, { ok: true, real: Number(data.duration) || turn.sec });
     return text ? { status: 200, body: { text } } : fail(422, "We didn't hear any words. Hold the phone closer and try again.");
   } catch (e) {
-    await note(false, e.name === "TimeoutError" ? "timeout" : "network");
+    await settle(userId, turn, { code: e.name === "TimeoutError" ? "timeout" : "network", back: e.name !== "TimeoutError" }); // (after a timeout Groq may have counted it)
     return fail(502, "Couldn't turn that into text. Please try again.");
   }
 }

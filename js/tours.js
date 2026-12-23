@@ -2,12 +2,12 @@
 // Talking while walking through a home: js/livetour.js, with the recordings waiting in js/clips.js.
 // Loaded only when someone opens one of them (js/app.js), so it never slows the first page down.
 // The notes are private: js/store.js keeps them in this browser and on the account; rules in js/journal.js.
-import { DECISIONS, PASS_REASONS, NOTE_KEEP, MAX_COMPARE, joinNotes, noteParts, reviewFrom, voiceWanted, addSaid } from "./journal.js";
-import { recType, openMic, clipsOf, dropClip, clipSender, oneTab } from "./clips.js";
+import { DECISIONS, PASS_REASONS, NOTE_KEEP, MAX_COMPARE, joinNotes, noteParts, voiceWanted, addSaid } from "./journal.js";
+import { recType, openMic, clipsOf, dropClip, clipSender, oneTab, CLIP_MS } from "./clips.js";
+import { KINDS, NOTE, suggest, aboutPeople, shareReview } from "./noteideas.js";
 import { setupLive } from "./livetour.js";
 import { sameHome } from "./homekey.js";
 
-const REC_MAX_MS = 2 * 60e3;
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
 
@@ -145,7 +145,7 @@ export function setup(app) {
     const { who, home, touched, removed, onClose } = cur, t = store.getTour(home.id, who);
     cur = null; form.oninput = form.onsubmit = null;
     if (touched) {
-      if (t && !removed && (t.note || t.decision || t.rating)) app.step("tourNote");
+      if (t && !removed && (t.note || t.decision || t.rating)) { app.step("tourNote"); if (store.getTours().some((x) => x.id !== home.id && (x.note || x.decision || x.rating))) app.step("tourAgain"); }
       if (who && who === store.accountId()) store.syncTours().then((ok) => { if (!ok && who === store.accountId()) toast(NOT_YET); refresh(); });
     }
     onClose?.(home.id);
@@ -164,11 +164,12 @@ export function setup(app) {
   let rec = null; // { who, at, home, base, recorder, stream, chunks, started, timer, discard }
   let voice = { state: "idle", msg: "", failed: null }; // failed: { who, at, home, base, blob } to try again
   const clock = (ms) => `${Math.floor(ms / 60e3)}:${String(Math.floor(ms / 1000) % 60).padStart(2, "0")}`;
+  const KEYBOARD = `<p class="tj-hint tj-kbd">Tip: tap the microphone on your keyboard to talk instead of typing.</p>`;
   function drawVoice() {
     const box = $("#tourVoice");
     if (!box) return;
     if (!canRecord()) {
-      box.innerHTML = matchMedia("(pointer: coarse)").matches ? `<p class="tj-hint">Tip: tap the microphone on your keyboard to talk instead of typing.</p>` : "";
+      box.innerHTML = matchMedia("(pointer: coarse)").matches ? KEYBOARD : "";
       return;
     }
     const mine = voice.failed && voice.failed.home.id === cur?.home.id && stillWanted(voice.failed);
@@ -177,7 +178,8 @@ export function setup(app) {
         : voice.state === "working" ? `<button class="tj-mic" type="button" disabled><span class="nl-spin" aria-hidden="true"></span><span>Writing down what you said…</span></button>`
         : `<button class="tj-mic" type="button" id="micBtn">${MIC}<span>Record a voice note</span></button>`}
       ${mine && voice.state === "idle" ? `<button class="linkbtn" type="button" id="micRetry">Try again with the same recording</button>` : ""}
-      <p class="tj-hint${voice.bad ? " is-bad" : ""}" id="micMsg" role="status">${esc(voice.msg || "Record your own thoughts after the tour, not other people. Up to 2 minutes.")}</p>
+      <p class="tj-hint${voice.bad ? " is-bad" : ""}" id="micMsg" role="status">${esc(voice.msg || "Record your own thoughts after the tour, not other people. Up to 90 seconds.")}</p>
+      ${voice.busy || writeDown.busy ? KEYBOARD : ""}
       <p class="tj-hint">Groq, an AI service, turns it into text. iToured doesn't keep the recording.</p>
       ${voice.state === "idle" && matchMedia("(pointer: coarse)").matches ? `<p class="tj-keep"><span>Still in the home?</span> <button class="linkbtn" type="button" id="goLive">Talk as you walk</button></p>` : ""}
       <p class="tj-hint" id="clipsLeft" hidden>Some of what you said is still on this phone. It's added here when it's written down.</p>`;
@@ -203,7 +205,7 @@ export function setup(app) {
       if (rec === r) rec = null;
       if (r.discard) return say("idle");
       if (Date.now() - r.started < 700 || !r.chunks.length) return say("idle", "That was too short. Tap, talk, then tap Stop.", true);
-      write({ who, at: r.at, home, base: r.base, blob: new Blob(r.chunks, { type: recorder.mimeType || recType() }) });
+      write({ who, at: r.at, home, base: r.base, ms: Date.now() - r.started, blob: new Blob(r.chunks, { type: recorder.mimeType || recType() }) });
     };
     stream.getAudioTracks()[0]?.addEventListener("ended", () => stopRecording()); // a phone call took the microphone
     recorder.start();
@@ -211,8 +213,8 @@ export function setup(app) {
     say("recording");
     r.timer = setInterval(() => {
       const ms = Date.now() - r.started;
-      if ($("#micTime")) $("#micTime").textContent = `${clock(ms)} / 2:00`;
-      if (ms >= REC_MAX_MS) stopRecording();
+      if ($("#micTime")) $("#micTime").textContent = `${clock(ms)} / ${clock(CLIP_MS)}`;
+      if (ms >= CLIP_MS) stopRecording();
     }, 250);
   }
   function stopRecording({ discard = false } = {}) {
@@ -227,9 +229,10 @@ export function setup(app) {
   async function turnIntoText(job) {
     const { home, base, blob } = job;
     if (!stillWanted(job)) return say("idle");
+    voice.busy = false;
     say("working");
     try {
-      const text = await store.voiceToText(blob);
+      const text = await store.voiceToText(blob, job.ms);
       if (!stillWanted(job)) return say("idle");
       app.step("voiceNote");
       if (addWords(job, text, base)) say("idle", "Added. Check the words and fix anything that's wrong.");
@@ -237,6 +240,7 @@ export function setup(app) {
     } catch (e) {
       if (!stillWanted(job)) return say("idle");
       if (![413, 415, 422].includes(e.status)) voice.failed = job;
+      voice.busy = e.status === 429 || e.status === 503;
       say("idle", e.message, true);
       if (cur?.home.id !== home.id) toast("Your voice note wasn't added. Open the home's notes to try again.");
     }
@@ -247,13 +251,14 @@ export function setup(app) {
     if (cur?.home.id === home.id && cur.who === who) {
       const box = form.elements.note;
       box.value = addSaid(box.value, text, room);
+      cur.base = { ...cur.base, said: true };
       save(); shareButton();
       $("#tourRemove").hidden = false;
       box.scrollTop = box.scrollHeight;
       return true;
     }
     const t = store.getTour(home.id, who) || base;
-    store.putTour({ ...t, note: addSaid(t.note, text, room) }, who);
+    store.putTour({ ...t, note: addSaid(t.note, text, room), said: true }, who);
     store.syncTours();
     app.changed(home.id);
     return false;
@@ -261,12 +266,12 @@ export function setup(app) {
 
   /* ---------- touring now: talk as you walk ---------- */
   const writeDown = clipSender({
-    list: clipsOf, drop: dropClip, toText: (blob) => store.voiceToText(blob), alone: oneTab,
+    list: clipsOf, drop: dropClip, toText: (blob, ms) => store.voiceToText(blob, ms), alone: oneTab,
     wanted: (c) => (c.who !== S.user?.id || c.who !== store.accountId() ? null : !store.tourGoneSince(c.home.id, c.at, c.who)),
     add: (c, text) => { app.step("voiceNote"); addWords(c, text, { ...c.home, toured: localDay(c.at), decision: null, rating: null, why: [], note: "" }); },
     changed: (c, problem) => { if (live.home()) live.refresh(problem, Boolean(problem)); else if (problem && cur?.home.id === c.home.id) say("idle", problem, true); showLeft(); },
   });
-  const live = setupLive({ app, modal, form, MIC, clock, send: writeDown, finish: (home) => { openNotes(home, { onClose: app.changed }); writeDown(store.accountId()); } });
+  const live = setupLive({ app, modal, form, MIC, clock, send: writeDown, finish: (home, typing) => { openNotes(home, { onClose: app.changed }); if (typing) form.elements.note.focus(); writeDown(store.accountId()); } });
   async function showLeft() {
     const me = cur, el = $("#clipsLeft");
     if (el && me?.who) el.hidden = !(await clipsOf(me.who)).some((c) => c.home.id === me.home.id);
@@ -310,21 +315,24 @@ export function setup(app) {
   function openShare(t, onClose) {
     const parts = noteParts(t.note);
     shareWho = store.accountId();
-    if (!parts.length && !t.rating) { toReview(t, reviewFrom(t, [])); return; }
+    const kinds = parts.map(suggest);
+    if (!parts.length && !t.rating) { toReview(t, shareReview(t, [])); return; }
     form.innerHTML = `
       <h2 id="tourTitle">Help the next buyer?</h2>
       <p class="muted" translate="no">${esc(t.address)}</p>
       <p class="tj-private">Tick what you want to share. You'll check it and certify your tour before anything is posted. The rest stays private.</p>
       <div class="tj-parts">
         ${t.rating ? `<label><input type="checkbox" name="stars"><span>${starText(t.rating)} <span>My rating</span></span></label>` : ""}
-        ${parts.map((p, i) => `<label><input type="checkbox" name="part" value="${i}"><span translate="no">${esc(p)}</span></label>`).join("")}
+        ${parts.map((p, i) => `<div class="tj-part"><label><input type="checkbox" name="part" value="${i}"><span translate="no">${esc(p)}</span></label>
+          ${aboutPeople(p) ? `<p class="tj-hint is-bad">Describe the home and street, not the people who live nearby.</p>` : `<label class="tj-kind"><span>This is</span> <select name="kind${i}">${Object.entries(KINDS).map(([k, l]) => `<option value="${k}"${k === kinds[i] ? " selected" : ""}>${l}</option>`).join("")}</select></label>`}</div>`).join("")}
       </div>
-      <div class="modal-actions"><button class="linkbtn" type="button" id="shareBack">Not now</button><button class="btn" type="submit">Continue to the review</button></div>`;
+      ${kinds.some((k) => k !== NOTE) ? `<p class="tj-hint">The labels are our guess, made on this device. Change any that are wrong.</p>` : ""}
+      <div class="modal-actions"><button class="linkbtn" type="button" id="shareBack">Keep everything private</button><button class="btn" type="submit">Continue to the review</button></div>`;
     $("#shareBack").onclick = () => modal.close();
     form.oninput = null;
     form.onsubmit = (e) => {
       e.preventDefault();
-      const fd = new FormData(form), pre = reviewFrom(t, fd.getAll("part").map((i) => parts[i]), { rating: fd.has("stars") });
+      const fd = new FormData(form), pre = shareReview(t, fd.getAll("part").map((i) => ({ text: parts[i], kind: fd.get(`kind${i}`) || NOTE })), { rating: fd.has("stars") });
       modal.close();
       toReview(t, pre);
     };
@@ -332,6 +340,7 @@ export function setup(app) {
     modal.showModal(); modal.scrollTop = 0;
   }
   function toReview(t, pre) {
+    pre.onPosted = () => { app.step("noteReview"); if (t.said) app.step("voiceReview"); };
     const l = S.byId.get(t.id);
     if (l) { app.openReviewForm({ ...l, onReviewChange: () => app.changed(t.id) }, null, pre); return; }
     app.reviewByAddress(t.address, pre); // not listed on iToured (any more): Look up finds the home first

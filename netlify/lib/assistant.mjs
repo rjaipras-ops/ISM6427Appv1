@@ -16,7 +16,8 @@ import { createHash } from "node:crypto";
 import { getJSON, setJSON, flDay } from "./store.mjs";
 import { FILTER_GUIDE, sanitize, parseJSON, guardPatch } from "./ai-search.mjs";
 import { reasonWithTools, SECOND_LOOK, LOOKUPS } from "./reasoner.mjs";
-import { SEARCH_TOOLS, makeToolRunner, descriptionSafetyNet } from "./search-tools.mjs";
+import { SEARCH_TOOLS, makeToolRunner, descriptionSafetyNet, needsCloserLook } from "./search-tools.mjs";
+import { tally, geminiTokens, isResting, rest } from "./ai-usage.mjs";
 
 const MODELS = () => [process.env.GEMINI_MODEL, "gemini-2.5-flash-lite", "gemini-3.1-flash-lite", "gemini-3.5-flash-lite"].filter(Boolean);
 const API = () => process.env.GEMINI_API_BASE || "https://generativelanguage.googleapis.com";
@@ -122,24 +123,37 @@ async function callGemini(messages, current) {
     generationConfig: { temperature: 0.3, maxOutputTokens: 2048, responseMimeType: "application/json" },
   };
   let last = "no model", busy = false;
+  const use = tally("chat");
+  try { return await tryModels(); } finally { await use.save(); }
+  async function tryModels() {
   for (const model of MODELS()) {
+    if (isResting(`chat:${model}`)) { busy = true; last = `${model}: 429`; continue; } // it said when to come back
+    use.sent();
     const res = await fetch(`${API()}/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
       method: "POST",
       headers: { "Content-Type": "application/json", "x-goog-api-key": apiKey() },
       body: JSON.stringify(body),
       signal: AbortSignal.timeout(20000),
-    });
+    }).catch((e) => { use.refused(0); throw e; });
+    if (!res.ok) use.refused(res.status);
+    if (res.status === 429) await rest(`chat:${model}`, res);
     if (res.status === 404 || res.status === 400) { last = `${model}: ${res.status}`; continue; }
     // Busy or rate-limited: the next model has its own free quota.
     if (res.status === 429 || res.status >= 500) { busy = true; last = `${model}: ${res.status}`; continue; }
     if (!res.ok) throw new Error(`Gemini ${res.status}`);
     const data = await res.json();
+    use.ok(model, ...geminiTokens(data));
     const cand = data.candidates?.[0];
     if (data.promptFeedback?.blockReason || !cand || cand.finishReason === "SAFETY") return null;
     return parseJSON((cand.content?.parts || []).map((p) => p.text || "").join(""));
   }
   if (busy) throw new Busy();
   throw new Error(`No usable Gemini model (${last})`);
+  }
+}
+/** For the admin page. */
+export async function assistantStatus() {
+  return { enabled: assistantEnabled(), used: (await getJSON(`assistant/usage-${flDay()}`).catch(() => null))?.total || 0, dailyLimit: DAILY_LIMIT() };
 }
 
 /**
@@ -155,7 +169,7 @@ export async function askAssistant({ messages, current } = {}, visitor) {
     let second = false;
     // The search part had wishes no filter covered: a reasoning model takes a second look.
     const firstSearch = out?.search && typeof out.search === "object" ? sanitize(out.search) : null;
-    if (firstSearch?.unsupported.length) {
+    if (firstSearch?.unsupported.length && await needsCloserLook(firstSearch)) {
       const text2 = await reasonWithTools(`${RULES}\n\nCurrent search filters: ${describeFilters(current)}${SECOND_LOOK}${LOOKUPS}\nFirst answer: ${JSON.stringify(out).slice(0, 2000)}`, msgs,
         { tools: SEARCH_TOOLS, run: makeToolRunner(sanitize), timeoutMs: 25000 });
       const o2 = text2 && parseJSON(text2);

@@ -54,7 +54,7 @@ test("a slow model is given up after 6 s and the next one answers", async () => 
   plan.set("gemini-2.5-flash-lite", [200, good, 8000]);
   plan.set("gemini-3.1-flash-lite", [200, good]);
   const t0 = Date.now();
-  const r = await S.aiSearch("3 bed condo", "1.1.1.2");
+  const r = await S.aiSearch("3 bed condo with character", "1.1.1.2");
   assert.equal(r.ok, true);
   assert.ok(Date.now() - t0 < 8000);
   assert.deepEqual(seen, ["gemini-2.5-flash-lite", "gemini-3.1-flash-lite"]);
@@ -62,7 +62,7 @@ test("a slow model is given up after 6 s and the next one answers", async () => 
 
 test("every model failing is an error, and today's tally is kept for the admin page", async () => {
   for (const m of ["gemini-2.5-flash-lite", "gemini-3.1-flash-lite", "gemini-3.5-flash-lite"]) plan.set(m, [503, ""]);
-  const r = await S.aiSearch("3 bed condo", "1.1.1.3");
+  const r = await S.aiSearch("3 bed condo with charm", "1.1.1.3");
   assert.equal(r.ok, false);
   const st = await S.aiSearchStatus();
   assert.equal(st.ok, 2);

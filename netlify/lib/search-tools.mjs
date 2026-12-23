@@ -108,6 +108,18 @@ export async function descriptionSafetyNet(result) {
   return result;
 }
 
+/**
+ * Is the reasoning model worth asking after a first reading ({ patch, unsupported })? Not when everything fit, and not when
+ * the one wish left over already has phrases that real descriptions use: those homes are shown first, which is the best
+ * answer there is.
+ */
+export async function needsCloserLook(first) {
+  if (!Object.keys(first.patch).length) return true;
+  if (!first.unsupported.length) return false;
+  if (first.unsupported.length > 1 || !first.patch.softQ) return true;
+  return !(await countDescriptions(first.patch.softQ.split("|")).catch(() => ({ total: 0 }))).total;
+}
+
 /* ---------- tool definitions for the reasoning model ---------- */
 export const SEARCH_TOOLS = [
   {

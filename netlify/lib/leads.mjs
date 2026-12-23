@@ -19,6 +19,7 @@
 // AI drafts: only when the owner clicks "Draft with AI". Contact details (name, email, phone, and any
 // phone numbers, emails or links in the message) are removed before the text goes to the AI service.
 
+import { tally, geminiTokens } from "./ai-usage.mjs";
 import { createHash } from "node:crypto";
 import { getJSON, setJSON, updateJSON, listKeys, del } from "./store.mjs";
 
@@ -177,14 +178,19 @@ export async function aiReply(lead, listing, agent = {}) {
     contents: [{ role: "user", parts: [{ text: aiPrompt(lead, listing) }] }],
     generationConfig: { temperature: 0.4, maxOutputTokens: 400 },
   };
+  const use = tally("leads");
+  try {
   for (const model of MODELS()) {
+    use.sent();
     const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
       method: "POST", headers: { "Content-Type": "application/json", "x-goog-api-key": process.env.GEMINI_API_KEY },
       body: JSON.stringify(body), signal: AbortSignal.timeout(12000),
     });
+    if (!res.ok) use.refused(res.status);
     if (res.status === 404 || res.status === 400) continue;
     if (!res.ok) throw new Error(`The AI service didn't answer (${res.status}). Use the standard reply.`);
     const data = await res.json();
+    use.ok(model, ...geminiTokens(data));
     const text = (data.candidates?.[0]?.content?.parts || []).map((p) => p.text || "").join("").trim();
     if (!text) break;
     const sign = [agent.name, agent.brokerage, agent.phone].filter(Boolean).join("\n");
@@ -192,7 +198,10 @@ export async function aiReply(lead, listing, agent = {}) {
     return `${text.replace(/\[FIRST_NAME\]/g, firstName(lead.name))}\n\n${closing}\n${sign}`;
   }
   throw new Error("The AI service returned nothing. Use the standard reply.");
+  } finally { await use.save(); }
 }
+/** For the admin page: today's drafts. */
+export const draftStatus = async () => ({ enabled: aiDraftEnabled(), used: Number(await getJSON(`leads/ai-${new Date().toISOString().slice(0, 10)}`).catch(() => 0)) || 0, dailyLimit: AI_DAILY_CAP() });
 
 /* ---------------- storage ---------------- */
 

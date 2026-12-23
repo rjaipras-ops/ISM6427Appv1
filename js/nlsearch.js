@@ -11,6 +11,7 @@ const WORD_NUM = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7,
 const CANON = { saint: "st", ft: "fort", pt: "port", mt: "mount" };
 const norm = (s) => String(s || "").toLowerCase().replace(/[^a-z0-9 ]/g, " ").replace(/\s+/g, " ").trim()
   .split(" ").map((w) => CANON[w] || w).join(" ");
+const ES_NUM = { un: 1, una: 1, uno: 1, dos: 2, tres: 3, cuatro: 4, cinco: 5, seis: 6 };
 const money = (n) => n >= 1e6 ? `$${(n / 1e6).toFixed(2).replace(/\.?0+$/, "")}M` : n >= 1000 ? `$${Math.round(n / 1000)}K` : `$${n}`;
 
 // "$500k", "500,000", "1.2m", "1.2 million", "450 thousand"
@@ -19,7 +20,7 @@ function toMoney(num, unit, { assumeThousands = false } = {}) {
   let n = parseFloat(String(num).replace(/,/g, ""));
   if (!Number.isFinite(n)) return null;
   const u = (unit || "").toLowerCase();
-  if (u === "k" || u === "thousand" || u === "grand") n *= 1e3;
+  if (u === "k" || u === "thousand" || u === "grand" || (u === "mil" && n >= 20)) n *= 1e3; // "300 mil" is Spanish for 300,000; "1.2 mil" is 1.2 million
   else if (u) n *= 1e6;
   else if (assumeThousands && n < 10000) n *= 1e3; // "under 500" about a home price means $500,000
   return Math.round(n);
@@ -33,7 +34,7 @@ const FEATURES = [
   [/\b(private |swimming |heated |salt ?water )?pool\b/, "pool", "Pool"],
   [/\b(water ?front|on the water|canal ?front|lake ?front|ocean ?front|river ?front|bay ?front|intracoastal|on (a |the )?(canal|lake|river|bay))\b/, "waterfront", "Waterfront"],
   [/\b(ocean|gulf) access\b|\bno fixed bridges?\b/, "oceanAccess", "Ocean access"],
-  [/\b(boat )?dock\b|\bboat (slip|lift)\b/, "boatDock", "Boat dock"],
+  [/\b(boat )?dock\b|\bboat slip\b/, "boatDock", "Boat dock"],
   [/\bgolf( course| community)?\b/, "golf", "Golf community"],
   [/\bgated( community)?\b|\bguard gated?\b/, "gated", "Gated community"],
   [/\bfire ?place\b/, "fireplace", "Fireplace"],
@@ -59,13 +60,31 @@ const FEATURES = [
   [/\bbasement\b/, "basement", "Basement"],
 ];
 
+// Wishes no filter covers but listing descriptions often mention: homes that say so are shown first, nothing is hidden
+// (filters.js softQ). The same answer the AI gives for them (its "phrases"), without asking it.
+const WISHES = [
+  [/\b(?:brand )?new(?:er)? roof\b|\broof (?:is |was )?(?:new|replaced|recently replaced)\b/, "new roof", ["new roof", "newer roof", "roof replaced", "2024 roof", "2025 roof", "2026 roof"]],
+  [/\bfenced(?: in)?(?: back)? ?(?:yard|lot)?\b/, "fenced yard", ["fenced"]],
+  [/\b(?:in[- ]law|mother[- ]in[- ]law|granny) ?(?:suite|quarters|apartment|unit|flat)?\b|\bguest (?:house|suite)\b/, "in-law suite", ["in-law", "guest house", "guest suite", "casita", "separate entrance"]],
+  [/\bfixer(?:[- ]upper)?s?\b|\bhandyman(?: special)?\b|\bneeds? (?:work|tlc|repairs?)\b/, "fixer-upper", ["fixer", "handyman", "tlc", "needs work", "investor special"]],
+  [/\brv (?:parking|pad|access|hookup|storage)\b|\b(?:room|space|parking) for (?:an? |my |our )?rv\b/, "RV parking", ["rv parking", "rv pad", "rv access", "rv gate", "rv hookup", "room for rv"]],
+  [/\b(?:home )?office\b/, "home office", ["home office", "office"]], [/\bden\b/, "den", ["den"]], [/\bbalcon(?:y|ies)\b/, "balcony", ["balcony"]],
+  [/\bboat lifts?\b/, "boat lift", ["boat lift", "boatlift"]],
+  [/\b(?:summer|outdoor) kitchen\b/, "summer kitchen", ["summer kitchen", "outdoor kitchen"]], [/\b(?:whole (?:house|home) )?generator\b/, "generator", ["generator"]],
+  [/\b(?:seller|owner) financ(?:ing|ed|e)\b/, "seller financing", ["seller financing", "owner financing", "seller finance", "owner finance", "owner will hold", "seller will hold"]],
+  [/\brent[- ]to[- ]own\b|\blease[- ](?:option|to[- ]own|to[- ]buy|purchase)\b/, "rent to own", ["rent to own", "lease option", "lease to own", "lease purchase"]],
+  [/\b(?:updated|renovated|remodeled|new|modern) kitchen\b/, "updated kitchen", ["updated kitchen", "renovated kitchen", "remodeled kitchen", "new kitchen"]],
+  [/\b(?:move[- ]in|turn[- ]?key)(?:[- ](?:ready|condition))?\b/, "move-in ready", ["move-in ready", "turnkey", "move in ready"]],
+  [/\b(?:renovated|remodeled)\b/, "renovated", ["renovated", "remodeled"]],
+];
+
 const TYPES = [
   [/\bsingle[- ]family( homes?| houses?)?\b|\bdetached (homes?|houses?)\b/, "Single Family"],
   [/\bcondos?\b|\bcondominiums?\b|\bapartments?\b/, "Condo"],
   [/\btown ?(houses?|homes?)\b|\bvillas?\b/, "Townhouse"],
   [/\b(duplex(es)?|triplex(es)?|fourplex|quadplex|multi[- ]?family|investment propert(y|ies)|income propert(y|ies)|rental propert(y|ies))\b/, "Multi-Family"],
   [/\b(mobile|manufactured)( homes?)?\b/, "Mobile/Manufactured"],
-  [/\b(vacant|empty|buildable|building|residential) (land|lots?|parcels?)\b|\b(land|lots?) for sale\b|\bvacant\b|\bland\b/, "Land"],
+  [/\b(vacant|empty|buildable|building|residential) (land|lots?|parcels?)\b|\b(land|lots?) for sale\b|\bvacant\b|\bland\b(?! to (?:build|park|add|keep))/, "Land"],
 ];
 
 const SHORT_NAMES = [
@@ -76,8 +95,20 @@ const SHORT_NAMES = [
 ];
 
 const ES_PHRASES = [
-  [/\b(\d+|una|un|dos|tres|cuatro|cinco|seis) (?:habitaciones|habitaci n|habitacion|cuartos?|rec maras?|recamaras?|dormitorios?)\b/g, (m, n) => `${n} beds`],
-  [/\b(\d+|un|uno|dos|tres|cuatro) (?:ba os|banos|ba o|bano)\b/g, (m, n) => `${n} baths`],
+  [/\b(\d+|una|un|dos|tres|cuatro|cinco|seis) (?:habitaciones|habitaci n|habitacion|cuartos?|rec maras?|recamaras?|dormitorios?)\b/g, (m, n) => `${ES_NUM[n] || n} beds`],
+  [/\b(\d+|un|uno|dos|tres|cuatro) (?:ba os|banos|ba o|bano)\b/g, (m, n) => `${ES_NUM[n] || n} baths`],
+  [/\b(?:garaje|cochera) (?:para|de) (\d+|un|dos|tres|cuatro) (?:carros?|autos?|coches?|veh culos?|vehiculos?)\b/g, (m, n) => `${ES_NUM[n] || n} car garage`],
+  [/\b(\d+|dos|tres|cuatro) garajes\b/g, (m, n) => `${ES_NUM[n] || n} car garage`], [/\bcocheras?\b/g, "garage"],
+  [/\bmedio mill(?:on| n)\b/g, "500k"], [/\bun mill(?:on| n)\b/g, "1 million"], [/\bmill(?:ones|on| n)\b/g, "million"],
+  [/\bentre (\$? ?\d[\d.]* ?(?:k|mil|m|million)?) y (?=\$? ?\d)/g, (m, a) => `between ${a} and `],
+  [/\b(?:por debajo de|m ximo|maximo)\b/g, "under"], [/\ba partir de\b(?= ?\$?\d)/g, "over"], [/\b(?:al mes|por mes|mensual(?:es)?)\b/g, "a month"],
+  [/\bsin asociaci(?: n|on)\b/g, "no hoa"], [/\b(?:patio|terreno|lote|jard n|jardin) (?:grande|amplio)\b/g, "big yard"],
+  [/\b(?:dos|2) (?:pisos|plantas|niveles)\b/g, "two story"], [/\bun(?:a)? sol[oa] (?:piso|planta|nivel)\b/g, "single story"],
+  [/\b(?:acepta|acepten|aceptan|admite|admiten|permite|permiten|permitan) mascotas\b/g, "pets allowed"],
+  [/\bcasas? m ?viles\b|\bcasas? (?:m vil|movil|m viles|moviles|prefabricadas?)\b/g, "mobile home"], [/\bterrenos?\b|\blotes?\b/g, "vacant land"],
+  [/\bbarat[oa]s?\b|\becon ?micas?\b|\beconomicas?\b/g, "cheap"], [/\b(?:paneles solares|energ a solar|energia solar)\b/g, "solar panels"], [/\bchimenea\b/g, "fireplace"],
+  [/\bd ?plex\b/g, "duplex"], [/\bcerca (?:de la|a la) playa\b/g, "near the beach"], [/\b(?:para|necesita) (?:remodelar|reparar|reparaciones)\b/g, "fixer upper"],
+  [/\bpatio cercado\b/g, "fenced yard"], [/\btecho nuevo\b/g, "new roof"], [/\bcocina (?:remodelada|renovada|actualizada|nueva)\b/g, "updated kitchen"], [/\b(?:remodelad|renovad)[ao]s?\b/g, "renovated"], [/\bbalc n\b/g, "balcony"],
   [/\bpiscina\b/g, "pool"], [/\bgaraje\b/g, "garage"], [/\bsin (?:hoa|cuota(?:s)?(?: de (?:hoa|mantenimiento|asociaci n))?)\b/g, "no hoa"],
   [/\bfrente al (?:agua|canal|lago)\b/g, "waterfront"], [/\b(?:frente al mar|vista al (?:mar|oc ano|oceano))\b/g, "ocean view"], [/\bvista al agua\b/g, "water view"],
   [/\bmenos de\b/g, "under"], [/\b(?:m s de|mas de|al menos)\b/g, "over"], [/\bhasta\b(?= ?\$?\d)/g, "under"],
@@ -92,6 +123,7 @@ const STOP = new Set(("find show me give get see list listings listing homes hom
   + "really nearby close by within miles neighborhood neighbourhood community communities area areas payment payments story stories built bedroom bedrooms bathroom bathrooms nice good great if even better must required requires essential not no without minimum maximum max min under over above below than less up price priced cost costs asking "
   // Spanish filler words (the Spanish site sends the same box here)
   + "casa casas hogar vivienda viviendas propiedad propiedades con en de del la el los las un una unos unas para que quiero queremos busco buscamos buscando necesito y o mi mis por venta "
+  + "fl florida afford si se al es sea tenga tengan tiene quisiera buscar vende venden muy "
   // never a description keyword: the buyer's own age or situation
   + "owner owners seller sellers they were was been got "
   + "am im senior seniors retired retiree retirees elderly older old young age").split(" "));
@@ -121,6 +153,17 @@ export function optionalParts(text) {
 }
 
 /**
+ * Where a typed search goes: "phrase" (the filters read here), "ai", or "text" (matched against addresses, places and
+ * neighborhoods as typed). `finds`: does any home match the text as typed? "homes for sale in Stuart FL" doesn't: it's Stuart.
+ */
+export function routeSearch(r, text, { ai = false, finds = () => false } = {}) {
+  if (r.isPrompt) return ai && !r.complete ? "ai" : "phrase";
+  if (r.words < 2 || /^\d+\s/.test(text.trim()) || finds()) return "text"; // a street address stays one, on the market or not
+  if (r.patch.q && !r.left.length) return "phrase";
+  return ai ? "ai" : r.patch.q ? "phrase" : "text";
+}
+
+/**
  * @param {string} text  what the user typed
  * @param {{cities?: string[], counties?: string[]}} places  names present in the listings
  * @returns {{patch: object, understood: string[], skipped: string[], blocked: boolean, isPrompt: boolean}}
@@ -134,16 +177,18 @@ export function parseSearch(text, { cities = [], counties = [], now = new Date()
   // Common Spanish requests (the Spanish site uses the same box), read as their English versions. Accented
   // letters are already spaces here ("baños" -> "ba os", "más" -> "m s").
   for (const [re, en] of ES_PHRASES) t = t.replace(re, en);
+  t = t.replace(/\b(\d|one|two|three|four|five|six)-(?=bed|bath|br\b|bd|car\b|stor)/g, "$1 "); // "3-bedroom"
   // A place name as typed; not part of a longer hyphenated name ("Miami" in "Miami-Dade") and not a county.
   const placeRe = (name, tail = "") => new RegExp(`\\b${norm(name).split(" ").join("[ .\\-]+")}\\.?${tail}(?![a-z0-9-])${tail ? "" : "(?!\\s+county)"}`);
   const patch = {}, understood = [], skipped = [];
+  let settled = 0; // of `skipped`: wishes nobody can turn into a filter, so there is no point in asking the AI
   let filterHits = 0;
   // Replace the first match of `re` with a space and return the match (so text isn't read twice).
   let last = ""; // the text the latest take() matched, so a filter knows which words it came from
   const take = (re) => { const m = t.match(re); if (m) { t = t.replace(m[0], " "); last = m[0]; } return m; };
   const hits = [];
   const hit = (obj, label) => { Object.assign(patch, obj); hits.push({ keys: Object.keys(obj), at: last.trim(), i: understood.length }); understood.push(label); filterHits++; };
-  const optParts = optionalParts(text);
+  const optParts = optionalParts(text).map((c) => ES_PHRASES.reduce((x, [re, en]) => x.replace(re, en), c));
   t = t.replace(new RegExp(OPT_RE.source, "g"), " "); // "ideally", "would be nice" aren't description keywords
 
   let m;
@@ -161,10 +206,12 @@ export function parseSearch(text, { cities = [], counties = [], now = new Date()
     const min = [10, 15, 20, 30, 45, 60].reduce((a, b) => (Math.abs(b - raw) < Math.abs(a - raw) ? b : a)); // the commute control's choices
     const mode = /bik/.test(m[2] || "") ? "bike" : /walk/.test(m[2] || "") ? "walk" : "drive";
     const place = m[3].trim().replace(/^(my |the )/, "").replace(/\b[a-z]/g, (c) => c.toUpperCase());
-    if (/^(beach|beaches|ocean|water)$/i.test(place)) skipped.push("near the beach (distance to the beach isn't available yet)");
+    if (/^(beach|beaches|ocean|water)$/i.test(place)) skipped.push("near the beach (distance to the beach isn't available yet)"), settled++;
     else if (raw >= 5 && raw <= 90 && place.length >= 3) hit({ commuteQ: place, commuteMin: min, commuteMode: mode }, `Within ${min} min ${mode === "drive" ? "drive" : mode === "bike" ? "bike ride" : "walk"} of ${place}`);
   }
 
+
+  if (take(/\b(?:near|by|close to|on|next to|walk(?:ing distance)? to|steps (?:from|to)) (?:the |a )?beach(?:es)?\b/)) { skipped.push("near the beach (distance to the beach isn't available yet)"); settled++; }
 
   // ----- location: ZIP, city, county (before numbers are read as prices) -----
   // Cities first, longest name first, so "Port St. Lucie" isn't read as St. Lucie County and
@@ -367,7 +414,8 @@ export function parseSearch(text, { cities = [], counties = [], now = new Date()
   // Parks and busy roads (OpenStreetMap parks, Florida DOT traffic counts). "Quiet" is about traffic only.
   if (take(/\b(across( the street)? from|next to|by|on|walk(ing distance)? to|steps (from|to))( a| the)? park\b/)) hit({ parkMax: 400 }, "Within ¼ mi of a park");
   else if (take(/\b(near|close to|close by|nearby|near by)( a| the)? parks?\b|\bparks? (nearby|near by|close by)\b|\bcerca de(l| un)? parque\b/)) hit({ parkMax: 800 }, "Within ½ mi of a park");
-  if (take(/\bquiet (street|road|block|cul ?de ?sac)\b|\b(not|isn ?t|never) on a (busy|main|major) (street|road)\b|\baway from (traffic|busy roads?|main roads?|major roads?|the highway)\b|\bno (traffic|road) noise\b|\bcalle tranquila\b/)) hit({ awayBusy: true }, "Away from busy roads");
+  const quiet = /\bquiet (street|road|block|cul ?de ?sac)\b|\b(not|isn ?t|never) on a (busy|main|major) (street|road)\b|\baway from (traffic|busy roads?|main roads?|major roads?|the highway)\b|\bno (traffic|road) noise\b|\bquiet (neighbou?rhood|area)\b|\bcalle tranquila\b/;
+  if (take(quiet)) { while (take(quiet)); hit({ awayBusy: true }, "Away from busy roads"); }
   // Needs "+", "rated" or a review word, so "5 star resort amenities" isn't a rating filter.
   if ((m = take(/\b(\d(?:\.5)?) ?\+ ?stars?\b(?: tour)?(?: (?:reviews?|ratings?|tours?))?|\b(?:rated |reviews? (?:of )?|rating (?:of )?)(\d(?:\.5)?) ?stars?\b(?: (?:and up|or (?:more|better|higher|above)))?|\b(\d(?:\.5)?) ?stars? (?:and up|or (?:more|better|higher|above)|reviews?|ratings?|rated|tours?)\b/))) {
     m[1] = m[1] ?? m[2] ?? m[3];
@@ -396,7 +444,7 @@ export function parseSearch(text, { cities = [], counties = [], now = new Date()
   else if (take(/\b(biggest|largest|most) (lots?|land|yards?|acreage)\b/)) hit({ sort: "lot" }, "Biggest lot first");
   else if (take(/\b(highest|best|top)[- ](rated|reviewed)(?! ?(?:elementary |middle |high )?schools?)( homes| tours| listings)?\b|\bbest (tour )?reviews\b/)) hit({ sort: "rating" }, "Best tour reviews first");
   else if (take(/\bmost (tour )?(reviews|reviewed)\b/)) hit({ sort: "reviews" }, "Most tour reviews first");
-  if (take(/\b(cheapest|lowest price(d)?|least expensive)\b/)) hit({ sort: "priceAsc" }, "Cheapest first");
+  if (take(/\b(cheapest|lowest price(d)?|least expensive)\b/) || (!patch.sort && take(/\b(cheap|affordable|inexpensive)\b(?! housing)/))) hit({ sort: "priceAsc" }, "Cheapest first");
   else if (take(/\b(most expensive|highest price(d)?|priciest)\b/)) hit({ sort: "priceDesc" }, "Most expensive first");
   else if (take(/\b(newest|most recent|latest)\b/)) hit({ sort: "newest" }, "Newest first");
   else if (take(/\b(biggest|largest)\b/)) hit({ sort: "sqft" }, "Largest first");
@@ -421,8 +469,10 @@ export function parseSearch(text, { cities = [], counties = [], now = new Date()
   else if (take(/\bgolf (course )?views?\b/)) hit({ viewKind: "golf" }, "Golf course view");
   else if (take(/\b(city|skyline) views?\b/)) hit({ viewKind: "city" }, "City / skyline view");
 
-  // ----- home type -----
+  // ----- home type ("house" alone is a single-family home, as the AI reads it) -----
   for (const [re, type] of TYPES) if (take(re)) { patch.types = [...(patch.types || []), type]; understood.push(type); filterHits++; }
+  const house = /\b(?:(open|guest|club|pool|whole|carriage) )?houses?\b(?! (?:hunt|payment|boat))/; // not "open house", "guest house"
+  if (!patch.types && (m = t.match(house)) && !m[1] && take(house)) hit({ types: ["Single Family"] }, "Single Family");
 
   // ----- features ("no pool" can't be filtered: say so rather than doing the opposite) -----
   for (const [re, key, label] of FEATURES) {
@@ -435,6 +485,7 @@ export function parseSearch(text, { cities = [], counties = [], now = new Date()
     if (take(re)) hit({ [key]: true }, label);
   }
 
+  if (take(/\b(?:no|not|without) (?:any |a )?special assessments?\b/)) { skipped.push("no special assessment (the site can't exclude that)"); settled++; }
   // ----- "no special assessment", "without carpet": the site can't exclude these, and a keyword would
   // find exactly the listings that mention them, so say so instead -----
   while ((m = take(/\b(?:no|not|without|non|never)\s+(?:a |an |any )?((?:(?:homes?|houses?|condos?|properties|that|which|were|was|been|have|has|the|ones?|listings?)\s+)*[a-z][a-z-]*(?: [a-z][a-z-]*)?)/))) {
@@ -442,8 +493,16 @@ export function parseSearch(text, { cities = [], counties = [], now = new Date()
     if (what) skipped.push(`no ${what} (the site can't exclude that)`);
   }
 
+  // ----- wishes only a description can mention: one is answered here, several go to the AI -----
+  let soft = "", wishes = 0;
+  for (const [re, label, phrases] of WISHES) {
+    if (!take(re)) continue;
+    while (take(re)); // "home office with an office"
+    if (!wishes++) { soft = label; patch.softQ = phrases.join("|"); patch.softLabel = label; filterHits++; } else skipped.push(label);
+  }
+
   // ----- whatever is left: search listing descriptions for it -----
-  const rest = norm(t).split(" ").filter((w) => w && !STOP.has(w) && !/^\d+$/.test(w));
+  const left = norm(t).split(" ").filter((w) => w && !STOP.has(w)), rest = left.filter((w) => !/^\d+$/.test(w));
   if (rest.length && rest.length <= 4 && filterHits) { patch.keyword = rest.join(" "); understood.push(`Description mentions “${rest.join(" ")}”`); }
   else if (rest.length && filterHits) skipped.push(rest.join(" "));
 
@@ -458,6 +517,7 @@ export function parseSearch(text, { cities = [], counties = [], now = new Date()
   }
 
   // `complete`: every part of the request became a filter, so there's nothing for the AI to add.
-  const complete = filterHits > 0 && !skipped.length && !patch.keyword && !blocked;
-  return { patch, understood, skipped, blocked, isPrompt: filterHits > 0 || blocked, complete, words: norm(text).split(" ").filter(Boolean).length };
+  // (A number nobody used means something was missed.)
+  const complete = (filterHits > 0 || settled > 0) && skipped.length === settled && !left.length && !patch.keyword && !blocked;
+  return { patch, understood, skipped, blocked, soft, isPrompt: filterHits > 0 || blocked || settled > 0, complete, left, words: norm(text).split(" ").filter(Boolean).length };
 }

@@ -2,9 +2,9 @@
 // once (js/clips.js) and its words land in the home's private notes, room by room. Nothing is recorded between taps: in
 // Florida everyone in a private conversation has to agree to a recording (s. 934.03(2)(d)), so it never just runs along.
 import { ROOMS, NOTE_KEEP } from "./journal.js";
-import { openMic, keepClip, dropClip, clipsOf } from "./clips.js";
+import { openMic, keepClip, dropClip, clipsOf, CLIP_MS } from "./clips.js";
 
-const CLIP_MS = 2 * 60e3, TOUR_MS = 4 * 3600e3, LIVE = "toured.live";
+const TOUR_MS = 4 * 3600e3, LIVE = "toured.live";
 const $ = (s, el = document) => el.querySelector(s);
 
 /** The tour someone is on (survives a reload): { who, id, address, at }, or null. */
@@ -13,7 +13,7 @@ export function liveTour(who) {
 }
 const remember = (t) => { try { if (t) localStorage.setItem(LIVE, JSON.stringify(t)); else localStorage.removeItem(LIVE); } catch { /* it just won't survive a reload */ } };
 
-/** `ctx`: app, modal, form, MIC, clock, send (js/clips.js clipSender), finish(home). */
+/** `ctx`: app, modal, form, MIC, clock, send (js/clips.js clipSender), finish(home, typing). */
 export function setupLive({ app, modal, form, MIC, clock, send, finish }) {
   const { store, esc } = app;
   let on = null; // { who, home, room, rec, waiting: [clips], msg, bad, lock }
@@ -29,6 +29,7 @@ export function setupLive({ app, modal, form, MIC, clock, send, finish }) {
       <div class="quick-q lt-rooms"><b id="lt-where">Where are you? <span class="muted">(optional)</span></b>
         <span class="tag-pick" role="group" aria-labelledby="lt-where">${Object.keys(ROOMS).map((r, i) => `<input type="checkbox" name="room" value="${esc(r)}" id="lt-${i}"><label for="lt-${i}">${r}</label>`).join("")}</span></div>
       <div class="lt-talk"><button class="lt-mic" type="button" id="ltMic"></button><p class="lt-msg" id="ltMsg" role="status"></p></div>
+      <p class="lt-busy" id="ltBusy" hidden><span>Voice notes are busy. What you said is safe on this phone.</span> <button class="linkbtn" type="button" id="ltType">Type instead</button></p>
       <div class="lt-said" id="ltSaid"></div>
       <p class="tj-hint">Records only while the button is red. Record yourself only: in Florida, everyone in a conversation has to agree to be recorded.</p>
       <p class="tj-hint">Private. Groq, an AI service, turns it into text, then the recording is deleted.</p>
@@ -41,6 +42,7 @@ export function setupLive({ app, modal, form, MIC, clock, send, finish }) {
       for (const x of form.querySelectorAll("[name=room]")) x.checked = x.value === pick;
     };
     form.onsubmit = (e) => { e.preventDefault(); done(); };
+    $("#ltType").onclick = () => done(true);
     $("#ltMic").onclick = () => (on.rec ? stop() : start());
     if (!modal.open) modal.showModal();
     modal.scrollTop = 0;
@@ -57,6 +59,7 @@ export function setupLive({ app, modal, form, MIC, clock, send, finish }) {
     b.disabled = !rec && full();
     $("#ltMsg").textContent = full() && !rec ? "Your notes for this home are full. Finish the tour, then shorten them." : on.msg || (rec ? "Say what you see, hear and think." : "Say what you notice, then tap again to stop.");
     $("#ltMsg").classList.toggle("is-bad", on.bad);
+    $("#ltBusy").hidden = !(send.busy && on.waiting.length);
     const lines = note().split("\n").filter(Boolean);
     $("#ltSaid").innerHTML = lines.length || on.waiting.length ? `<b>Your notes so far</b>
       ${lines.map((l) => `<p translate="no">${esc(l)}</p>`).join("")}
@@ -90,7 +93,7 @@ export function setupLive({ app, modal, form, MIC, clock, send, finish }) {
         const type = recorder.mimeType || r.chunks[0].type, data = await new Blob(r.chunks, { type }).arrayBuffer();
         const kept = await keepClip({ id: `${r.at}-${Math.random().toString(36).slice(2, 8)}`, who: me.who, home: me.home, room: r.room, at: r.at, ms, type, data });
         ok();
-        if (on === me) await refresh(!kept ? "This phone can't keep recordings. Leave this page open until your words show up." : ms >= CLIP_MS ? "2 minutes saved. Tap to keep talking." : "Saved. Keep walking, and tap when you see something else.", !kept);
+        if (on === me) await refresh(!kept ? "This phone can't keep recordings. Leave this page open until your words show up." : ms >= CLIP_MS ? "90 seconds saved. Tap to keep talking." : "Saved. Keep walking, and tap when you see something else.", !kept);
         if (me.who === store.accountId()) send(me.who);
       };
     });
@@ -112,13 +115,13 @@ export function setupLive({ app, modal, form, MIC, clock, send, finish }) {
     if (r.recorder.state !== "inactive") { r.recorder.stop(); navigator.vibrate?.(30); }
     return r.saved;
   }
-  async function done() {
+  async function done(typing = false) {
     const { home } = on;
     await stop();
     remember(null);
     if (!on) return;
     on.lock?.release?.().catch(() => {}); on = null;
-    finish(home);
+    finish(home, typing);
   }
   /** The window closed (X, Back, account change): the tour can be picked up again for a while. */
   function closed() {

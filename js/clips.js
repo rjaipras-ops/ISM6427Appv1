@@ -5,6 +5,9 @@
 const DAYS = 30, WAITING = "toured.clips";
 const memory = new Map(); // when this browser can't keep files (some private windows)
 
+/** The longest single recording. Several short ones are written down faster, and more people fit in the day. */
+export const CLIP_MS = 90e3;
+
 /* ---------- the microphone, for both kinds of voice notes ---------- */
 export function recType() {
   for (const t of ["audio/webm;codecs=opus", "audio/mp4", "audio/webm", "audio/ogg;codecs=opus"]) if (window.MediaRecorder?.isTypeSupported?.(t)) return t;
@@ -52,9 +55,10 @@ export async function clipsOf(who) {
 
 /* ---------- turning them into words ---------- */
 /**
- * Sends the waiting clips one by one, oldest first. `deps`: list(who), drop(id), toText(blob), and
+ * Sends the waiting clips one by one, oldest first. `deps`: list(who), drop(id), toText(blob, ms), and
  *   wanted(clip): true, false (the home was removed: drop it) or null (someone else is signed in: leave it for them)
  *   add(clip, text): puts the words in the notes; changed(clip, problem): something to show.
+ * `send.busy`: the service can't take more right now (the page offers the keyboard's microphone meanwhile).
  * `send(who)` answers true when nothing is waiting any more. What fails is tried again by itself while the page is open.
  */
 export function clipSender({ list, drop, toText, wanted, add, changed, wait = (f, ms) => setTimeout(f, ms), stop = clearTimeout, alone = (f) => f() }) {
@@ -66,15 +70,18 @@ export function clipSender({ list, drop, toText, wanted, add, changed, wait = (f
       if (ok === false) { await drop(c.id); continue; }
       send.now = c.id; changed(c);
       let text;
-      try { text = await toText(new Blob([c.data], { type: c.type })); }
+      try { text = await toText(new Blob([c.data], { type: c.type }), c.ms); }
       catch (e) {
         send.now = null;
         if ([400, 413, 415, 422].includes(e.status)) { await drop(c.id); changed(c, e.message); continue; } // nothing in it to write down
-        stop(timer); timer = wait(() => send(who), e.status === 429 ? 15 * 60e3 : [20e3, 60e3, 300e3][Math.min(fails++, 2)]);
+        send.busy = e.status === 429 || e.status === 503;
+        // When the service says how long, that long; otherwise longer each time.
+        const ms = e.wait ? Math.min(3600, Math.max(5, e.wait)) * 1e3 : e.status === 429 ? 15 * 60e3 : [20e3, 60e3, 300e3, 900e3, 3600e3][Math.min(fails++, 4)];
+        stop(timer); timer = wait(() => send(who), ms);
         changed(c);
         return false;
       }
-      send.now = null; fails = 0;
+      send.now = null; send.busy = false; fails = 0;
       if (wanted(c)) add(c, text); // (they may have removed the home, or signed out, in the meantime)
       else if (wanted(c) === null) return false;
       await drop(c.id);
@@ -88,7 +95,7 @@ export function clipSender({ list, drop, toText, wanted, add, changed, wait = (f
     const p = Promise.resolve(alone(() => all(who))).catch(() => false).then((ok) => { going = null; return ok; });
     return (going = p);
   }
-  send.now = null;
+  send.now = null; send.busy = false;
   return send;
 }
 /** One tab at a time, so that two open tabs never write the same clip down twice. */

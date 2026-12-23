@@ -631,6 +631,7 @@ export const adminListReviews = () => api("/api/admin/reviews");
 export const adminAct = (id, action) => api("/api/admin/reviews", { method: "POST", body: JSON.stringify({ id, action }) });
 export const adminGetSettings = () => api("/api/admin/settings");
 export const adminInsights = (days) => api(`/api/admin/insights?days=${encodeURIComponent(days)}`);
+export const adminAiUse = (days) => api(`/api/admin/insights?part=ai&days=${encodeURIComponent(days)}`);
 export const adminVisits = (days) => api(`/api/admin/insights?part=visits&days=${encodeURIComponent(days)}`);
 export const adminReports = () => api("/api/admin/reports");
 export const adminReportPost = (body) => api("/api/admin/reports", { method: "POST", body: JSON.stringify(body) });
@@ -813,13 +814,14 @@ async function forgetTours() {
   try { localStorage.removeItem(k); } catch { /* blocked */ }
   delete toursInMemory[k];
 }
-/** Turns a recording into text (signed-in users; netlify/lib/voice.mjs). The recording isn't kept. */
-export async function voiceToText(blob) {
+/** Turns a recording of `ms` milliseconds into text (signed-in users; netlify/lib/voice.mjs). The recording isn't kept.
+ *  An error may say in `wait` how many seconds to leave it. */
+export async function voiceToText(blob, ms = 0) {
   let res;
-  try { res = await fetch("/api/journal/voice", { method: "POST", headers: { "Content-Type": blob.type.split(";")[0] || "audio/webm", ...asUser() }, body: blob }); }
+  try { res = await fetch("/api/journal/voice", { method: "POST", headers: { "Content-Type": blob.type.split(";")[0] || "audio/webm", "X-Clip-Seconds": String(Math.ceil(ms / 1000)), ...asUser() }, body: blob }); }
   catch { throw new Error("No connection. Your recording is still here: try again when you're back online."); }
   const data = await res.json().catch(() => null);
-  if (!res.ok || !data?.text) throw Object.assign(new Error(data?.error || "Couldn't turn that into text. Please try again."), { status: res.status });
+  if (!res.ok || !data?.text) throw Object.assign(new Error(data?.error || "Couldn't turn that into text. Please try again."), { status: res.status, wait: data?.wait || 0 });
   return data.text;
 }
 

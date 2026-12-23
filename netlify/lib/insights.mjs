@@ -26,7 +26,9 @@ const bump = (table, key, n = 1) => {
   table[key] = (table[key] || 0) + n;
 };
 const day = (d = new Date()) => d.toISOString().slice(0, 10);
-const TABLES = ["typed", "places", "counties", "prices", "payments", "beds", "baths", "types", "features", "keywords", "listings", "viewCities", "unmet"];
+const TABLES = ["typed", "places", "counties", "prices", "payments", "beds", "baths", "types", "features", "keywords", "listings", "viewCities", "unmet", "how"];
+// What read a typed search: as a place or address, the site's own phrase search, the AI, an answer it gave before, or none.
+const HOW = ["text", "phrase", "ai", "known", "failed"];
 const empty = () => ({ searches: 0, typedCount: 0, views: 0, ...Object.fromEntries(TABLES.map((t) => [t, {}])) });
 
 function bucket(v) { for (const [hi, label] of PRICE_BUCKETS) if (v <= hi) return label; return null; }
@@ -39,6 +41,7 @@ export async function record(ev, { userAgent = "" } = {}) {
   if (ev.kind === "search") {
     const f = ev.f && typeof ev.f === "object" ? ev.f : {};
     d.searches++;
+    if (HOW.includes(ev.how)) bump(d.how, ev.how);
     const text = clip(ev.text, 120).toLowerCase();
     if (text && !looksPersonal(text)) { d.typedCount++; bump(d.typed, text); }
     bump(d.places, clip(f.q, 60).toLowerCase().replace(/\b\w/g, (c) => c.toUpperCase()));

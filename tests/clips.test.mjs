@@ -65,3 +65,9 @@ test("never to another account, never for a removed home", async () => {
   await gone.send("ann");
   assert.deepEqual([gone.notes, gone.calls], [["H1 two"], 1]);
 });
+test("busy: waits as long as the service says, and the page can offer typing meanwhile", async () => {
+  const s = setup([clip("1")], [Object.assign(err(429), { wait: 42 }), Object.assign(err(503), { wait: 9e9 }), "one"]);
+  await s.send("ann"); assert.deepEqual([s.waits, s.send.busy], [[42e3], true]);
+  await s.send("ann"); assert.deepEqual([s.waits[1], s.clips.length], [3600e3, 1]); // off for now: the clip stays
+  await s.send("ann"); assert.deepEqual([s.notes, s.send.busy], [["H1 one"], false]);
+});

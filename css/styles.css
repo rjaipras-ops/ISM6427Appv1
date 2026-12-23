@@ -1569,6 +1569,9 @@ aside > .side-card:first-child { box-shadow: 0 -16px 0 var(--bg), var(--shadow);
 .health-errors { display: grid; gap: 12px; margin-top: 12px; }
 .health-err h2 { font-size: 16px; font-family: inherit; overflow-wrap: anywhere; margin: 0 0 4px; }
 .health-err p { margin: 4px 0; overflow-wrap: anywhere; }
+.ai-use { margin: 14px 0; } .ai-scroll { overflow-x: auto; margin: 10px 0; } .ai-use table { border-collapse: collapse; width: 100%; font-size: 14px; }
+.ai-use th, .ai-use td { text-align: right; padding: 7px 8px; border-top: 1px solid var(--line); white-space: nowrap; } .ai-use th:first-child { text-align: left; font-weight: 500; white-space: normal; min-width: 116px; padding-left: 0; } .ai-use thead th { border: 0; color: var(--ink-3); font-weight: 500; font-size: 13px; }
+.ai-facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 14px; margin-top: 14px; } .ai-facts b { display: block; font-size: 22px; } .ai-facts span { font-size: 14px; } .ai-facts small { display: block; margin-top: 3px; color: var(--ink-3); font-size: 12.5px; }
 .ai-status { margin: 10px 0 14px; padding: 10px 14px; background: #fff; border: 1px solid var(--line); border-radius: 10px; font-size: 14px; } .ai-ok { color: var(--brand); } .ai-bad { color: var(--accent); } .ai-warn { color: #a15c00; }
 .map-pop-note { margin: 6px 0 0; font-size: 12px; }
 
@@ -1766,6 +1769,7 @@ mark.hl-m { background: var(--hl); color: inherit; border-radius: 3px; padding: 
 .lt-mic.is-on { background: #b3261e; box-shadow: 0 0 0 10px #b3261e2e; } .lt-mic:disabled { opacity: .5; cursor: default; }
 .lt-mic:focus-visible { outline: 3px solid var(--ink); outline-offset: 4px; }
 .lt-msg { margin: 16px 0 0; font-size: 15px; min-height: 23px; } .lt-msg.is-bad { color: #b3261e; font-weight: 500; }
+.lt-busy { margin: 4px 0 0; text-align: center; font-size: 14px; }
 .lt-said:not(:empty) { margin-top: 12px; padding: 12px 14px; background: #fffaf0; border: 1px solid #f0dfb8; border-radius: var(--radius); font-size: 15px; }
 .lt-said p { margin: 8px 0 0; overflow-wrap: anywhere; } .lt-wait { display: flex; gap: 10px; justify-content: space-between; color: var(--ink-2); font-style: italic; } .lt-wait > :last-child { white-space: nowrap; }
 .lt-end { position: sticky; bottom: 0; margin-inline: -4px; padding: 10px 4px 14px; background: linear-gradient(#fff0, #fff 12px); }
@@ -1776,6 +1780,9 @@ mark.hl-m { background: var(--hl); color: inherit; border-radius: 3px; padding: 
 .tj-parts { display: grid; gap: 8px; margin-top: 14px; }
 .tj-parts label { display: flex; gap: 12px; align-items: flex-start; padding: 12px; border: 1.5px solid var(--line); border-radius: var(--radius-sm); cursor: pointer; }
 .tj-parts label:has(:checked) { border-color: var(--brand); background: var(--brand-tint); }
+.tj-part { border: 1.5px solid var(--line); border-radius: var(--radius-sm); } .tj-part:has(input:checked) { border-color: var(--brand); background: var(--brand-tint); }
+.tj-parts .tj-part label { border: 0; background: none; } .tj-part .tj-kind { padding: 0 12px 12px 44px; gap: 8px; align-items: center; font-size: 14px; color: var(--ink-2); cursor: default; } .tj-part .tj-hint { padding: 0 12px 12px 44px; margin: 0; }
+.tj-kind select { font: inherit; font-size: 16px; min-height: 40px; min-width: 0; max-width: 100%; padding: 6px 8px; border: 1px solid var(--line); border-radius: 8px; background: #fff; color: var(--ink); }
 .tj-parts input { width: 20px; height: 20px; flex: none; margin: 1px 0 0; accent-color: var(--brand); } .tj-parts label > span { overflow-wrap: anywhere; min-width: 0; }
 /* on a listing page */
 .tj-addlink { display: inline-flex; align-items: center; gap: 8px; margin: 8px 0 4px; min-height: 40px; padding: 8px 14px; border: 1.5px solid var(--line); border-radius: 999px; background: #fff; color: var(--brand-ink); font-weight: 600; font-size: 14px; cursor: pointer; }

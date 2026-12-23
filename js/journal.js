@@ -28,6 +28,7 @@ export function cleanTour(x, now = Date.now()) {
     id: x.id, address: oneLine(x.address, 160), at, decision, rating,
     toured: /^\d{4}-\d{2}-\d{2}$/.test(x.toured) ? x.toured : null,
     why: decision === "passed" && Array.isArray(x.why) ? PASS_REASONS.filter((r) => x.why.includes(r)) : [],
+    ...(x.said ? { said: true } : {}), // some of the note was spoken
     note: String(x.note ?? "").slice(0, NOTE_KEEP), // (two devices' notes joined can be longer than one typed note)
   };
 }
@@ -97,9 +98,9 @@ function sentences(note) {
 }
 
 /** The parts someone chose, as the review form's fields: the first short one is the headline, the rest the details. */
-export function reviewFrom(tour, parts, { rating = false } = {}) {
+export function reviewFrom(tour, parts, { rating = false, whole = false } = {}) { // whole: no headline, all of it as details
   const list = parts.map((p) => p.trim()).filter(Boolean), roomOf = (p) => p?.match(ROOM)?.[0] || "";
-  const i = list.findIndex((p) => p.length >= 10 && p.length <= 140);
+  const i = whole ? -1 : list.findIndex((p) => p.length >= 10 && p.length <= 140);
   const rest = list.filter((_, n) => n !== i); // the room is said once: "Kitchen: Bright. Old oven."
   return {
     tourDate: tour.toured || null, rating: rating ? tour.rating : null,

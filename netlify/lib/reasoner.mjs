@@ -8,12 +8,15 @@
 //     and the newer models take thinkingLevel instead of thinkingBudget, so the old call failed.)
 // Each attempt's outcome (model, OK or the error code; never what visitors type) is saved for the
 // admin page, so the owner can see whether the second look is working.
-// Daily cap so a busy day can't use up the free allowance (REASONER_DAILY_LIMIT, default 150).
+// Daily caps so a busy day can't use up the free allowance: second looks (REASONER_DAILY_LIMIT, default 150) and, because one
+// look can take several requests, requests to Groq (REASONER_GROQ_REQUESTS, default 90: its published limit was 100 a day on
+// Dec 23, 2026). After that, or while Groq says it's busy, the Gemini models take the look.
 //
 // Environment (Netlify): GROQ_API_KEY (optional), REASONER_GEMINI_KEY (optional), GROQ_MODEL (optional), REASONER_GEMINI_MODEL
 // (optional), REASONER_DAILY_LIMIT (optional). Never logs what visitors type.
 
 import { getJSON, setJSON, flDay } from "./store.mjs";
+import { tally, geminiTokens, isResting, rest, today as usedToday } from "./ai-usage.mjs";
 
 const GROQ_API = () => process.env.GROQ_API_BASE || "https://api.groq.com";
 const GEMINI_API = () => process.env.GEMINI_API_BASE || "https://generativelanguage.googleapis.com";
@@ -22,6 +25,8 @@ const groqKey = () => (process.env.GROQ_API_KEY || "").trim();
 // Google AI Pro subscription) just for the second look; otherwise the site's free-tier keys.
 const geminiKey = () => (process.env.REASONER_GEMINI_KEY || process.env.GEMINI_API_KEY_2 || process.env.GEMINI_API_KEY || "").trim();
 const DAILY = () => Number(process.env.REASONER_DAILY_LIMIT) || 150;
+const GROQ_REQUESTS = () => Number(process.env.REASONER_GROQ_REQUESTS) || 90;
+const groqReady = async () => Boolean(groqKey()) && !isResting("groq") && ((await usedToday()).reasonGroq?.requests || 0) < GROQ_REQUESTS();
 
 export const reasonerEnabled = () => Boolean(groqKey() || geminiKey());
 const GEMINI_MODELS = () => [...new Set([process.env.REASONER_GEMINI_MODEL, "gemini-3.8-flash", "gemini-3.6-flash", "gemini-3.5-flash-lite"].filter(Boolean))];
@@ -40,7 +45,7 @@ async function note(model, ok, code = null, ms = null, lookups = null) {
 /** For the admin page: is the second look on, how often it ran today, and how the last attempt went. */
 export async function reasonerStatus() {
   const usage = (await getJSON(`reasoner/usage-${today()}`).catch(() => null)) || { total: 0 };
-  return { enabled: reasonerEnabled(), model: reasonerName(), today: usage.total, dailyLimit: DAILY(),
+  return { enabled: reasonerEnabled(), model: reasonerName(), today: usage.total, dailyLimit: DAILY(), groqRequests: groqKey() ? GROQ_REQUESTS() : 0,
     last: (await getJSON("reasoner/status").catch(() => null)) || null,
     results: (await getJSON(`reasoner/results-${today()}`).catch(() => null)) || { ok: 0, failed: 0 },
     yesterday: (await getJSON(`reasoner/results-${flDay(-1)}`).catch(() => null)) || { ok: 0, failed: 0 } };
@@ -55,43 +60,71 @@ async function underCap() {
   return true;
 }
 
-async function groq(system, messages, { timeoutMs }) {
+/** One request to Groq, counted; a "too many requests" keeps us away until it's ready again. Its data, or an error with a code. */
+async function askGroq(body, timeoutMs, use) {
+  const model = process.env.GROQ_MODEL || "openai/gpt-oss-120b", label = `groq:${model}`;
+  use.sent();
   const res = await fetch(`${GROQ_API()}/openai/v1/chat/completions`, {
     method: "POST",
     headers: { "Content-Type": "application/json", Authorization: `Bearer ${groqKey()}` },
-    body: JSON.stringify({
-      model: process.env.GROQ_MODEL || "openai/gpt-oss-120b",
-      messages: [{ role: "system", content: system }, ...messages.map((m) => ({ role: m.role === "assistant" ? "assistant" : "user", content: m.content }))],
-      reasoning_effort: "medium",
-      response_format: { type: "json_object" },
-      temperature: 0.2,
-      max_completion_tokens: 2048,
-    }),
+    body: JSON.stringify({ model, ...body }),
     signal: AbortSignal.timeout(timeoutMs),
-  });
-  if (!res.ok) throw Object.assign(new Error(`Groq ${res.status}`), { code: res.status, model: "groq" });
+  }).catch((e) => { use.refused(0); throw e; });
+  const limit = Number(res.headers.get("x-ratelimit-limit-requests")); // what this account really gets in a day
+  if (limit > 0) use.limit = limit;
+  if (!res.ok) {
+    use.refused(res.status);
+    if (res.status === 429) await rest("groq", res, { least: 60e3 });
+    throw Object.assign(new Error(`Groq ${res.status}`), { code: res.status, model: label });
+  }
   const data = await res.json();
-  return data.choices?.[0]?.message?.content || "";
+  use.ok(model, data.usage?.prompt_tokens, data.usage?.completion_tokens);
+  return data.choices?.[0]?.message || {};
+}
+const saveGroq = (use) => use.save(use.limit ? { limit: use.limit } : {});
+
+async function groq(system, messages, { timeoutMs }) {
+  const use = tally("reasonGroq");
+  try {
+    return (await askGroq({
+      messages: [{ role: "system", content: system }, ...messages.map((m) => ({ role: m.role === "assistant" ? "assistant" : "user", content: m.content }))],
+      reasoning_effort: "medium", response_format: { type: "json_object" }, temperature: 0.2, max_completion_tokens: 2048,
+    }, timeoutMs, use)).content || "";
+  } finally { await saveGroq(use); }
 }
 groq.label = () => `groq:${process.env.GROQ_MODEL || "openai/gpt-oss-120b"}`;
 
 /** One Gemini thinking model. Gemini 3.x: thinkingLevel (not thinkingBudget) and no temperature. */
 export async function geminiOnce(model, system, messages, { timeoutMs }) {
-  const res = await fetch(`${GEMINI_API()}/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json", "x-goog-api-key": geminiKey() },
-    body: JSON.stringify({
+  const use = tally("reasonGemini");
+  try {
+  const data = await askGemini(model, {
       systemInstruction: { parts: [{ text: system }] },
       contents: messages.map((m) => ({ role: m.role === "assistant" ? "model" : "user", parts: [{ text: m.content }] })),
       generationConfig: { maxOutputTokens: 8192, responseMimeType: "application/json", thinkingConfig: { thinkingLevel: "medium" } },
-    }),
-    signal: AbortSignal.timeout(timeoutMs),
-  });
-  if (!res.ok) throw Object.assign(new Error(`Gemini ${model} ${res.status}`), { code: res.status, model });
-  const data = await res.json();
+    }, timeoutMs, use);
   const cand = data.candidates?.[0];
   if (data.promptFeedback?.blockReason || !cand || cand.finishReason === "SAFETY") return "";
   return (cand.content?.parts || []).filter((p) => !p.thought).map((p) => p.text || "").join("");
+  } finally { await use.save(); }
+}
+/** One request to a Gemini model, counted. Its data, or an error with a code. */
+async function askGemini(model, body, timeoutMs, use) {
+  use.sent();
+  const res = await fetch(`${GEMINI_API()}/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "x-goog-api-key": geminiKey() },
+    body: JSON.stringify(body),
+    signal: AbortSignal.timeout(timeoutMs),
+  }).catch((e) => { use.refused(0); throw e; });
+  if (!res.ok) {
+    use.refused(res.status);
+    if (res.status === 429) await rest(`reason:${model}`, res);
+    throw Object.assign(new Error(`Gemini ${model} ${res.status}`), { code: res.status, model });
+  }
+  const data = await res.json();
+  use.ok(model, ...geminiTokens(data));
+  return data;
 }
 /** The Gemini models in order: a model that isn't available (404), refuses the request (400) or is busy
  *  (429/5xx) passes to the next one, within the overall time limit. */
@@ -100,6 +133,7 @@ async function gemini(system, messages, { timeoutMs }) {
   let last;
   for (const model of GEMINI_MODELS()) {
     const left = end - Date.now(); if (left < 2000) break;
+    if (isResting(`reason:${model}`)) continue;
     try { return { text: await geminiOnce(model, system, messages, { timeoutMs: left }), model }; }
     catch (e) { last = e; console.error("reasoner:", e.message); if (e.name === "TimeoutError") break; }
   }
@@ -108,7 +142,7 @@ async function gemini(system, messages, { timeoutMs }) {
 
 /** One plain (no lookups) try per provider, Groq first, within the time limit. */
 async function plain(system, messages, end) {
-  const tries = groqKey() ? [groq, ...(geminiKey() ? [gemini] : [])] : [gemini];
+  const tries = [...(await groqReady() ? [groq] : []), ...(geminiKey() ? [gemini] : [])];
   let lastErr = null;
   for (const call of tries) {
     const left = end - Date.now(); if (left < 2000) { lastErr ||= { code: "timeout" }; break; }
@@ -149,7 +183,7 @@ const toGeminiSchema = (sch) => {
 const parseArgs = (a) => { if (a && typeof a === "object") return a; try { return JSON.parse(a || "{}"); } catch { return {}; } };
 const MAX_CALLS_PER_ROUND = 4;
 
-async function groqTools(system, messages, { tools, run, end, maxRounds }) {
+async function groqTools(system, messages, { tools, run, end, maxRounds }, use) {
   const model = process.env.GROQ_MODEL || "openai/gpt-oss-120b";
   const msgs = [{ role: "system", content: system }, ...messages.map((m) => ({ role: m.role === "assistant" ? "assistant" : "user", content: m.content }))];
   const defs = tools.map((t) => ({ type: "function", function: { name: t.name, description: t.description, parameters: t.parameters } }));
@@ -158,14 +192,7 @@ async function groqTools(system, messages, { tools, run, end, maxRounds }) {
     const left = end - Date.now();
     if (left < 1500) throw Object.assign(new Error("Groq: no time left"), { code: "timeout", model: `groq:${model}` });
     const last = round === maxRounds;
-    const res = await fetch(`${GROQ_API()}/openai/v1/chat/completions`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json", Authorization: `Bearer ${groqKey()}` },
-      body: JSON.stringify({ model, messages: msgs, tools: defs, tool_choice: last ? "none" : "auto", reasoning_effort: "medium", temperature: 0.2, max_completion_tokens: 2048 }),
-      signal: AbortSignal.timeout(left),
-    });
-    if (!res.ok) throw Object.assign(new Error(`Groq tools ${res.status}`), { code: res.status, model: `groq:${model}` });
-    const msg = (await res.json()).choices?.[0]?.message || {};
+    const msg = await askGroq({ messages: msgs, tools: defs, tool_choice: last ? "none" : "auto", reasoning_effort: "medium", temperature: 0.2, max_completion_tokens: 2048 }, left, use);
     const calls = Array.isArray(msg.tool_calls) ? msg.tool_calls.slice(0, MAX_CALLS_PER_ROUND) : [];
     if (calls.length && !last) {
       msgs.push({ role: "assistant", content: msg.content || "", tool_calls: calls });
@@ -181,7 +208,7 @@ async function groqTools(system, messages, { tools, run, end, maxRounds }) {
   return { text: "", model: `groq:${model}`, lookups };
 }
 
-async function geminiToolsOnce(model, system, messages, { tools, run, end, maxRounds }) {
+async function geminiToolsOnce(model, system, messages, { tools, run, end, maxRounds }, use) {
   const contents = messages.map((m) => ({ role: m.role === "assistant" ? "model" : "user", parts: [{ text: m.content }] }));
   const decl = [{ functionDeclarations: tools.map((t) => ({ name: t.name, description: t.description, parameters: toGeminiSchema(t.parameters) })) }];
   let lookups = 0;
@@ -189,17 +216,10 @@ async function geminiToolsOnce(model, system, messages, { tools, run, end, maxRo
     const left = end - Date.now();
     if (left < 1500) throw Object.assign(new Error(`Gemini ${model}: no time left`), { code: "timeout", model });
     const last = round === maxRounds;
-    const res = await fetch(`${GEMINI_API()}/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json", "x-goog-api-key": geminiKey() },
-      // No JSON response type here: Gemini doesn't allow it together with function calling.
-      body: JSON.stringify({ systemInstruction: { parts: [{ text: system }] }, contents, tools: decl,
-        toolConfig: { functionCallingConfig: { mode: last ? "NONE" : "AUTO" } },
-        generationConfig: { maxOutputTokens: 8192, thinkingConfig: { thinkingLevel: "medium" } } }),
-      signal: AbortSignal.timeout(left),
-    });
-    if (!res.ok) throw Object.assign(new Error(`Gemini tools ${model} ${res.status}`), { code: res.status, model });
-    const data = await res.json();
+    // No JSON response type here: Gemini doesn't allow it together with function calling.
+    const data = await askGemini(model, { systemInstruction: { parts: [{ text: system }] }, contents, tools: decl,
+      toolConfig: { functionCallingConfig: { mode: last ? "NONE" : "AUTO" } },
+      generationConfig: { maxOutputTokens: 8192, thinkingConfig: { thinkingLevel: "medium" } } }, left, use);
     const cand = data.candidates?.[0];
     if (data.promptFeedback?.blockReason || !cand || cand.finishReason === "SAFETY") return { text: "", model, lookups };
     const parts = cand.content?.parts || [];
@@ -223,21 +243,26 @@ async function geminiTools(system, messages, opts) {
   let last;
   for (const model of GEMINI_MODELS()) {
     if (opts.end - Date.now() < 2500) break;
-    try { return await geminiToolsOnce(model, system, messages, opts); }
+    if (isResting(`reason:${model}`)) continue;
+    const use = tally("reasonGemini");
+    try { return await geminiToolsOnce(model, system, messages, opts, use); }
     catch (e) { last = e; console.error("reasoner:", e.message); if (e.name === "TimeoutError" || e.code === "timeout") break; }
+    finally { await use.save(); }
   }
   throw last || Object.assign(new Error("Gemini tools: no time left"), { code: "timeout" });
 }
 
 /**
  * The second look with lookups. `tools`: [{ name, description, parameters (JSON schema) }]; `run(name, args)`
- * returns a small JSON-able result. At most `maxRounds` rounds of lookups, then the model must answer.
+ * returns a small JSON-able result. At most `maxRounds` rounds of lookups (several at once are fine), then the model must
+ * answer: each round is one more request with the whole prompt, and Groq's free plan takes about two of those a minute.
  * Returns the model's raw text (JSON expected) or null, like reason().
  */
-export async function reasonWithTools(system, messages, { tools, run, timeoutMs = 22000, maxRounds = 3 } = {}) {
+export async function reasonWithTools(system, messages, { tools, run, timeoutMs = 22000, maxRounds = 1 } = {}) {
   if (!reasonerEnabled() || !(await underCap())) return null;
   const end = Date.now() + timeoutMs;
-  const tries = [...(groqKey() ? [groqTools] : []), ...(geminiKey() ? [geminiTools] : [])];
+  const viaGroq = async (...a) => { const use = tally("reasonGroq"); try { return await groqTools(...a, use); } finally { await saveGroq(use); } };
+  const tries = [...(await groqReady() ? [viaGroq] : []), ...(geminiKey() ? [geminiTools] : [])];
   for (const call of tries) {
     if (end - Date.now() < 3000) break;
     const t0 = Date.now();
@@ -264,7 +289,8 @@ changes the meaning, never add a filter the buyer didn't ask for, and keep every
 export const LOOKUPS = `
 
 LOOKUPS: before you answer you can call count_descriptions (how many listing descriptions use given phrases)
-and count_homes (about how many homes a set of filters returns), a few times. Use them: for each wish no
+and count_homes (about how many homes a set of filters returns). You get one round: ask for everything you want to
+check at once, up to four lookups. Use them: for each wish no
 filter covers, try the wording a listing agent would write and keep the phrases that listings really use
 (for example "assumable" or "seller financing"); before you add a "keyword", check it doesn't leave 0 homes
 together with the other filters. Then reply with the ONE JSON object, as above, and nothing else.`;

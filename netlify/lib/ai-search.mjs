@@ -9,11 +9,12 @@
 //   AI_SEARCH_DAILY_LIMIT / AI_SEARCH_PER_VISITOR  optional caps (defaults below).
 
 import { createHash } from "node:crypto";
-import { getJSON, setJSON, flDay } from "./store.mjs";
+import { getJSON, setJSON, updateJSON, flDay } from "./store.mjs";
+import { tally, geminiTokens, isResting, rest } from "./ai-usage.mjs";
 import { BLOCKED } from "../../js/nlsearch.js";
 import { OPT_KEYS } from "../../js/filters.js";
 import { reasonWithTools, SECOND_LOOK, LOOKUPS } from "./reasoner.mjs";
-import { SEARCH_TOOLS, makeToolRunner, descriptionSafetyNet } from "./search-tools.mjs";
+import { SEARCH_TOOLS, makeToolRunner, descriptionSafetyNet, needsCloserLook } from "./search-tools.mjs";
 
 const MODELS = () => [process.env.GEMINI_MODEL, "gemini-2.5-flash-lite", "gemini-3.1-flash-lite", "gemini-3.5-flash-lite"].filter(Boolean);
 const DAILY_LIMIT = () => Number(process.env.AI_SEARCH_DAILY_LIMIT) || 800;
@@ -184,9 +185,14 @@ async function callGemini(text) {
   // the visitor isn't kept waiting (each free model has its own quota). A slow model gets at most 6 s.
   const end = Date.now() + 12000;
   let lastErr = "no model";
+  const use = tally("search");
+  try { return await tryModels(); } finally { await use.save(); }
+  async function tryModels() {
   for (const model of MODELS()) {
+    if (isResting(`search:${model}`)) { lastErr = "429"; continue; } // it said when to come back
     const left = end - Date.now();
     if (left < 1500) { lastErr ||= "timeout"; break; }
+    use.sent();
     try {
       const res = await fetch(`${process.env.GEMINI_API_BASE || "https://generativelanguage.googleapis.com"}/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
         method: "POST",
@@ -194,15 +200,42 @@ async function callGemini(text) {
         body: JSON.stringify(body),
         signal: AbortSignal.timeout(Math.min(6000, left)),
       });
-      if (!res.ok) { lastErr = String(res.status); continue; }
+      if (!res.ok) { lastErr = String(res.status); use.refused(res.status); if (res.status === 429) await rest(`search:${model}`, res); continue; }
       const data = await res.json();
+      use.ok(model, ...geminiTokens(data));
       const out = (data.candidates?.[0]?.content?.parts || []).map((p) => p.text || "").join("");
       const parsed = parseJSON(out);
       if (!parsed) { lastErr = "no JSON"; continue; }
       return { parsed, model };
-    } catch (e) { lastErr = e.name === "TimeoutError" ? "timeout" : "network"; }
+    } catch (e) { lastErr = e.name === "TimeoutError" ? "timeout" : "network"; use.refused(0); }
   }
   throw Object.assign(new Error(`No usable Gemini model (${lastErr})`), { code: lastErr });
+  }
+}
+
+/* ---------- requests already read ---------- */
+// The same everyday request gets the same reading, so it's kept for two weeks and not asked again: the filters only, never
+// results (those always come from today's listings). Kept under a fingerprint of the words, not the words. Anything that
+// could be about the person (an address, a phone number, their family or work, a place they travel to) isn't kept.
+const KNOWN = "ai-search/known", KNOWN_MAX = 300, KNOWN_MS = 14 * 864e5;
+const PERSONAL = /@|\d{3}[\s.-]?\d{3}[\s.-]?\d{4}|\b(?:i m|im|i am|we are|my|our|mi|mis|wife|husband|partner|kids?|child(?:ren)?|son|daughter|mom|dad|mother|father|parents?|work|job|office at|school at|church|esposa|esposo|hij[ao]s?|trabajo)\b|\b\d{1,6} (?:[nsew]{1,2} )?(?:\w+ ){1,3}(?:st|street|ave|avenue|rd|road|dr|drive|ln|lane|ct|court|blvd|way|ter|terrace|pl|place|cir|circle|trl|trail)\b/i;
+const reading = createHash("sha256").update(INSTRUCTIONS).digest("hex").slice(0, 10); // new instructions, new readings
+const plainText = (t) => t.toLowerCase().replace(/[^\p{L}\p{N}$.,+%/ -]/gu, " ").replace(/^\s*(?:please|show me|find me|find|i want|i need|looking for|search for)\s+/, "").replace(/[\s.,]+$/, "").replace(/\s+/g, " ").trim();
+export const canRemember = (t) => t.split(" ").length <= 14 && !PERSONAL.test(t.replace(/['’]/g, " "));
+const print = (t) => createHash("sha256").update(`${reading}|${plainText(t)}`).digest("hex").slice(0, 20);
+let memo = { at: 0, items: {} };
+async function known(t) {
+  if (!canRemember(t)) return null;
+  if (Date.now() - memo.at > 5 * 60e3) { const d = await getJSON(KNOWN).catch(() => null); memo = { at: Date.now(), items: d?.items || {} }; }
+  const x = memo.items[print(t)];
+  return x && Date.now() - x.at < KNOWN_MS ? x.out : null;
+}
+async function remember(t, { patch, unsupported, ideas, declined, second }) {
+  if (declined || !canRemember(t) || !Object.keys(patch).length || patch.commuteQ) return;
+  const x = { at: Date.now(), out: { patch, unsupported, ideas, declined: false, second: !!second } };
+  memo.items[print(t)] = x;
+  await updateJSON(KNOWN, (d) => ({ items: Object.fromEntries(Object.entries({ ...d?.items, [print(t)]: x })
+    .filter(([, v]) => Date.now() - v.at < KNOWN_MS).sort((a, b) => b[1].at - a[1].at).slice(0, KNOWN_MAX)) })).catch(() => {});
 }
 
 /** How the first reading went today (Admin): counts and the last error. Codes only, never the request text. */
@@ -215,7 +248,8 @@ async function noteResult(ok, code = null) {
 export async function aiSearchStatus() {
   const r = (await getJSON(`ai-search/results-${flDay()}`).catch(() => null)) || { ok: 0, failed: 0 };
   const y = (await getJSON(`ai-search/results-${flDay(-1)}`).catch(() => null)) || { ok: 0, failed: 0 };
-  return { enabled: aiSearchEnabled(), ...r, yesterday: { ok: y.ok || 0, failed: y.failed || 0 } };
+  const used = (await getJSON(`ai-search/usage-${flDay()}`).catch(() => null))?.total || 0;
+  return { enabled: aiSearchEnabled(), used, dailyLimit: DAILY_LIMIT(), ...r, yesterday: { ok: y.ok || 0, failed: y.failed || 0 } };
 }
 
 /** Daily caps so the feature can't run up a bill: one total, one per visitor. */
@@ -234,17 +268,20 @@ export async function aiSearch(text, visitor) {
   if (!aiSearchEnabled()) return { ok: false, reason: "off", status: 503 };
   const t = clean(text, 300);
   if (t.length < 3) return { ok: false, reason: "empty", status: 400 };
+  const have = await known(t);
+  if (have) return { ok: true, ...have, known: true };
   if (!(await underLimit(visitor))) return { ok: false, reason: "limit", status: 429 };
   try {
     const { parsed } = await callGemini(t).then(async (r) => { await noteResult(true); return r; }, async (e) => { await noteResult(false, e.code || "error"); throw e; });
     const first = sanitize(parsed);
-    let out = first;
+    let out = first, whole = true;
     // Part of the request didn't fit a filter: a reasoning model takes a second, slower look, and can look up
     // the real listings (how many descriptions mention a phrase, how many homes a set of filters returns).
-    if (first.unsupported.length || !Object.keys(first.patch).length) {
+    if (await needsCloserLook(first)) {
       const text2 = await reasonWithTools(`${INSTRUCTIONS}${SECOND_LOOK}${LOOKUPS}\nFirst reading: ${JSON.stringify(parsed).slice(0, 1500)}`,
         [{ role: "user", content: `Search request: ${t}` }], { tools: SEARCH_TOOLS, run: makeToolRunner(sanitize), timeoutMs: 22000 });
       const second = text2 && parseJSON(text2);
+      whole = Boolean(second);
       if (second) {
         const s = sanitize(second);
         if (Object.keys(s.patch).length >= Object.keys(first.patch).length) out = { ...s, second: true };
@@ -253,6 +290,7 @@ export async function aiSearch(text, visitor) {
     out = { ...out, patch: guardPatch(out.patch, t) };
     // Still a wish no filter or phrase covers: if listing descriptions mention it, show those homes first.
     out = await descriptionSafetyNet(out).catch(() => out);
+    if (whole) await remember(t, out); // (without its second look, another day may do better)
     return { ok: true, ...out };
   } catch (e) {
     console.error("ai-search:", e.message);
