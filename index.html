@@ -513,11 +513,13 @@
 
   <!-- Review modal -->
   <dialog class="modal modal-wide" id="reviewModal" aria-labelledby="reviewTitle">
+    <button class="iconbtn modal-x" type="button" aria-label="Close" onclick="this.closest('dialog').close()">✕</button>
     <form method="dialog" class="modal-body" id="reviewForm"></form>
   </dialog>
 
   <!-- Report a review -->
   <dialog class="modal" id="reportModal" aria-labelledby="reportTitle">
+    <button class="iconbtn modal-x" type="button" aria-label="Close" onclick="this.closest('dialog').close()">✕</button>
     <form method="dialog" class="modal-body" id="reportForm">
       <h2 id="reportTitle">Report this review</h2>
       <p class="muted">Tell us what's wrong. Reviews with several reports are hidden until we check them.</p>
@@ -567,6 +569,7 @@
   <!-- Tour request / contact form. Submissions go to Netlify Forms, which emails them to the agent
        (set the address in Netlify: Forms → Form notifications). Honeypot field "company" catches bots. -->
   <dialog class="modal" id="contactModal" aria-labelledby="contactTitle">
+    <button class="iconbtn modal-x" type="button" aria-label="Close" onclick="this.closest('dialog').close()">✕</button>
     <form class="modal-body" id="contactForm" name="contact" method="POST" data-netlify="true" netlify-honeypot="company">
       <input type="hidden" name="form-name" value="contact" />
       <input type="hidden" name="subject" />
@@ -615,6 +618,7 @@
 
   <!-- Report a problem: goes privately to the site owner (Admin > Site health; netlify/lib/reports.mjs). -->
   <dialog class="modal" id="problemModal" aria-labelledby="problemTitle">
+    <button class="iconbtn modal-x" type="button" aria-label="Close" onclick="this.closest('dialog').close()">✕</button>
     <form class="modal-body" id="problemForm" novalidate>
       <p class="hp-field" aria-hidden="true"><label>Leave this empty <input name="company" tabindex="-1" autocomplete="off" /></label></p>
       <h2 id="problemTitle">Report a problem</h2>

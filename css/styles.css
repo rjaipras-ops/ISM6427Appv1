@@ -929,6 +929,9 @@ body.dock-open .mobile-map-btn, body.dock-open .asst-bubble { display: none; }
 .auth-body { position: relative; text-align: center; }
 .auth-body .field, .auth-body .modal-actions { text-align: left; }
 .auth-close { position: absolute; top: 12px; right: 12px; }
+/* Long pop-ups scroll: the X stays in the corner, over the text (the first thing in the dialog, taking no space). */
+.modal-x { position: sticky; top: 10px; float: right; width: 40px; height: 40px; margin: 10px 10px -50px 0; z-index: 2; background: #fff; box-shadow: 0 0 0 1px var(--line); }
+#reviewTitle, #reportTitle, #contactTitle, #problemTitle { padding-right: 40px; }
 .gsi-button { display: flex; justify-content: center; min-height: 44px; margin: 22px 0 6px; }
 .auth-status { min-height: 1.2em; font-size: 14px; }
 .auth-fine { font-size: 12px; margin-top: 16px; }

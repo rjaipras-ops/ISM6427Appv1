@@ -43,7 +43,8 @@ own phone before a batch goes live.
 
 ## Pending for the next deploy
 
-Nothing yet.
+1. An X in the corner of the pop-ups that only had Cancel at the bottom (review form, Request a tour, Report a problem, Report a
+   review): .modal-x, stays in view while scrolling. (owner, Dec 23)
 
 Not a site change (already active, no deploy needed): the daily site check on GitHub
 (.github/workflows/site-check.yml) runs the smoke test against itoured.com at 11:23 UTC, opens or updates a

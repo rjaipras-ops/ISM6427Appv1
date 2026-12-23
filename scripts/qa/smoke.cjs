@@ -121,7 +121,10 @@ const errs = (p) => { const e = p.errs.splice(0); return e.length ? e.slice(0, 2
           check(T("quick review form: opens, fits, says what's missing"), /overall rating/i.test(err) && !(await p.locator("#authModal").evaluate((d) => d.open)) && (await p.locator("#reviewForm").evaluate((x) => x.scrollWidth - x.clientWidth)) <= 1, err);
           await p.evaluate(() => { try { localStorage.removeItem("toured.reviewDraft"); } catch { /* private mode */ } });
         }
-        await p.locator("#reviewForm [value=cancel]").click(); await p.waitForTimeout(300);
+        const x = p.locator("#reviewModal .modal-x"), hasX = await x.count(); // (Cancel until the live site has the X)
+        if (hasX) { await p.locator("#reviewModal").evaluate((d) => { d.scrollTop = 9999; }); await x.click(); } else await p.locator("#reviewForm [value=cancel]").click();
+        await p.waitForTimeout(300);
+        if (hasX) check(T("quick review form: X closes it, also when scrolled down"), !(await p.locator("#reviewModal").evaluate((d) => d.open)));
       }
       await p.locator("#view-detail .crumbs [data-back]").click(); await p.waitForTimeout(1200);
       check(T("Back to search returns to the list"), (await p.locator("#view-search").isVisible()) && (await p.locator(".card").count()) > 0);
