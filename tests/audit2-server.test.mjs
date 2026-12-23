@@ -348,6 +348,15 @@ test("an answer without a list, and a run that was overtaken, change nothing", a
   assert.deepEqual(await left(), ["1", "2"]);
 });
 
+test("opening a home while the MLS answers with something odd doesn't take it off the site", async () => {
+  await fresh(rec("Q")); await S.del("listing/Q");
+  const ok = globalThis.fetch;
+  globalThis.fetch = async () => Response.json({ value: [] });
+  await listingFn(new Request("http://x/api/idx/listing/Q"), { params: { key: "Q" } }).catch(() => {});
+  globalThis.fetch = ok;
+  assert.ok((await S.getIndex()).Q);
+});
+
 /* ---------- Finding 8: storage without version tags ---------- */
 test("without version tags nobody's change is lost, and nothing is called saved that isn't", async () => {
   for (const kind of ["no tags", "refuses every tag"]) {

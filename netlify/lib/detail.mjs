@@ -206,6 +206,7 @@ export async function getListingDetail(key) {
   let listing = cached && Date.now() - Date.parse(cached.fetchedAt) < cfg.intervalMinutes * 60e3 ? cached.listing : null;
   if (!listing) {
     const rec = await fetchRecord(key);
+    if (rec && !rec.ListingKey) throw new Error("The MLS answer had no listing in it"); // (not the same as "no longer listed")
     listing = rec ? normalizeListing(rec, { syncedAt: new Date().toISOString() }) : null;
     // Its MLS map point was found to be far from the home (geocheck.mjs): shown without a map, like the search page.
     if (listing && isWrongPoint(await savedChecks().catch(() => ({})), key, listing.Latitude, listing.Longitude)) listing.NoPin = true;

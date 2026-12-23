@@ -82,6 +82,28 @@ if (process.env.KIND === "openhouse" || process.env.KIND === "nocity") {
   }
   process.exit(0);
 }
+// KIND=statuses: runs the site's own "has this listing ended?" question (netlify/lib/spark.mjs fetchStatuses, visibility.mjs
+// hasEnded) on live listings that are for sale and on ones that aren't. Counts and status words only.
+if (process.env.KIND === "statuses") {
+  const { fetchStatuses } = await import("../../../netlify/lib/spark.mjs");
+  const { hasEnded } = await import("../../../netlify/lib/visibility.mjs");
+  const deadline = Date.now() + 5 * 60000, keys = {};
+  const word = (v) => (/^[A-Za-z][A-Za-z /-]{0,39}$/.test(v) ? v : v ? "(other)" : "(empty)");
+  for (const [name, op] of [["for sale", "eq"], ["not for sale", "ne"]]) {
+    try {
+      const j = await sparkGet(`${cfg.baseUrl}/Property?${qs({ $filter: `StandardStatus ${op} '${ACTIVE}' and StateOrProvince eq 'FL'`, $top: "50", $select: "ListingKey,StandardStatus" })}`, { deadline });
+      keys[name] = (j.value || []).map((r) => String(r.ListingKey));
+      console.log(`${name}: ${keys[name].length} sampled`);
+    } catch (e) { keys[name] = []; console.log(`${name}: ${String(e.message).replace(/\d{6,}/g, "#").slice(0, 160)}`); }
+  }
+  const all = [...keys["for sale"], ...keys["not for sale"]], t0 = Date.now();
+  const got = await fetchStatuses([...all.slice(0, 99), "20990101000000000000000000"], { deadline });
+  console.log(`Asked about ${Math.min(all.length, 99)} and one that doesn't exist: ${got.size} answers in ${Date.now() - t0} ms`);
+  const tally = {};
+  for (const a of got.values()) { const k = `${word(a.status)} / ${word(a.mls)} -> ${hasEnded(a) ? "ended" : "still counts"}`; tally[k] = (tally[k] || 0) + 1; }
+  console.log(JSON.stringify(tally, null, 1));
+  process.exit(0);
+}
 const match = new RegExp(process.argv[2] || "bed|bath|unit|room|rent|income|lease", "i");
 // KIND: "income" (default, multi-family) or "condo" (condominium units).
 const KIND = process.env.KIND === "condo" ? "condo" : "income";
