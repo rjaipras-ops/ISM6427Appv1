@@ -1061,6 +1061,18 @@ body.on-search .globalfoot { display: none; }
 .seo-listing { max-width: 760px; margin: 24px auto; padding: 0 16px; }
 .seo-listing img { max-width: 100%; height: auto; border-radius: 8px; }
 .seo-listing .seo-price { font-size: 24px; font-weight: 700; }
+/* A listing page's summary, shown while the app loads (netlify/lib/seo.mjs): the app's empty screens wait out of sight. */
+.seo-full ~ :not(.tabbar) { display: none !important; }
+.seo-full h1 { font-size: 24px; line-height: 1.25; margin: 0 0 4px; }
+.seo-full h2 { font-size: 19px; margin: 24px 0 8px; }
+.seo-full p, .seo-full ul, .seo-full dl { margin: 8px 0; line-height: 1.5; }
+.seo-full > img { aspect-ratio: 3 / 2; width: 100%; object-fit: cover; }
+.seo-full dl { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px 16px; }
+.seo-full dt { font-size: 13px; color: var(--ink-3); }
+.seo-full dd { margin: 0; font-weight: 600; }
+.seo-full ul { padding-left: 20px; }
+.seo-full li { padding: 3px 0; }
+.seo-full .seo-idx img { height: 22px; width: auto; border-radius: 0; vertical-align: middle; }
 
 /* Look up any home page (single column) */
 #view-mlssearch.lookup-page { max-width: 720px; }

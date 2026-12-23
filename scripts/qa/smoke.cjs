@@ -38,7 +38,9 @@ const errs = (p) => { const e = p.errs.splice(0); return e.length ? e.slice(0, 2
 
 (async () => {
   const b = await chromium.launch();
-  for (const dev of ["Galaxy S9+", "iPhone 13", "desktop"]) {
+  let seoHome = "";
+  // SMOKE_DEVICES="desktop" checks one screen only (several can then run side by side)
+  for (const dev of (process.env.SMOKE_DEVICES || "Galaxy S9+,iPhone 13,desktop").split(",")) {
     const phone = dev !== "desktop";
     const { ctx, p } = await newPage(b, dev);
     const T = (s) => `[${dev}] ${s}`;
@@ -91,6 +93,7 @@ const errs = (p) => { const e = p.errs.splice(0); return e.length ? e.slice(0, 2
       check(T("saving a home shows the Saved badge"), badge.trim() === "1", `badge "${badge}"`);
       // Listing page
       const id = await p.locator(".card").first().getAttribute("data-id");
+      seoHome = id;
       await p.goto(base + "#/home/" + id); await p.waitForTimeout(3000);
       check(T("listing page: gallery, cost box, cash to close"), (await p.locator(".carousel-open, .gal-label").count()) > 0 && /Down payment/.test(await p.locator("#calc").innerText().catch(() => "")));
       // The full details (description, all photos) come in a second request; the page says so when they fail.
@@ -111,6 +114,16 @@ const errs = (p) => { const e = p.errs.splice(0); return e.length ? e.slice(0, 2
       }
       await p.locator("#view-detail .crumbs [data-back]").click(); await p.waitForTimeout(1200);
       check(T("Back to search returns to the list"), (await p.locator("#view-search").isVisible()) && (await p.locator(".card").count()) > 0);
+      // A listing's own address (from Google or a shared link): the server's summary gives way to the full page, and the map still works
+      await p.goto(base + "homes/" + id, { waitUntil: "load" });
+      await p.waitForFunction(() => !document.querySelector("#seoListing") && document.querySelector("#view-detail .d-price"), null, { timeout: 20000 }).catch(() => {});
+      const opened = (await p.locator("#view-detail .d-price").isVisible().catch(() => false)) && !(await p.locator("#seoListing").count());
+      await p.locator("#view-detail .crumbs [data-back]").click().catch(() => {}); await p.waitForTimeout(1200);
+      if (phone) { await p.click("#mobileMapBtn"); await p.waitForTimeout(800); }
+      await p.waitForSelector("#map .leaflet-marker-icon", { state: "attached", timeout: 10000 }).catch(() => {}); // pins come a moment after the map
+      const pins = await p.locator("#map .leaflet-marker-icon").count(), mapH = (await p.locator("#map").boundingBox())?.height || 0;
+      if (phone) { await p.click("#mobileMapBtn"); await p.waitForTimeout(300); }
+      check(T("listing link opens, then the map works"), opened && pins > 0 && mapH > 200, `opened ${opened}, ${pins} pins, map ${Math.round(mapH)}px`);
       // Other views
       for (const [h, sel, name] of [["#/saved", "#view-saved .card", "Saved page lists the saved home"], ["#/my-reviews", "#view-myreviews h1, #view-myreviews .empty, #view-myreviews button", "My reviews page"], ["#/lookup", "#view-mlssearch input, #view-mlssearch h1", "Look up page"]]) {
         await p.goto(base + h); await p.waitForTimeout(1200);
@@ -142,7 +155,22 @@ const errs = (p) => { const e = p.errs.splice(0); return e.length ? e.slice(0, 2
     check(`[pages] /${path}`, res && res.status() === 200 && (path.includes(".") || (await overflow(p)) <= 1), res ? `status ${res.status()}` : "no response");
   }
   const e = errs(p); check("[pages] no script errors", !e, e);
+  // Search engines: robots.txt must be readable (Google stops visiting when it isn't) and let them in.
+  const robots = await p.goto(base + "robots.txt").then((r) => r.text()).catch(() => "");
+  check("[google] robots.txt lets search engines in", /^User-agent: \*\nAllow: \/\n/m.test(robots) && /\nSitemap: https:/.test(robots), robots.slice(0, 80));
   await ctx.close();
+  // A listing page and the home page as Google sees them, with /api/ kept out by robots.txt: the facts stay, with no error.
+  if (seoHome) {
+    const g = await newPage(b, "Galaxy S9+");
+    await g.ctx.route((u) => (u.pathname.startsWith("/api/") && u.pathname + u.search !== "/api/idx/starter") || u.pathname.startsWith("/data/"), (r) => r.abort());
+    await g.p.goto(base + "homes/" + seoHome, { waitUntil: "load" }); await g.p.waitForTimeout(4000);
+    const t = await g.p.evaluate(() => document.body.innerText);
+    check("[google] listing page keeps its facts", /Key facts/i.test(t) && /Listing courtesy of/i.test(t) && !/Couldn't load|aren't loading|unavailable/i.test(t), `${t.split(/\s+/).length} words`);
+    await g.p.goto(base, { waitUntil: "load" }); await g.p.waitForTimeout(4000);
+    const n = await g.p.locator("#cards .card").count();
+    check("[google] home page shows homes", n > 20, `${n} homes`);
+    await g.ctx.close();
+  }
   // Tour requests: Netlify Forms must take the "contact" form (a 404 means form detection is off, and requests
   // only reach Admin > Leads through the backup, with no email). The honeypot field is filled, so Netlify files
   // this as spam: no email, no lead. Live site only (the local dev server has no Netlify Forms).

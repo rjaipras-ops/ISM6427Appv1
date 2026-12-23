@@ -1,5 +1,6 @@
 // GET /homes/<ListingKey>-<slug> — indexable listing page (see netlify/lib/seo.mjs).
 import { findListing, listingPath, renderListingPage, renderGonePage, siteUrl, publishedReviews, reviewsForListing, reviewPageForListing } from "../lib/seo.mjs";
+import { listingExtras } from "../lib/listing-extras.mjs";
 
 let shell = { at: 0, html: null };
 async function appShell(req) {
@@ -25,8 +26,11 @@ export default async (req) => {
   const path = listingPath(l);
   // One address per listing: send old or partial slugs to the current one.
   if (u.pathname !== path) return Response.redirect(new URL(path, u.origin).toString(), 301);
-  const reviews = await publishedReviews().then((pr) => reviewsForListing(l, pr)).catch(() => []);
-  return new Response(renderListingPage(html, l, { canonical: siteUrl() + path, reviews }), { headers });
+  const [reviews, extras] = await Promise.all([
+    publishedReviews().then((pr) => reviewsForListing(l, pr)).catch(() => []),
+    listingExtras(l).catch(() => ({})),
+  ]);
+  return new Response(renderListingPage(html, l, { canonical: siteUrl() + path, reviews, extras }), { headers });
 };
 
 export const config = { path: "/homes/*" };

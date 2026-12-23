@@ -11,6 +11,7 @@
 
 import { checkLot } from "../../js/lotsize.js";
 import { addressOf, hasCity } from "../../js/place.js";
+import { slotDay, slotTime } from "../../js/openhouse.js";
 import { readIndex as getIndex, indexTag } from "./store.mjs";
 import { allReviews, statusOf, reviewHomeKey, offList, isOff, waiting } from "./reviews.mjs";
 import { getSettings } from "./moderation.mjs";
@@ -108,8 +109,70 @@ function describe(l) {
   return `${parts.join(", ")} ${kind} for sale in ${addressOf(l, { street: false })}${l.Neighborhood && l.Neighborhood !== l.City ? ` (${l.Neighborhood})` : ""}, listed at ${money(l.ListPrice)}.`;
 }
 
-/** Full HTML for a listing page: the app's index.html with SEO head tags and a readable summary. */
-export function renderListingPage(appHtml, l, { canonical, reviews = [] }) {
+/* The listing page's sections (from saved data, listing-extras.mjs), worded like the app's own listing page (js/app.js
+ * floodHTML, placesHTML, schoolsHTML and the feature list): change both together. */
+const FEATURES = [["PoolPrivateYN", "Private pool"], ["WaterfrontYN", "Waterfront"], ["OceanAccess", "Ocean access"], ["BoatDock", "Private boat dock"],
+  ["GatedCommunity", "Gated community"], ["GolfCommunity", "Golf community"], ["FireplaceYN", "Fireplace"], ["CentralAir", "Central air"],
+  ["CBS", "CBS (concrete block) construction"], ["ImpactWindows", "Impact windows & doors"], ["SolarPanels", "Solar panels"], ["EVCharging", "EV charging"],
+  ["ShortTermRental", "Short-term rentals allowed"], ["VirtualTour", "Virtual tour available"], ["NewConstructionYN", "New construction"], ["SeniorCommunityYN", "55+ community"]];
+const FEMA_RISK = { X: "minimal risk, outside FEMA's special flood hazard areas", "X0.2": "moderate risk (0.2% annual chance), outside the special flood hazard areas", D: "undetermined risk" };
+const LEVEL = { elementary: "Elementary school", middle: "Middle school", high: "High school" };
+const feetOrMiles = (m) => (m < 300 ? `${Math.max(50, Math.round((m * 3.281) / 50) * 50)} ft` : `${(m / 1609.34).toFixed(1)} mi`);
+const n0 = (v) => Number(v).toLocaleString("en-US");
+const dl = (rows) => `<dl>${rows.filter(Boolean).map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${v}</dd></div>`).join("")}</dl>`;
+
+function keyFactRows(l) {
+  const d = l.demo, land = l.PropertyType === "Land", lot = d.LotSizeSquareFeet;
+  return [
+    ["Property type", esc(l.PropertyType || "Home")],
+    ["Status", esc(d.StandardStatus || "Active")],
+    l.BedroomsTotal && ["Bedrooms", n0(l.BedroomsTotal)],
+    l.BathroomsTotalInteger && ["Bathrooms", n0(l.BathroomsTotalInteger)],
+    l.LivingArea && ["Living area", `${n0(l.LivingArea)} sq ft`],
+    l.LivingArea && l.ListPrice && ["Price per sq ft", money(l.ListPrice / l.LivingArea)],
+    d.YearBuilt && ["Year built", esc(d.YearBuilt)],
+    lot && ["Lot size", lot >= 43560 ? `${n0(+(lot / 43560).toFixed(2))} acres (${n0(lot)} sq ft)` : `${n0(lot)} sq ft`],
+    ["HOA", d.AssociationFee ? `${money(d.AssociationFee)}/mo` : d.HoaMissing ? "Not given" : "None listed"],
+    !land && d.GarageSpaces && ["Garage", `${n0(d.GarageSpaces)} space${d.GarageSpaces > 1 ? "s" : ""}`],
+    !land && d.StoriesTotal && [l.PropertyType === "Condo" ? "Stories (building)" : "Stories", n0(d.StoriesTotal)],
+    d.ArchitecturalStyle && ["Style", esc(d.ArchitecturalStyle)],
+    l.Neighborhood && l.Neighborhood !== l.City && ["Neighborhood", esc(l.Neighborhood)],
+    l.County && ["County", esc(l.County)],
+  ];
+}
+
+function extraSections(l, x) {
+  const d = l.demo, out = [];
+  const features = [...FEATURES.filter(([k]) => d[k]).map(([, t]) => t), d.View && `${d.View} view`].filter(Boolean);
+  if (features.length) out.push(`<section><h2>Features</h2><ul>${features.map((f) => `<li>${esc(f)}</li>`).join("")}</ul></section>`);
+  if (x.floodZone || x.elevation) {
+    const z = x.floodZone;
+    out.push(`<section><h2>Flood &amp; elevation</h2>${dl([
+      z && ["Flood zone (FEMA map)", `Zone ${esc(z === "X0.2" ? "X (shaded)" : z)}: ${esc(FEMA_RISK[z] || "high risk, flood insurance is usually required with a mortgage")}`],
+      x.elevation && ["Ground elevation", `About ${x.elevation.feet < 1 ? 1 : Math.round(x.elevation.feet)} ft above sea level (${esc(x.elevation.source)})`],
+    ])}<p><small>Flood insurance depends on the FEMA flood zone and the home's elevation certificate, so ask the seller for the certificate. Not from BeachesMLS.</small></p></section>`);
+  }
+  if (x.places) {
+    const { park, road, busyAadt } = x.places;
+    out.push(`<section><h2>Parks &amp; traffic</h2>${dl([
+      ["Nearest park", park ? `${esc(park.name)}, ${park.meters === 0 ? "at the home's map location" : `${feetOrMiles(park.meters)} away`}` : "None within 2 miles"],
+      [`Nearest busy road (${n0(busyAadt)}+ cars a day)`, road ? `About ${n0(road.carsPerDay)} cars a day, ${feetOrMiles(road.meters)} away` : "None within 1 km (0.6 mi)"],
+    ])}<p><small>Straight-line distance. Parks: <a href="https://www.openstreetmap.org/copyright">© OpenStreetMap contributors</a>. Traffic: Florida DOT annual average daily traffic counts, which cover state-counted roads only. Not from BeachesMLS.</small></p></section>`);
+  }
+  if (x.schools) {
+    out.push(`<section><h2>Schools</h2>${dl(x.schools.rows.map((s) => [LEVEL[s.level], `${esc(s.name)}${s.grade ? `, grade ${esc(s.grade)}` : ", not graded"}`]))}
+      <p><small>Public schools this home's map location is zoned for, from the school district's attendance zones, with ${esc(x.schools.year || "the latest")} Florida Department of Education school grades (A to F). Zones can change: confirm the assigned schools with the district before you buy. Not from BeachesMLS.</small></p></section>`);
+  }
+  const near = (x.nearby || []).map(([key, row]) => checkLot(rowToListing(key, row)));
+  if (near.length) {
+    const acres = (h) => (h.demo.LotSizeSquareFeet ? `, ${n0(+(h.demo.LotSizeSquareFeet / 43560).toFixed(2))} acres` : "");
+    out.push(`<section><h2>${l.PropertyType === "Land" ? "Land" : "Homes"} for sale nearby</h2><ul class="home-list">${near.map((h) => `<li><a href="${esc(listingPath(h))}">${esc(h.Address)}</a> · <b>${money(h.ListPrice)}</b>${h.PropertyType === "Land" ? acres(h) : `${h.BedroomsTotal ? `, ${n0(h.BedroomsTotal)} bd` : ""}${h.BathroomsTotalInteger ? `, ${n0(h.BathroomsTotalInteger)} ba` : ""}${h.LivingArea ? `, ${n0(h.LivingArea)} sq ft` : ""}`} ${esc((h.PropertyType || "").toLowerCase())}<br><small>Listing courtesy of ${esc(h.ListOfficeName || "the listing brokerage")}</small></li>`).join("")}</ul></section>`);
+  }
+  return out.join("\n    ");
+}
+
+/** Full HTML for a listing page: the app's index.html with SEO head tags and a readable summary (`extras`: listing-extras.mjs). */
+export function renderListingPage(appHtml, l, { canonical, reviews = [], extras = {} }) {
   checkLot(l); // no impossible lot sizes in titles (square feet typed as acres)
   const lotAcres = l.demo.LotSizeSquareFeet ? +(l.demo.LotSizeSquareFeet / 43560).toFixed(2) : 0;
   const title = l.PropertyType === "Land" || (!l.BedroomsTotal && !l.LivingArea)
@@ -168,27 +231,28 @@ export function renderListingPage(appHtml, l, { canonical, reviews = [] }) {
   <meta name="twitter:card" content="summary_large_image">
   <script type="application/ld+json">${JSON.stringify(jsonLd).replace(/</g, "\\u003c")}</script>
   <script>window.__SEO_LISTING__ = ${JSON.stringify(l.ListingKey)};</script>`;
-  const facts = [
-    l.BedroomsTotal && `${l.BedroomsTotal} bedrooms`, l.BathroomsTotalInteger && `${l.BathroomsTotalInteger} bathrooms`,
-    l.LivingArea && `${Number(l.LivingArea).toLocaleString("en-US")} sq ft`, l.demo.YearBuilt && `built ${l.demo.YearBuilt}`,
-    l.PropertyType, l.demo.AssociationFee ? `HOA ${money(l.demo.AssociationFee)}/mo` : null,
-  ].filter(Boolean);
-  const body = `<article class="seo-listing" id="seoListing">
+  const oh = extras.openHouse;
+  // While this summary is on the page, css hides the app's own (still empty) screens below it (.seo-full); the app
+  // removes it once the homes are here (js/app.js init). If they never come, as for a search engine, it stays.
+  const body = `<article class="seo-listing seo-full" id="seoListing">
     <h1>${esc(l.Address)}</h1>
     <p class="seo-price">${money(l.ListPrice)}</p>
-    ${l.primaryPhotoUrl ? `<img src="${esc(l.primaryPhotoUrl)}" alt="${esc(l.Address)}" width="640" loading="eager">` : ""}
+    ${l.primaryPhotoUrl ? `<img src="${esc(l.primaryPhotoUrl)}" alt="${esc(l.Address)}" width="640" loading="eager" fetchpriority="high">` : ""}
     <p>${esc(describe(l))}</p>
-    <ul>${facts.map((f) => `<li>${esc(f)}</li>`).join("")}</ul>
     <p>MLS # ${esc(l.MlsNumber || "")} · Listing courtesy of ${esc(l.ListOfficeName || "the listing brokerage")}${l.ListOfficePhone ? ` · ${esc(l.ListOfficePhone)}` : ""}</p>
-    <p><small>All listings featuring the BMLS logo are provided by BeachesMLS, Inc. This information is not verified for authenticity or accuracy and is not guaranteed. Copyright ©${year} BeachesMLS, Inc.</small></p>
+    ${oh ? `<section><h2>Open house</h2><ul>${oh.slots.map((s) => `<li>${slotDay(s, oh.tz)}, ${slotTime(s, oh.tz)}</li>`).join("")}</ul><p><small>Times come from the listing agent. Check before you go.</small></p></section>` : ""}
+    <section><h2>Key facts</h2>${dl(keyFactRows(l))}</section>
+    ${extras.remarks ? `<section><h2>About this home</h2><p translate="no">${esc(extras.remarks)}</p></section>` : ""}
     ${reviewsHtml}
+    ${extraSections(l, extras)}
     <p><a href="/#/home/${esc(l.ListingKey)}">View photos, taxes, sale history and tour reviews</a> · ${cityLink}<a href="/">Search homes</a> · <a href="/about">About iToured</a></p>
+    <p class="seo-idx"><img src="/assets/beachesmls-logo.jpg" alt="BeachesMLS" height="22" loading="lazy"> <small>All listings featuring the BMLS logo are provided by BeachesMLS, Inc. This information is not verified for authenticity or accuracy and is not guaranteed. Copyright ©${year} BeachesMLS, Inc. Displayed by Rajesh Jaiprashad, LoKation Real Estate.</small></p>
   </article>`;
   return stripHomeSeo(appHtml)
     .replace(/<title>[\s\S]*?<\/title>/i, "")
     .replace(/<meta name="description"[^>]*>/i, "")
-    .replace(/<head>/i, `<head>\n  ${head}`)
-    .replace(/<body>/i, `<body>\n  ${body}`);
+    .replace(/<head>/i, () => `<head>\n  ${head}`)
+    .replace(/<\/header>/i, () => `</header>\n  ${body}`); // right below the site's top bar
 }
 
 // index.html carries homepage-only tags between <!-- seo:home --> markers; other pages drop them. Their own heading

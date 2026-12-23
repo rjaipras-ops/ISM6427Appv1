@@ -368,7 +368,7 @@ export const ES = {
   "Browse homes": "Ver casas", "Open a home you've toured and choose “I toured this home”.": "Abra una casa que visitó y elija “Visité esta casa”.",
   "That home is no longer available.": "Esa casa ya no está disponible.", "This home is no longer available.": "Esta casa ya no está disponible.",
   "It went off-market, so it's been removed from search.": "Salió del mercado, así que se quitó de la búsqueda.",
-  "Enter an amount like 450k, $1.2M or 3,000": "Ingrese una cantidad como 450k, $1.2M o 3,000", "Couldn't load listings": "No se pudieron cargar los anuncios",
+  "Enter an amount like 450k, $1.2M or 3,000": "Ingrese una cantidad como 450k, $1.2M o 3,000", "Couldn't load listings": "No se pudieron cargar los anuncios", "Homes aren't loading right now": "Las casas no se están cargando en este momento", "Check your connection, then try again.": "Revise su conexión e inténtelo de nuevo.", "Try again": "Intentar de nuevo",
   "Reading your request…": "Leyendo su búsqueda…", "Simple phrase search, not AI: it knows common requests (beds, baths, price, HOA, home type, city, popular features) and can miss or misread others. Check the filters and adjust if needed.": "Búsqueda simple por frases, no IA: conoce las búsquedas comunes (habitaciones, baños, precio, HOA, tipo de casa, ciudad, características populares) y puede pasar por alto o malinterpretar otras. Revise los filtros y ajústelos si hace falta.", "iToured was just updated, so the page reloaded to apply your search.": "iToured se acaba de actualizar, así que la página se recargó para aplicar su búsqueda.", "Searching for:": "Buscando:", "Couldn't apply:": "No se pudo aplicar:",
   "No homes matched everything, so these were left out:": "Ninguna casa cumplía todo, así que se omitió:",
   "iToured can't search by who lives in an area or by how safe it is. Try home features, price and location instead.":
@@ -430,6 +430,8 @@ export const PATTERNS = [
   [/^Est\. (\$[\d,]+)\/mo$/, "Est. $1/mes"],
   [/^Est\. (\$[\d,]+)\+\/mo$/, "Est. $1+/mes"],
   [/^Loading all ([\d,]+) homes…$/, "Cargando las $1 casas…"],
+  [/^Showing ([\d,]+) of ([\d,]+) homes$/, "Mostrando $1 de $2 casas"],
+  [/^([\d,]+) of the first ([\d,]+) homes$/, "$1 de las primeras $2 casas"],
   [/^The listing gives ([\d,]+) sqft of living area for (\d+) bedrooms?, which looks too small\.$/, (m, a, b) => `El anuncio indica ${a} pies² de área habitable para ${b} habitaci${b === "1" ? "ón" : "ones"}, lo que parece muy poco.`],
   [/^The listing gives ([\d,]+) sqft of living area, which looks too small\.$/, "El anuncio indica $1 pies² de área habitable, lo que parece muy poco."],
   [/^The listing says it was built in (\d+)\.$/, "El anuncio dice que se construyó en $1."],

@@ -231,8 +231,11 @@ function seededSamples() {
   }));
 }
 
+// Samples are for the local demo only: on the real site, when the review service doesn't answer, there are none.
+const LOCAL = /^(localhost|127\.0\.0\.1|\[::1\]|)$/.test(globalThis.location?.hostname || "");
 function allReviews() {
   if (remote) return reviewCache;
+  if (!LOCAL) return read(KEYS.reviews, []).filter((r) => !r.sample);
   let rows = read(KEYS.reviews, null);
   if (!rows) { rows = seededSamples(); write(KEYS.reviews, rows); }
   return rows;

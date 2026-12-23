@@ -111,8 +111,11 @@ const S = {
 /* ---------------- boot ---------------- */
 init().catch((e) => {
   console.error(e);
+  // A listing page keeps the summary the server wrote (no homes to show, so nothing better to put there).
+  if (document.querySelector("#seoListing.seo-full")) return;
   $("#feedBanner").hidden = true; $("#resultCount").textContent = "";
-  $("#cards").innerHTML = `<div class="empty"><h2>Couldn't load listings</h2><p>${esc(e.message)}. If you opened index.html directly, serve the folder instead (e.g. <code>npx serve .</code>).</p></div>`;
+  $("#cards").innerHTML = `<div class="empty"><h2>Homes aren't loading right now</h2><p>Check your connection, then try again.</p><p><button class="btn" type="button" id="loadAgain">Try again</button></p><p><a href="/fl">Homes by city</a></p></div>`;
+  $("#loadAgain").addEventListener("click", () => location.reload());
 });
 
 async function init() {
@@ -147,6 +150,7 @@ async function init() {
   if (payRateInput) payRateInput.placeholder = String(PAY_DEFAULTS.rate);
   S.user = store.getUser();
   S.summaries = store.getReviewSummaries(S.listings);
+  document.querySelector("#seoListing.seo-full")?.remove(); // the server's summary makes way for the app (route() draws the home before the next paint)
   applyFeed(feed);
   buildControls();
   initMap();
@@ -198,6 +202,7 @@ function applyFull(full) {
   if (!S.partial) return;
   const refit = starterShown() && S.starter.untouched; // the first homes framed the map; now frame every match, unless the visitor moved it
   S.partial = false;
+  S.onlyFirst = !full; // the full file didn't come: the count says these are the first homes only
   if (full) applyFeed(full.feed);
   S.summaries = store.getReviewSummaries(S.listings);
   buildCountyFilters();
@@ -2117,6 +2122,7 @@ function renderResults({ fitMap = false } = {}) {
   // The one-line pitch: on the default search only (a visitor from an ad sees what iToured is for).
   { const pitch = $("#listPitch"); if (pitch) pitch.hidden = filtersActive(S.f); }
   if (ready) $("#resultCount").textContent = `${fmtN(S.starter.matched)} home${S.starter.matched === 1 ? "" : "s"}`;
+  else if (S.onlyFirst && S.feed.total > S.listings.length) $("#resultCount").textContent = filtersActive(S.f) ? `${fmtN(rows.length)} of the first ${fmtN(S.listings.length)} homes` : `Showing ${fmtN(rows.length)} of ${fmtN(S.feed.total)} homes`;
   else if (S.partial) $("#resultCount").textContent = S.feed.total ? `Loading all ${fmtN(S.feed.total)} homes…` : "Loading all homes…";
   // A search that starts with a number is an address (or a house number being typed): "9936 homes for sale" read as a count.
   $("#listTitle").textContent = S.f.q ? (/^\d/.test(S.f.q.trim()) ? `Homes matching "${S.f.q.trim()}"` : `${titleCase(S.f.q)} homes for sale`)

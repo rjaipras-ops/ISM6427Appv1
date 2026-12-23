@@ -1,0 +1,34 @@
+# A plain file, not server code, so crawlers can always read it (Google stops visiting when it can't).
+# The preview site gets its own "keep out" copy: scripts/preview.sh.
+# Search engines and the bots that look things up when someone asks an assistant fall under "*".
+User-agent: *
+Allow: /
+Disallow: /api/
+# The small, shared file with the first homes, so the home page shows homes in search engines.
+Allow: /api/idx/starter$
+
+# SEO tool crawlers: no visitors come from them, and each listing page they open costs server time.
+User-agent: MJ12bot
+User-agent: AhrefsBot
+User-agent: SemrushBot
+User-agent: DotBot
+User-agent: BLEXBot
+User-agent: DataForSeoBot
+User-agent: serpstatbot
+User-agent: Barkrowler
+User-agent: PetalBot
+User-agent: Bytespider
+Disallow: /
+
+# AI training crawlers: welcome on the pages about iToured, kept off the MLS listing pages.
+User-agent: GPTBot
+User-agent: ClaudeBot
+User-agent: CCBot
+User-agent: Google-Extended
+User-agent: Applebot-Extended
+User-agent: meta-externalagent
+User-agent: Amazonbot
+Disallow: /api/
+Disallow: /homes/
+
+Sitemap: https://itoured.com/sitemap.xml

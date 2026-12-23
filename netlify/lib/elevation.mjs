@@ -29,6 +29,9 @@ async function openTopo(lat, lng) {
   return { feet: m * M_TO_FT, source: "USGS National Elevation Dataset (10 m), via Open Topo Data", resolutionM: 10 };
 }
 
+/** The elevation someone already looked up for this point, or null (no outside request). */
+export const savedElevation = (lat, lng) => getJSON(`elev/${round5(lat)},${round5(lng)}`).catch(() => null);
+
 /** { feet, source, resolutionM, datum } or null. */
 export async function elevationAt(lat, lng) {
   lat = round5(lat); lng = round5(lng);

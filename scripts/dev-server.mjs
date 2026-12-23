@@ -36,7 +36,6 @@ import leadFn from "../netlify/functions/lead.mjs";
 import adminReportsFn from "../netlify/functions/admin-reports.mjs";
 import teamFn from "../netlify/functions/team.mjs";
 import sitemap from "../netlify/functions/sitemap.mjs";
-import robots from "../netlify/functions/robots.mjs";
 import sitemapPart from "../netlify/functions/sitemap-part.mjs";
 import reviewAction from "../netlify/functions/review-action.mjs";
 import adminReviews from "../netlify/functions/admin-reviews.mjs";
@@ -53,11 +52,12 @@ import adminMarket from "../netlify/functions/admin-market.mjs";
 import assistantFn from "../netlify/functions/assistant.mjs";
 import schoolsFn from "../netlify/functions/schools.mjs";
 import floodFn from "../netlify/functions/flood.mjs";
+import placesFn from "../netlify/functions/places.mjs";
 import submissionCreated from "../netlify/functions/submission-created.mjs";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
 const PORT = Number(process.env.PORT || 8888);
-const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".mjs": "text/javascript", ".css": "text/css",
+const TYPES = { ".html": "text/html; charset=utf-8", ".txt": "text/plain; charset=utf-8", ".js": "text/javascript", ".mjs": "text/javascript", ".css": "text/css",
   ".json": "application/json", ".svg": "image/svg+xml", ".png": "image/png", ".jpg": "image/jpeg", ".ico": "image/x-icon", ".webmanifest": "application/manifest+json" };
 const BLOCKED = /^\/(netlify|scripts|node_modules|\.idx-cache|\.env|\.git)(\/|$)/;
 
@@ -74,7 +74,6 @@ const routes = [
   [/^\/fl(\/.*)?$/, seoCity],
   [/^\/reviews\/.+$/, seoReviews],
   [/^\/sitemap\.xml$/, sitemap],
-  [/^\/robots\.txt$/, robots],
   [/^\/sitemaps\/\d+\.xml$/, sitemapPart],
   [/^\/api\/search\/ai$/, aiSearchFn],
   [/^\/api\/insights$/, insightsFn],
@@ -100,6 +99,7 @@ const routes = [
   [/^\/api\/assistant$/, assistantFn],
   [/^\/api\/schools$/, schoolsFn],
   [/^\/api\/flood$/, floodFn],
+  [/^\/api\/places$/, placesFn],
   [/^\/api\/records\/upload$/, recordsUpload],
   [/^\/api\/rates$/, ratesFn],
   [/^\/api\/elevation$/, elevationFn],
