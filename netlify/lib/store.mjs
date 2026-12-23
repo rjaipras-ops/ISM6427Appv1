@@ -91,14 +91,13 @@ export async function changeOnce(b, key, change, tries = 12) {
     if (next !== undefined) await b.set(key, next);
     return next === undefined ? was : next;
   }
-  let last = null, same = 0;
+  let last, same = 0;
   for (let i = 0; i < tries; i++) {
-    const was = await b.read(key), next = await change(was.value === null ? null : structuredClone(was.value));
+    const was = await b.read(key), next = await change(was.value);
     if (next === undefined) return was.value;
     // Refused three times although nobody changed it: the version check itself isn't working. Better saved than lost.
-    const text = JSON.stringify(was.value);
-    same = last !== null && text === last ? same + 1 : 0;
-    last = text;
+    same = i > 0 && was.etag === last ? same + 1 : 0;
+    last = was.etag;
     if (same >= 3) { console.warn("[store] version check refused; saved without it:", key.split("/")[0]); await b.set(key, next); return next; }
     if (await b.setIf(key, next, was)) return next;
     await new Promise((r) => setTimeout(r, 20 + Math.random() * 60 * (i + 1)));
