@@ -2,11 +2,11 @@
 // homes it simply hasn't seen yet, hidden addresses stay hidden, and tour requests don't get lost or kept for ever.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync } from "node:fs";
+import { createServer } from "node:http";
+import { mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { getStore } from "@netlify/blobs";
-import { BlobsServer } from "@netlify/blobs/server";
 
 process.env.IDX_CACHE_DIR = mkdtempSync(join(tmpdir(), "audit-"));
 process.env.SPARK_API_BEARER_TOKEN = "x"; process.env.SPARK_API_BASE_URL = "http://mls.test/Reso/OData";
@@ -45,26 +45,37 @@ test("saved at the same moment: every review, vote, note and saved home is kept"
 });
 
 test("the same with Netlify's own storage library, from separate functions", async () => {
-  const token = "t", server = new BlobsServer({ directory: mkdtempSync(join(tmpdir(), "blobs-")), token });
-  // The real storage checks the version and saves in one step; this stand-in needs saves one at a time for that.
-  const put = server.put.bind(server);
-  let turn = Promise.resolve();
-  server.put = (req) => (turn = turn.then(() => put(req)));
-  const { port } = await server.start();
-  const opts = { name: "idx", token, siteID: "site", edgeURL: `http://localhost:${port}` };
-  // (What store.mjs does on Netlify; the test server has no "strong" reads.)
-  const s = () => getStore(opts);
-  const src = await (await import("node:fs/promises")).readFile(new URL("../netlify/lib/store.mjs", import.meta.url), "utf8");
-  const b = new Function("s", `return { ${src.slice(src.indexOf("get: (k) => s()"), src.indexOf("        };\n      }\n      const dir"))} }`)(s);
+  // A stand-in for the storage service: like the real one, every entry has a version tag and the check and the save are
+  // one step. (Netlify's own local server sends no tags when reading, so it can't be used for this.)
+  const files = new Map();
+  let n = 0, tags = true, refused = 0;
+  const server = createServer(async (req, res) => {
+    const key = decodeURIComponent(new URL(req.url, "http://x").pathname.split("/").slice(3).join("/")), have = files.get(key);
+    if (req.method === "GET") { res.writeHead(have ? 200 : 404, have && tags ? { etag: have.tag } : {}); res.end(have?.text); return; }
+    let text = ""; for await (const c of req) text += c;
+    const now = files.get(key);
+    if ((req.headers["if-none-match"] === "*" && now) || (req.headers["if-match"] && req.headers["if-match"] !== now?.tag)) { refused++; res.writeHead(412).end(); return; }
+    const tag = `"v${++n}"`;
+    files.set(key, { text, tag }); res.writeHead(200, { etag: tag }).end();
+  });
+  await new Promise((r) => server.listen(0, r));
+  const s = () => getStore({ name: "idx", token: "t", siteID: "site", edgeURL: `http://localhost:${server.address().port}` });
+  const src = readFileSync(new URL("../netlify/lib/store.mjs", import.meta.url), "utf8"); // the very code used on Netlify
+  const netlify = new Function("s", `return { ${src.slice(src.indexOf("get: (k) => s()"), src.indexOf("        };\n      }\n      const dir"))} }`), b = netlify(s);
+  // The library calls a server error a success (no version tag comes back): the visitor mustn't be told "posted".
+  const failing = netlify(() => ({ setJSON: async () => ({ modified: true, etag: "" }), get: async () => ["old"], getWithMetadata: async () => ({ data: ["old"], etag: "e" }) }));
+  await assert.rejects(S.changeOnce(failing, "reviews/all", (rows) => [...rows, "new"]), /Couldn't save/);
   try {
-    await Promise.all(Array.from({ length: 6 }, (_, i) => S.changeOnce(b, "reviews/all", (rows) => [...(rows || []), i])));
+    const add = (i) => S.changeOnce(b, "reviews/all", (rows) => [...(rows || []), i]);
+    await Promise.all([0, 1, 2, 3, 4, 5].map(add));
     assert.deepEqual((await b.get("reviews/all")).sort(), [0, 1, 2, 3, 4, 5]);
-    assert.equal(await b.setIf("reviews/all", ["old"], { etag: '"stale"' }), false);
-    assert.deepEqual(await b.list("reviews/"), ["reviews/all"]);
-    // Nothing to change: nothing is written.
-    await S.changeOnce(b, "none", () => undefined);
-    assert.equal(await b.get("none"), null);
-  } finally { await server.stop(); }
+    assert.ok(refused > 0); // they really did run into each other
+    await S.changeOnce(b, "none", () => undefined); // nothing to change: nothing is written
+    assert.equal(files.has("none"), false);
+    tags = false; // an answer without its version tag still saves
+    await add(6);
+    assert.equal((await b.get("reviews/all")).length, 7);
+  } finally { server.closeAllConnections(); server.close(); }
 });
 
 test("a version check that never works doesn't stop anyone from saving", async () => {

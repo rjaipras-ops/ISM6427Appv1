@@ -121,10 +121,15 @@ export async function sessionCookie(req, user) {
 }
 export const clearCookie = (req) => `${COOKIE}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0${secureFlag(req)}`;
 
-/** The signed-in user for this request, or null. */
+/**
+ * The signed-in user for this request, or null. The page says who it thinks is signed in (js/store.js): when that is
+ * someone else (a sign-out that didn't get through, another account in another tab), it is nobody, so one person's
+ * saved homes and notes never land on another's account.
+ */
 export async function sessionUser(req) {
   try {
-    const p = await unsign(readCookie(req, COOKIE));
+    const p = await unsign(readCookie(req, COOKIE)), as = req.headers.get("x-itoured-user");
+    if (p && as && as !== p.id) return null;
     return p ? { id: p.id, displayName: p.n, email: p.e, picture: p.p } : null;
   } catch { return null; }
 }

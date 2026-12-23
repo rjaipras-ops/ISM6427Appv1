@@ -6,13 +6,14 @@ import { decodeIndex } from "./decode.js";
 import { checkLot } from "./lotsize.js";
 import { PHRASE_FILTERS, MOTIVATED_PHRASES } from "./filters.js";
 import { withoutTracking } from "./visits.js";
+import { SITE } from "./config.js";
 //
 // Everything the UI needs from a backend goes through this file, so swapping
 // the browser-only demo for real auth + a database (Supabase, Firebase,
 // Netlify Identity + Functions, etc.) only means re-implementing these
 // functions. See db/schema.sql for the matching tables.
 //
-// Demo behaviour: the "session", reviews and saved homes live in localStorage,
+// Demo behaviour (only on a developer's own computer): the "session", reviews and saved homes live in localStorage,
 // so they exist only in the current browser.
 
 const KEYS = {
@@ -21,6 +22,8 @@ const KEYS = {
   saved: "toured.saved",
   savedSearches: "toured.savedSearches",
   helpful: "toured.helpful",
+  draft: "toured.reviewDraft", // js/app.js
+  signedOut: "toured.signedOut", // a sign-out the server hasn't confirmed yet
 };
 
 export const RATING_CATEGORIES = [
@@ -59,9 +62,12 @@ const uid = () => (crypto.randomUUID ? crypto.randomUUID() : String(Date.now()) 
 /* ---------------- Auth ---------------- */
 // On the real site (Netlify Functions available) sign-in is "Sign in with Google": Google's button
 // gives the browser an ID token, /api/auth/google verifies it and sets an HttpOnly session cookie,
-// and reviews are stored on the server. If the API isn't there (plain static hosting), everything
-// falls back to the original browser-only demo (localStorage).
-let remote = false;      // true once /api/reviews answered
+// and reviews are stored on the server. Only on a developer's own computer, when the API isn't there, everything
+// falls back to the original browser-only demo (localStorage). On the real site a service that doesn't answer is asked
+// again; nothing is ever "posted" to the browser only (that lost reviews until Dec 23, 2026: see strandedReviews).
+const LOCAL = /^(localhost|127\.0\.0\.1|\[::1\]|)$/.test(globalThis.location?.hostname || "");
+let remote = !LOCAL;     // the server keeps everything; false = the demo
+const have = { cfg: false, me: false, reviews: false }; // what the server has told us so far
 let remoteUser = null;   // { id, displayName, email, picture } from the session
 let reviewCache = [];    // all reviews, loaded once at startup
 let authCfg = { googleClientId: null, devLogin: false };
@@ -71,30 +77,73 @@ const listeners = new Set();
 export function onAuthChange(fn) { listeners.add(fn); return () => listeners.delete(fn); }
 const emit = () => listeners.forEach((fn) => fn(getUser()));
 
+// Every request says who this page thinks is signed in; if the session is somebody else's by now (another tab), the
+// server treats it as nobody's (netlify/lib/auth.mjs), so accounts never mix.
+const signedOutHere = () => Boolean(read(KEYS.signedOut, null));
+const asUser = () => { const id = remote && (remoteUser?.id || (signedOutHere() ? "none" : null)); return id ? { "X-iToured-User": id } : {}; };
 async function api(path, opts = {}) {
+  const account = !path.startsWith("/api/auth/");
   const res = await fetch(path, {
     credentials: "same-origin",
     ...opts,
-    headers: { Accept: "application/json", ...(opts.body ? { "Content-Type": "application/json" } : {}), ...(opts.headers || {}) },
+    headers: { Accept: "application/json", ...(account ? asUser() : {}), ...(opts.body ? { "Content-Type": "application/json" } : {}), ...(opts.headers || {}) },
   });
   const ct = res.headers.get("content-type") || "";
   const data = ct.includes("json") ? await res.json() : null;
-  if (!data) throw new Error(`API unavailable (${res.status})`);
+  if (res.status === 401 && account && remoteUser) whoIsIt();
+  if (!data) throw Object.assign(new Error(`API unavailable (${res.status})`), { status: res.status });
   if (!res.ok) throw Object.assign(new Error(data.error || `Request failed (${res.status})`), { errors: data.errors, status: res.status });
   return data;
 }
 
+const setReviews = (rv) => { reviewCache = rv.reviews || []; serverReviewsDisabled = rv.reviewsDisabled || []; have.reviews = true; };
+/** Has the server answered everything the page needs (sign-in settings, who is signed in, the reviews)? */
+export const serviceReady = () => have.cfg && have.me && have.reviews;
+/** Can people sign in (or are they, already)? */
+export const authReady = () => !remote || (have.cfg && have.me);
+export const reviewsLoaded = () => !remote || have.reviews;
+let connecting = null;
+/** Asks the server for whatever it hasn't told us yet. True when nothing is missing. */
+function ask() {
+  connecting ||= (async () => {
+    const get = (path) => api(path, { signal: AbortSignal.timeout(10000) });
+    if (signedOutHere()) await finishSignOut(); // first: the last sign-out never reached the server
+    await Promise.allSettled([
+      have.cfg || get("/api/auth/config").then((c) => { authCfg = c; have.cfg = true; }),
+      have.me || signedOutHere() || get("/api/auth/me").then((m) => { remoteUser = m.user; have.me = true; }),
+      have.reviews || get("/api/reviews").then(setReviews),
+    ]);
+    return serviceReady();
+  })().finally(() => { connecting = null; });
+  return connecting;
+}
+/** Tries again when the service didn't answer at first, and tells the page when something new came in. */
+export async function connect() {
+  if (serviceReady()) return true;
+  const before = JSON.stringify([have, remoteUser?.id]);
+  const ok = await ask();
+  if (JSON.stringify([have, remoteUser?.id]) !== before) emit();
+  return ok;
+}
+let retrying = false;
+async function keepTrying() {
+  if (retrying) return;
+  retrying = true;
+  for (const s of [2, 5, 15, 30, 60, 120, 300]) {
+    await new Promise((r) => { const t = setTimeout(r, s * 1000); t?.unref?.(); });
+    if (await connect()) break;
+  }
+  retrying = false;
+}
+globalThis.addEventListener?.("online", () => { if (remote && !serviceReady()) connect(); });
+
 /** Loads the session and all reviews from the server. Call once before rendering. */
 export async function initBackend() {
-  try {
-    const [cfg, me, rv] = await Promise.all([api("/api/auth/config"), api("/api/auth/me"), api("/api/reviews")]);
-    authCfg = cfg;
-    remoteUser = me.user;
-    reviewCache = rv.reviews || [];
-    serverReviewsDisabled = rv.reviewsDisabled || [];
-    remote = true;
-  } catch {
-    remote = false; // demo mode
+  const ok = await ask();
+  if (LOCAL) remote = ok; // a developer's computer without the API: the demo
+  else {
+    try { localStorage.removeItem(KEYS.user); } catch { /* blocked */ } // a "sign-in" the old fallback made up
+    if (!ok) keepTrying();
   }
   return { remote };
 }
@@ -103,7 +152,22 @@ export const isRemote = () => remote;
 /** Listing keys / MLS numbers with reviews turned off (seller opt-outs, set on the admin page). */
 export const getReviewsDisabled = () => serverReviewsDisabled;
 async function refreshMe() { try { remoteUser = (await api("/api/auth/me")).user || remoteUser; } catch { /* keep */ } }
-async function reloadReviews() { try { const rv = await api("/api/reviews"); reviewCache = rv.reviews || []; serverReviewsDisabled = rv.reviewsDisabled || []; } catch { /* keep */ } }
+async function reloadReviews() { try { setReviews(await api("/api/reviews")); } catch { /* keep */ } }
+/** The server doesn't know this person any more (signed out or in as someone else in another tab, or it ran out). */
+let checkingWho = null;
+function whoIsIt() {
+  checkingWho ||= api("/api/auth/me").then(({ user }) => {
+    if (user?.id === remoteUser?.id) return;
+    forgetAccount();
+    remoteUser = user || null;
+    emit();
+  }).catch(() => {}).finally(() => { checkingWho = null; });
+}
+function signedInAs(user) {
+  try { localStorage.removeItem(KEYS.signedOut); } catch { /* blocked */ }
+  remoteUser = user;
+  have.me = true;
+}
 export const authConfig = () => authCfg;
 
 export function getUser() { return remote ? remoteUser : read(KEYS.user, null); }
@@ -115,7 +179,7 @@ export function takeNewAccount() { const v = newAccount; newAccount = false; ret
 export async function signInWithGoogle(credential) {
   const { user, created } = await api("/api/auth/google", { method: "POST", body: JSON.stringify({ credential }) });
   newAccount = !!created;
-  remoteUser = user;
+  signedInAs(user);
   await Promise.all([refreshMe(), reloadReviews()]); // admin flag + the user's own pending reviews
   emit();
   return user;
@@ -126,7 +190,7 @@ export async function signIn({ displayName, email }) {
   if (remote) {
     const { user, created } = await api("/api/auth/dev", { method: "POST", body: JSON.stringify({ name: displayName, email }) });
     newAccount = !!created;
-    remoteUser = user;
+    signedInAs(user);
     await Promise.all([refreshMe(), reloadReviews()]);
     emit();
     return user;
@@ -143,17 +207,42 @@ export async function signIn({ displayName, email }) {
   return user;
 }
 
+// What belongs to the account goes off this device with it: saved homes and searches (they're on the account), a review
+// someone was writing and which reviews they found helpful.
+function forgetAccount() {
+  for (const k of [KEYS.saved, KEYS.savedSearches, KEYS.helpful, KEYS.draft]) try { localStorage.removeItem(k); } catch { /* blocked */ }
+  reviewCache = reviewCache.filter((r) => isPublic(r));
+}
+/** Tells the server. Until it answers, this browser remembers it still has to, and acts signed out. */
+async function finishSignOut() {
+  for (let i = 0; i < 2; i++) {
+    try {
+      await api("/api/auth/logout", { method: "POST", signal: AbortSignal.timeout(6000) });
+      try { localStorage.removeItem(KEYS.signedOut); } catch { /* blocked */ }
+      have.me = true;
+      return true;
+    } catch { /* once more */ }
+  }
+  have.me = false;
+  return false;
+}
+/** False when the server couldn't be told (it is tried again by itself, also on the next visit). */
 export async function signOut() {
+  let done = true;
   if (remote) {
-    await forgetTours(); // private notes: sent to the account, then off this device
-    await api("/api/auth/logout", { method: "POST" }).catch(() => {});
+    // Private notes and saves: sent to the account, then off this device.
+    await Promise.all([forgetTours(), Promise.race([syncSaved(), new Promise((r) => setTimeout(r, 4000))])]);
+    write(KEYS.signedOut, Date.now());
     remoteUser = null;
-    write(KEYS.saved, []); // they're kept on the account; don't leave them on a shared device
+    forgetAccount();
+    done = await finishSignOut();
+    if (done) await reloadReviews(); else keepTrying();
     try { window.google?.accounts?.id?.disableAutoSelect(); } catch { /* ignore */ }
   } else {
     try { localStorage.removeItem(KEYS.user); } catch { /* ignore */ }
   }
   emit();
+  return done;
 }
 
 /* ---------------- Reviews ---------------- */
@@ -227,14 +316,44 @@ function seededSamples() {
   }));
 }
 
+const isPublic = (r) => (!r.status || r.status === "published") && !r.turnedOff;
 // Samples are for the local demo only: on the real site, when the review service doesn't answer, there are none.
-const LOCAL = /^(localhost|127\.0\.0\.1|\[::1\]|)$/.test(globalThis.location?.hostname || "");
 function allReviews() {
-  if (remote) return reviewCache;
-  if (!LOCAL) return read(KEYS.reviews, []).filter((r) => !r.sample);
+  if (remote) return reviewCache.filter((r) => isPublic(r) || r.userId === remoteUser?.id); // unpublished ones: only their author
   let rows = read(KEYS.reviews, null);
   if (!rows) { rows = seededSamples(); write(KEYS.reviews, rows); }
   return rows;
+}
+
+/**
+ * Until Dec 23, 2026 a review written while the service wasn't answering went into this browser only, with a "posted"
+ * message. These are the ones still here, to offer to post them for real.
+ */
+export function strandedReviews() {
+  if (LOCAL) return [];
+  const a = read(KEYS.reviews, []);
+  return (Array.isArray(a) ? a : []).filter((r) => r && !r.sample && r.id && r.listingId && r.address && r.title && Date.parse(r.tour?.date) > Date.now() - 364 * 864e5);
+}
+export function dropStranded(id) {
+  if (LOCAL) return;
+  const left = strandedReviews().filter((r) => r.id !== id);
+  if (left.length) write(KEYS.reviews, left); else try { localStorage.removeItem(KEYS.reviews); } catch { /* blocked */ }
+}
+
+/** Reviews turned off for a home (seller request): the site settings file and the admin page's list. Entries can be a
+ *  listing key, an MLS number or a street address with ZIP (matches every listing of it). */
+let offMemo = { from: null, set: new Set() };
+function offSet() {
+  if (offMemo.from !== serverReviewsDisabled) {
+    const set = new Set();
+    for (const e of [...(SITE.reviewsDisabled || []), ...serverReviewsDisabled]) { set.add(e); const k = homeKey(e); if (k) set.add(k); }
+    offMemo = { from: serverReviewsDisabled, set };
+  }
+  return offMemo.set;
+}
+export function reviewsOffFor(key, mls, hk) {
+  const off = offSet();
+  return off.has(key) || (mls ? off.has(mls) : false) || (hk ? off.has(hk) : false);
 }
 
 export function getReviews(listingId) {
@@ -281,7 +400,7 @@ export function getReviewSummaries(listings = []) {
   };
   const blank = () => ({ count: 0, sum: 0, cats: {}, concerns: {}, positives: {} });
   for (const r of allReviews()) {
-    if (r.status && r.status !== "published") continue;
+    if (!isPublic(r)) continue;
     add((out[r.listingId] ||= blank()), r);
     const hk = reviewHomeKey(r);
     if (hk) add((byHome[hk] ||= blank()), r);
@@ -296,7 +415,9 @@ export function getReviewSummaries(listings = []) {
     }
   }
   // The seller said no to reviews on these listings (MLS opt-out): no rating anywhere for them.
-  for (const l of listings) if (l.CommentsOff) delete out[l.ListingId];
+  const off = offSet().size > 0; // (and the same for homes whose reviews the owner turned off for a seller)
+  for (const l of listings) if (l.CommentsOff || (off && out[l.ListingId] && reviewsOffFor(l.ListingId, l.MlsNumber, homeKeyOf(l)))) delete out[l.ListingId];
+  if (off) for (const k of Object.keys(out)) if (reviewsOffFor(k)) delete out[k];
   for (const s of new Set([...Object.values(out), ...Object.values(byHome)])) {
     s.avg = s.sum / s.count;
     for (const k of Object.keys(s.cats)) s.cats[k] = s.cats[k].sum / s.cats[k].n;
@@ -323,11 +444,20 @@ export function validateReview(input, { listing, user, editing = null }) {
   return errors;
 }
 
+// Posting or editing a review: says plainly when it did not get through.
+async function sent(path, opts) {
+  try { return await api(path, { signal: AbortSignal.timeout(25000), ...opts }); }
+  catch (e) {
+    if (e.status === 401) throw new Error("You're no longer signed in, so this wasn't posted. Post it again to sign in.");
+    if (!e.status || e.status >= 500) throw new Error("This wasn't posted: we couldn't reach the server. What you wrote is still here. Please try again in a minute.");
+    throw e;
+  }
+}
 export async function addReview(input, { listing, user }) {
   const errors = validateReview(input, { listing, user });
   if (errors.length) throw Object.assign(new Error(errors[0]), { errors });
   if (remote) {
-    const { review, held, heldReasons } = await api("/api/reviews", {
+    const { review, held, heldReasons } = await sent("/api/reviews", {
       method: "POST",
       body: JSON.stringify({ ...input, listingId: listing.ListingId, mlsNumber: listing.MlsNumber || null, address: listing.UnparsedAddress || null, postalCode: listing.PostalCode || null, propertyType: listing.PropertyType || null }),
     });
@@ -375,7 +505,7 @@ export async function updateReview(id, input, { listing, user }) {
   const errors = validateReview(input, { listing, user, editing: id });
   if (errors.length) throw Object.assign(new Error(errors[0]), { errors });
   if (remote) {
-    const { review, held, heldReasons } = await api(`/api/reviews/${encodeURIComponent(id)}/edit`, { method: "POST", body: JSON.stringify(input) });
+    const { review, held, heldReasons } = await sent(`/api/reviews/${encodeURIComponent(id)}/edit`, { method: "POST", body: JSON.stringify(input) });
     reviewCache = reviewCache.map((x) => (x.id === id ? review : x));
     return Object.assign(review, { held: !!held, heldReasons: heldReasons || [] });
   }
@@ -476,8 +606,10 @@ export function toggleSaved(listingId) {
 /** Signed in: saves made in this browser join the account's, and the account's come back here. */
 export async function syncSaved() {
   if (!remote || !remoteUser) return getSaved();
+  const who = remoteUser.id;
   try {
     const { ids, searches } = await api("/api/saved", { method: "POST", body: JSON.stringify({ add: [...getSaved()], addSearches: getSavedSearches() }) });
+    if (remoteUser?.id !== who) return getSaved(); // signed out meanwhile: not on this device any more
     write(KEYS.saved, ids);
     if (Array.isArray(searches)) write(KEYS.savedSearches, searches);
   } catch { /* keep this browser's list */ }
@@ -513,6 +645,8 @@ function writeTours(d, k = toursKey()) {
 }
 export const getTours = () => readTours().rows.filter((t) => !t.gone);
 export const getTour = (id) => getTours().find((t) => t.id === id) || null;
+/** Was this home taken off My tours (here or on another device) after `since`? */
+export const tourGoneSince = (id, since) => readTours().rows.some((t) => t.id === id && t.gone && t.at >= since);
 /** Saves one entry ({ id, gone: true } removes it). Returns false when this browser couldn't store it. */
 export function putTour(tour) {
   const d = readTours(), before = d.rows.find((t) => t.id === tour.id);
@@ -558,7 +692,7 @@ async function forgetTours() {
 /** Turns a recording into text (signed-in users; netlify/lib/voice.mjs). The recording isn't kept. */
 export async function voiceToText(blob) {
   let res;
-  try { res = await fetch("/api/journal/voice", { method: "POST", headers: { "Content-Type": blob.type.split(";")[0] || "audio/webm" }, body: blob }); }
+  try { res = await fetch("/api/journal/voice", { method: "POST", headers: { "Content-Type": blob.type.split(";")[0] || "audio/webm", ...asUser() }, body: blob }); }
   catch { throw new Error("No connection. Your recording is still here: try again when you're back online."); }
   const data = await res.json().catch(() => null);
   if (!res.ok || !data?.text) throw Object.assign(new Error(data?.error || "Couldn't turn that into text. Please try again."), { status: res.status });

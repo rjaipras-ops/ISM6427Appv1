@@ -10,7 +10,8 @@ export default async (req) => {
     const [user, rows, settings] = await Promise.all([sessionUser(req), allReviews(), getSettings()]);
     // Reviews waiting for a listing to end: read the index only when there are some (null on failure keeps them hidden).
     const index = rows.some((r) => r.waitFor) ? await readIndex().catch(() => null) : null;
-    return json({ reviews: visibleTo(rows, user, index, offList(settings)).map((r) => publicReview(r, user, index)), reviewsDisabled: settings.reviewsDisabled });
+    const off = offList(settings);
+    return json({ reviews: visibleTo(rows, user, index, off).map((r) => publicReview(r, user, index, off)), reviewsDisabled: settings.reviewsDisabled });
   }
   if (req.method !== "POST") return json({ error: "Method not allowed" }, { status: 405 });
   if (!sameOrigin(req)) return json({ error: "Forbidden" }, { status: 403 });

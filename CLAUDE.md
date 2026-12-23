@@ -52,6 +52,16 @@ own phone before a batch goes live.
    Voice: the recording goes to Groq (whisper-large-v3-turbo) and is never stored; signed-in only; 25 a day per person, 200 a day in
    all (VOICE_PER_USER, VOICE_DAILY_LIMIT). It needs GROQ_API_KEY in Netlify, and the button stays hidden without it. Tested only with
    a stand-in for Groq: try a real recording on the preview (iPhone and Android) before deploying. Admin > Search insights shows it.
+3. The 12 findings of the outside code audit (owner, Dec 23: "Fix all 12"), tests in tests/audit-server.test.mjs and
+   tests/audit-account.test.mjs. The demo mode exists only on localhost now: on the site a service that doesn't answer is asked
+   again (js/store.js connect), a review that didn't get through says so and stays in the form, and reviews stranded in a browser
+   are offered for posting (#stranded). Several people saving at once: updateJSON in netlify/lib/store.mjs (never getJSON + setJSON
+   for shared data). Sign-out clears saved searches, draft and votes, and is finished later if the server didn't hear it; every
+   request says who the page thinks is signed in (X-iToured-User). Daily MLS check: starts over when its progress is missing, and
+   removing over 500 homes and 10% needs a second check an hour later. Hidden addresses: saved county records are not given
+   out. Review opt-outs apply on the server. Voice notes stay with their account and entry. Condo unit must match before tour notes go into
+   a review. Tour requests: kept to 20,000 (LEAD_MAX), missing ones put back on the list when Admin opens it. After the deploy, look for
+   "[store]" in Netlify's function logs: it must not appear (it means the version check isn't working).
 
 Not a site change (already active, no deploy needed): the daily site check on GitHub
 (.github/workflows/site-check.yml) runs the smoke test against itoured.com at 11:23 UTC, opens or updates a

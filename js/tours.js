@@ -1,7 +1,7 @@
 // The tour journal's screens ("My tours"): the notes window, voice notes, the list and the side-by-side comparison.
 // Loaded only when someone opens one of them (js/app.js), so it never slows the first page down.
 // The notes are private: js/store.js keeps them in this browser and on the account; rules in js/journal.js.
-import { DECISIONS, PASS_REASONS, NOTE_MAX, MAX_COMPARE, noteParts, reviewFrom } from "./journal.js";
+import { DECISIONS, PASS_REASONS, NOTE_MAX, MAX_COMPARE, noteParts, reviewFrom, voiceWanted } from "./journal.js";
 import { homeKey } from "./homekey.js";
 
 const REC_MAX_MS = 2 * 60e3;
@@ -83,6 +83,8 @@ export function setup(app) {
       if (!confirm(app.tr("Remove this home and its notes from My tours?"))) return;
       clearTimeout(saveTimer); saveTimer = 0;
       stopRecording({ discard: true });
+      removedAt.set(home.id, Date.now());
+      if (voice.failed?.home.id === home.id) voice.failed = null;
       store.putTour({ id: home.id, gone: true });
       cur.touched = true; cur.removed = true;
       modal.close(); toast("Removed from My tours");
@@ -112,8 +114,12 @@ export function setup(app) {
 
   /* ---------- voice notes ---------- */
   // One recording at a time. Its text goes to the home it was started for, even when the window is closed meanwhile.
-  let rec = null; // { home, base, recorder, stream, chunks, started, timer, discard }
-  let voice = { state: "idle", msg: "", failed: null }; // failed: { home, base, blob } to try again
+  // It belongs to the account it was recorded on and to that entry: signed out, or the home removed meanwhile, it's dropped.
+  const removedAt = new Map(); // home id -> when it was removed here
+  const stillWanted = (job) => voiceWanted(job, S.user?.id, removedAt.get(job.home.id)) && !store.tourGoneSince(job.home.id, job.at);
+  let working = null; // the recording being turned into text
+  let rec = null; // { who, at, home, base, recorder, stream, chunks, started, timer, discard }
+  let voice = { state: "idle", msg: "", failed: null }; // failed: { who, at, home, base, blob } to try again
   function recType() {
     for (const t of ["audio/webm;codecs=opus", "audio/mp4", "audio/webm", "audio/ogg;codecs=opus"]) if (window.MediaRecorder?.isTypeSupported?.(t)) return t;
     return null;
@@ -126,7 +132,7 @@ export function setup(app) {
       box.innerHTML = matchMedia("(pointer: coarse)").matches ? `<p class="tj-hint">Tip: tap the microphone on your keyboard to talk instead of typing.</p>` : "";
       return;
     }
-    const mine = voice.failed && voice.failed.home.id === cur?.home.id;
+    const mine = voice.failed && voice.failed.home.id === cur?.home.id && stillWanted(voice.failed);
     box.innerHTML = `
       ${voice.state === "recording" ? `<button class="tj-mic is-on" type="button" id="micBtn"><span class="tj-dot" aria-hidden="true"></span><span>Stop</span> <span id="micTime" translate="no">0:00</span></button>`
         : voice.state === "working" ? `<button class="tj-mic" type="button" disabled><span class="nl-spin" aria-hidden="true"></span><span>Writing down what you said…</span></button>`
@@ -142,25 +148,25 @@ export function setup(app) {
   async function startRecording() {
     if (!S.user) { if (saveTimer) save(); app.requireAuth(() => { $(".tj-keep", form)?.remove(); say("idle", "Signed in. Tap the button to record."); }, "Sign in to use voice notes. Your notes stay open behind this window."); return; }
     if (rec || !cur) return;
-    const home = cur.home;
+    const home = cur.home, who = S.user.id;
     let stream;
     try { stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } }); }
     catch (e) {
       say("idle", e.name === "NotFoundError" ? "No microphone found. Please type your note." : "The microphone is blocked. Allow it for itoured.com in your browser's settings, or type your note.", true);
       return;
     }
-    if (cur?.home.id !== home.id || rec) { stream.getTracks().forEach((t) => t.stop()); return; } // closed while the phone was asking
+    if (cur?.home.id !== home.id || rec || S.user?.id !== who) { stream.getTracks().forEach((t) => t.stop()); return; } // closed while the phone was asking
     let recorder;
     try { recorder = new MediaRecorder(stream, { mimeType: recType(), audioBitsPerSecond: 32000 }); }
     catch { stream.getTracks().forEach((t) => t.stop()); say("idle", "This browser can't record. Please type your note.", true); return; }
-    const r = rec = { home, base: cur.base, recorder, stream, chunks: [], started: Date.now(), discard: false };
+    const r = rec = { who, at: Date.now(), home, base: cur.base, recorder, stream, chunks: [], started: Date.now(), discard: false };
     recorder.ondataavailable = (e) => { if (e.data?.size) r.chunks.push(e.data); };
     recorder.onstop = () => {
       clearInterval(r.timer); r.stream.getTracks().forEach((t) => t.stop());
       if (rec === r) rec = null;
       if (r.discard) return say("idle");
       if (Date.now() - r.started < 700 || !r.chunks.length) return say("idle", "That was too short. Tap, talk, then tap Stop.", true);
-      write({ home, base: r.base, blob: new Blob(r.chunks, { type: recorder.mimeType || recType() }) });
+      write({ who, at: r.at, home, base: r.base, blob: new Blob(r.chunks, { type: recorder.mimeType || recType() }) });
     };
     stream.getAudioTracks()[0]?.addEventListener("ended", () => stopRecording()); // a phone call took the microphone
     recorder.start();
@@ -177,10 +183,17 @@ export function setup(app) {
     if (discard) rec.discard = true;
     if (rec.recorder.state !== "inactive") rec.recorder.stop();
   }
-  async function write({ home, base, blob }) {
+  function write(job) {
+    const p = turnIntoText(job).finally(() => { if (working === p) working = null; });
+    return (working = p);
+  }
+  async function turnIntoText(job) {
+    const { home, base, blob } = job;
+    if (!stillWanted(job)) return say("idle");
     say("working");
     try {
       const text = await store.voiceToText(blob);
+      if (!stillWanted(job)) return say("idle");
       app.step("voiceNote");
       const join = (note) => `${note.trimEnd()}${note.trim() ? "\n" : ""}${text}`.slice(0, NOTE_MAX);
       if (cur?.home.id === home.id) {
@@ -199,10 +212,23 @@ export function setup(app) {
         app.changed(home.id);
       }
     } catch (e) {
-      if (![413, 415, 422].includes(e.status)) voice.failed = { home, base, blob };
+      if (!stillWanted(job)) return say("idle");
+      if (![413, 415, 422].includes(e.status)) voice.failed = job;
       say("idle", e.message, true);
       if (cur?.home.id !== home.id) toast("Your voice note wasn't added. Open the home's notes to try again.");
     }
+  }
+
+  /** Before signing out: what was just said still gets written down, on this account (at most `ms`). */
+  async function finishVoice(ms = 12000) {
+    stopRecording();
+    await new Promise((r) => setTimeout(r, 50)); // the recorder hands over its last piece
+    if (working) await Promise.race([working, new Promise((r) => setTimeout(r, ms))]);
+  }
+  /** Someone else is signed in now (or nobody): nothing recorded before goes to them. */
+  function accountChanged() {
+    if (rec && rec.who !== S.user?.id) stopRecording({ discard: true });
+    if (voice.failed && voice.failed.who !== S.user?.id) { voice.failed = null; if (voice.state === "idle") say("idle"); }
   }
 
   /* ---------- "Help the next buyer?": choose what goes into a public review ---------- */
@@ -373,5 +399,5 @@ export function setup(app) {
     $("#compareModal").showModal(); $("#compareModal").scrollTop = 0;
   }
 
-  return { openNotes, openShare, renderPage, refresh: () => { if (page?.isConnected) renderPage(page); }, redrawVoice: drawVoice };
+  return { openNotes, openShare, renderPage, refresh: () => { if (page?.isConnected) renderPage(page); }, redrawVoice: drawVoice, finishVoice, accountChanged };
 }

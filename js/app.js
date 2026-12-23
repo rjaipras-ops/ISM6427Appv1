@@ -25,7 +25,7 @@ import { outreachEmail, FOLLOW_UP_DAYS } from "./outreach.js";
 import { share, SHARE_ICON, copyText } from "./share.js";
 import { startTranslating, setLang, isEs, LOCALE, translate } from "./i18n.js";
 import { parseSearch } from "./nlsearch.js";
-import { homeKey, homeSlug, reviewHomeKey } from "./homekey.js";
+import { homeKey, sameHome, homeSlug, reviewHomeKey } from "./homekey.js";
 import { satelliteThumb, satelliteMap, addParcelOutline } from "./imagery.js";
 import { carouselHTML, initCarousel, openLightbox } from "./gallery.js";
 import { startJourney, step, signal, homesShown, optOut, onStep, adClick, stepsSoFar, pageWithAd } from "./journey.js";
@@ -163,8 +163,13 @@ async function init() {
   initMap();
   renderAccount();
   renderBrokerage();
-  store.onAuthChange(async (u) => { S.user = u; if (u?.isAdmin) optOut(); renderAccount(); route(); if (u) syncTours(true); await syncSaves(); noteReviewerProgress(); });
+  store.onAuthChange(async (u) => {
+    if (u?.id !== S.user?.id) S.fromTours = null; // (notes someone was about to share)
+    S.user = u; S.summaries = store.getReviewSummaries(S.listings);
+    if (toursUI) toursUI.then((t) => t.accountChanged()).catch(() => {});
+    if (u?.isAdmin) optOut(); renderAccount(); route(); renderStranded(); if (u) syncTours(true); await syncSaves(); noteReviewerProgress(); });
   noteReviewerProgress();
+  renderStranded();
   syncSaves();
   wireEvents();
   syncControls();
@@ -1255,10 +1260,22 @@ function requireAuth(then, why = "") {
   $("#authStatus").textContent = "";
   $("#authWhy").textContent = why;
   $("#authWhy").hidden = !why;
+  $("#authModal").showModal();
+  showSignIn();
+}
+async function showSignIn() {
+  $("#authForm").hidden = store.isRemote() && !store.authConfig().devLogin;
+  if (!store.authReady()) { // the service didn't answer when the page loaded: ask again now
+    $("#authStatus").textContent = "One moment…";
+    await store.connect();
+    if (!$("#authModal").open) return;
+    if (S.user) { $("#authModal").close(); if (authThen) { const fn = authThen; authThen = null; fn(); } return; } // they were signed in all along
+    if (!store.authReady()) { $("#authStatus").textContent = "Sign-in isn't working right now. Please try again in a minute."; return; }
+    $("#authStatus").textContent = "";
+  }
   const cfg = store.authConfig();
   // Browser-only demo, or local testing: show the simple name/email form.
   $("#authForm").hidden = store.isRemote() && !cfg.devLogin;
-  $("#authModal").showModal();
   if (store.isRemote() && cfg.googleClientId) renderGoogleButton(cfg.googleClientId);
   else if (store.isRemote() && !cfg.devLogin) $("#authStatus").textContent = "Sign-in is being set up and will be available shortly.";
 }
@@ -1309,12 +1326,29 @@ async function renderGoogleButton(clientId) {
     $("#authStatus").textContent = err.message;
   }
 }
-// Reviews turned off for a home (seller request): site settings file + the admin page's list.
-// Entries can be a listing key, an MLS number or a street address with ZIP (matches every listing of it).
-function reviewsOffFor(key, mls, hk) {
-  const off = new Set();
-  for (const e of [...(SITE.reviewsDisabled || []), ...store.getReviewsDisabled()]) { off.add(e); const k = homeKey(e); if (k) off.add(k); }
-  return off.has(key) || (mls ? off.has(mls) : false) || (hk ? off.has(hk) : false);
+const reviewsOffFor = store.reviewsOffFor; // a seller asked for no reviews
+
+// Reviews that were never posted (js/store.js strandedReviews): say so, and offer to post them.
+let strandedClosed = false;
+function renderStranded() {
+  const el = $("#stranded"), r = !strandedClosed && store.strandedReviews()[0];
+  el.hidden = !r;
+  if (!r) return;
+  el.innerHTML = `<p><b>Your review wasn't posted.</b> <span>Something went wrong on our side when you reviewed this home:</span> <span translate="no">${esc(r.address)}</span></p>
+    <div><button class="btn" type="button" id="strandedPost">Check it and post</button><button class="linkbtn" type="button" id="strandedDrop">Delete it</button>
+    <button class="stranded-x" type="button" id="strandedClose" aria-label="Close">✕</button></div>`;
+  $("#strandedClose").onclick = () => { strandedClosed = true; el.hidden = true; };
+  $("#strandedDrop").onclick = () => { if (!confirm(translated("Delete this review? It was never posted."))) return; store.dropStranded(r.id); renderStranded(); };
+  $("#strandedPost").onclick = () => {
+    const l = S.byId.get(r.listingId), z = r.postalCode || homeKey(r.address)?.slice(-5) || null;
+    const { ratings = {}, observations, positives, positivesNote } = r;
+    openReviewForm({ ...(l || { ListingId: r.listingId, UnparsedAddress: r.address, StreetAddress: r.address.split(",")[0], PostalCode: z }), onReviewChange: route }, null, {
+      fields: { tourType: r.tour.type, tourDate: r.tour.date, title: r.title, body: r.body || "", pros: r.pros || "", cons: r.cons || "", match: r.match, worth: r.worth, tags: r.tags || [],
+        ...Object.fromEntries(Object.entries(ratings).map(([k, v]) => [`rate-${k}`, String(v)])) },
+      extra: { observations, positives, positivesNote },
+      onPosted: () => { store.dropStranded(r.id); renderStranded(); },
+    });
+  };
 }
 
 document.addEventListener("click", () => { $("#account")?.classList.remove("open"); $("#acctBtn")?.setAttribute("aria-expanded", "false"); });
@@ -1327,7 +1361,10 @@ function renderAccount() {
       : `<span class="avatar" title="${esc(S.user.email || "")}">${esc(initials)}</span>`;
     el.innerHTML = `<button class="avatar-btn" id="acctBtn" type="button" aria-haspopup="true" aria-expanded="false" aria-label="Account menu">${face}</button>
       <div class="acct-menu" id="acctMenu">${S.user.isAdmin ? `<a class="linkbtn admin-link" href="#/admin">Admin</a>` : ""}<button class="linkbtn" id="signOut" type="button">Sign out</button></div>`;
-    $("#signOut").onclick = () => { store.signOut(); toast("Signed out"); };
+    $("#signOut").onclick = async () => {
+      if (toursUI) await toursUI.then((t) => t.finishVoice()).catch(() => {}); // a voice note still being written down
+      toast(await store.signOut() ? "Signed out" : "Signed out on this page, but we couldn't reach the server to finish. Keep the page open until you're back online.");
+    };
     const setOpen = (on) => { el.classList.toggle("open", on); $("#acctBtn")?.setAttribute("aria-expanded", String(on)); };
     $("#acctBtn").onclick = (e) => { e.stopPropagation(); setOpen(!el.classList.contains("open")); };
     $("#acctMenu").onclick = () => setOpen(false);
@@ -2520,7 +2557,7 @@ function renderDetail(l) {
             <p>${mine ? "Thanks — you've reviewed this home." : saved ? "You saved this home. Did you tour it? Share what the listing doesn't tell you." : "Toured this home? Share what the listing doesn't tell you."}</p>
             ${mine ? "" : `<button class="btn" type="button" id="writeReview">Write a tour review</button>`}
           </div>
-          <div id="reviewList">${reviews.length ? reviews.map(reviewHTML).join("") : `<p class="muted" style="padding:12px 0">No reviews yet. Reviews can only be written by signed-in users who certify they toured the home in person.</p>`}</div>
+          <div id="reviewList">${reviews.length ? reviews.map(reviewHTML).join("") : !store.reviewsLoaded() ? `<p class="muted" style="padding:12px 0">Tour reviews aren't loading right now. Trying again…</p>` : `<p class="muted" style="padding:12px 0">No reviews yet. Reviews can only be written by signed-in users who certify they toured the home in person.</p>`}</div>
           ${reviews.some((r) => !r.sample && reviewerInfo().level(r.userId).key !== "visitor") ? `<p class="muted rv-explain">Levels next to names (Scout, Contributor, Top Reviewer) count published reviews and Helpful votes, never star ratings.</p>` : ""}
           ${mls ? `<p class="muted not-mls">Tour reviews are opinions of iToured users, not information from BeachesMLS or the listing broker.</p>` : ""}
           ${nearby}
@@ -3006,8 +3043,10 @@ function panelClick(e) {
   if (act === "clear") { panel.seq++; $("#tpAddr").value = ""; renderPanelHome(); $("#tpAddr").focus(); }
   if (act === "draft") { const d = readDraft(); if (d) openReviewForm({ ...d.home, onReviewChange: () => panelLookup(d.home.UnparsedAddress) }); }
   if (act === "review" && p) {
-    const from = S.fromTours && addrNorm(p.address).startsWith(addrNorm(S.fromTours.address).split(" ").slice(0, 3).join(" ")) ? S.fromTours.prefill : null;
-    openReviewForm(panelListing(p), null, from);
+    // Tour notes go into the form only for the very same home: another unit of the building is another home.
+    const from = S.fromTours && sameHome(p.address, S.fromTours.address) ? S.fromTours.prefill : null;
+    if (S.fromTours && !from) toast("This isn't the home your notes are about, so they weren't filled in.");
+    openReviewForm(panelListing(p), null, from && { ...from, onPosted: () => { S.fromTours = null; } });
   }
   if (act === "tour" && p) {
     contactAgent(`Tour request: ${p.address}`, isEs ? `Me gustaría visitar ${p.address}.` : `I'd like to tour ${p.address}.`, p.address);
@@ -3377,10 +3416,11 @@ function nearbyReviewsHTML(l) {
 
 function reviewHTML(r) {
   const isMine = S.user && r.userId === S.user.id;
-  const pending = isMine && r.status === "pending", hidden = isMine && r.status === "hidden";
+  const pending = isMine && r.status === "pending", hidden = isMine && r.status === "hidden", off = isMine && r.turnedOff && !hidden;
   const waits = isMine && (r.status === "waiting" || (pending && r.waitFor));
-  return `<article class="review${pending || hidden || waits ? " review-held" : ""}">
+  return `<article class="review${pending || hidden || waits || off ? " review-held" : ""}">
     ${waits ? `<p class="held-note">Only you can see this for now: the seller asked that reviews not be shown while this home is for sale. It will be published after the home leaves the market.</p>` : pending ? `<p class="held-note">Only you can see this for now: it will appear after a quick check.</p>` : ""}
+    ${off ? `<p class="held-note">Only you can see this: reviews are turned off for this home at the seller's request.</p>` : ""}
     ${hidden ? `<p class="held-note">This review was hidden by the site after a review of its content.</p>` : ""}
     <div class="review-top">
       <span class="avatar" aria-hidden="true">${esc(r.displayName.slice(0, 1).toUpperCase())}</span>
@@ -3525,14 +3565,14 @@ function openReviewForm(l, existing = null, prefill = null) {
     form.pros.value = existing.pros || ""; form.cons.value = existing.cons || "";
     setTaps(existing);
   }
-  const draft = existing ? null : readDraft(l.ListingId);
+  const draft = existing ? null : prefill?.fields ? prefill : readDraft(l.ListingId);
   if (draft) setTaps(draft.fields);
   for (const [k, v] of Object.entries(draft?.fields || {})) {
     if (k === "tags") continue;
     if (k.startsWith("rate-")) { const r = form.querySelector(`#r-${CSS.escape(k.slice(5))}-${CSS.escape(v)}`); if (r) r.checked = true; }
     else if (form.elements[k] && (k !== "tourDate" || v >= minDate)) form.elements[k].value = v;
   }
-  if (prefill && !existing) {
+  if (prefill && !prefill.fields && !existing) {
     if (prefill.tourDate >= minDate && prefill.tourDate <= today) form.tourDate.value = prefill.tourDate;
     if (prefill.rating) form.querySelector(`#r-overall-${prefill.rating}`).checked = true;
     if (prefill.title) form.title.value = prefill.title;
@@ -3550,6 +3590,7 @@ function openReviewForm(l, existing = null, prefill = null) {
       tourDate: fd.get("tourDate"), tourType: fd.get("tourType"), ratings,
       title: String(fd.get("title") || "").replace(/\s+/g, " ").trim(), body: fd.get("body"), pros: fd.get("pros"), cons: fd.get("cons"),
       match: fd.get("match"), worth: fd.get("worth"), tags: fd.getAll("tag"), certified: fd.get("certified") === "on", lang: isEs ? "es" : "en",
+      ...(prefill?.extra || {}),
     };
   };
   form.onsubmit = async (e) => {
@@ -3570,12 +3611,13 @@ function openReviewForm(l, existing = null, prefill = null) {
       }, "Sign in to post your review. It stays open behind this window, so nothing you typed is lost.");
       return;
     }
+    $("#reviewPost").disabled = true; // one press, one review
     try {
       const saved = existing
         ? await store.updateReview(existing.id, input, { listing: l, user: S.user })
         : await store.addReview(input, { listing: l, user: S.user });
       $("#reviewModal").close();
-      if (!existing) { clearDraft(); setTimeout(() => engaged("review"), 1000); step("reviewSent"); if (!saved?.held && !saved?.waitFor) step("reviewLive"); }
+      if (!existing) { clearDraft(); prefill?.onPosted?.(); setTimeout(() => engaged("review"), 1000); step("reviewSent"); if (!saved?.held && !saved?.waitFor) step("reviewLive"); }
       S.summaries = store.getReviewSummaries(S.listings);
       if (l.onReviewChange) l.onReviewChange(l);
       else { renderDetail(l); ($("#reviewList") || $("#reviews"))?.scrollIntoView({ behavior: "smooth" }); }
@@ -3583,8 +3625,10 @@ function openReviewForm(l, existing = null, prefill = null) {
         : saved?.held ? "Thanks! Your review will appear after a quick check." : existing ? "Review updated" : "Review posted — thanks for helping other buyers");
       if (!saved?.held) setTimeout(noteReviewerProgress, 2600); // "You're now a Scout" after the thank-you
     } catch (err) {
+      if (!existing) saveDraft(l, form); // also there on the next visit
       showErrors(err.errors || [err.message]);
     }
+    $("#reviewPost")?.removeAttribute("disabled");
   };
   $("#reviewModal").showModal();
   $("#reviewModal").scrollTop = 0;
@@ -4614,13 +4658,14 @@ function reviewerCardHTML(s) {
 }
 /* ---------------- My tours: the private tour journal (screens: js/tours.js, loaded when first needed) ---------------- */
 let toursUI = null;
+const translated = (x) => (isEs && translate(x)) || x; // for the browser's own question boxes
 function loadToursUI() {
   toursUI ||= import("./tours.js").then((m) => m.setup({
     S, store, esc, toast, step, requireAuth, openReviewForm, reviewsOffFor, listedMatches, addrNorm, listingHref, factsHTML, isMls, mlsMark, houseSVG, typeIcon,
     fmt$, fmtN, fmtDate, placeOf,
     monthly: (l) => `${fmt$(monthlyCost(l, { down: S.f.payDown, rate: S.f.payRate }).total)}${hoaUnknown(l) || l.demo.LotRentMissing ? "+" : ""}`,
     hoaText: (l) => (l.demo.AssociationFee ? `${fmt$(l.demo.AssociationFee)}/mo${hoaOdd(l) ? ` <span class="fact-warn">Looks wrong. Ask the listing agent.</span>` : ""}` : l.demo.HoaMissing ? "Not given" : "None listed"),
-    changed: tourChanged, tr: (x) => (isEs && translate(x)) || x,
+    changed: tourChanged, tr: translated,
     reviewByAddress: (address, prefill) => { S.fromTours = { address, prefill }; S.lookupAddress = address; location.hash = "#/lookup"; toast("Check the address, then tap Write a review."); },
   }));
   toursUI.catch(() => { toursUI = null; });

@@ -43,6 +43,10 @@ export function mergeTours(a, b, now = Date.now()) {
   return [...all.filter((t) => !t.gone).slice(0, MAX_TOURS), ...all.filter((t) => t.gone).slice(0, MAX_TOURS)];
 }
 
+/** Does a recording's text still go into the notes? Only for the account it was recorded on, and not when the home was
+ *  removed from My tours after the recording started. */
+export const voiceWanted = (job, userId, removedAt = 0) => Boolean(job.who) && job.who === userId && !(removedAt >= job.at);
+
 /** A note as separate sentences, to pick the ones to share. */
 export function noteParts(note) {
   const parts = String(note || "").replace(/([.!?]+)\s+/g, "$1\n").split("\n").map((s) => s.trim()).filter(Boolean);

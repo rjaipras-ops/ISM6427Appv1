@@ -36,9 +36,9 @@ export const statusOf = (r) => r.status || "published";
 /** Public view: no voter/reporter lists or moderation notes. The review's language, home type and ZIP (kept for
  *  the author's own badges) go only to the author: language can stand in for national origin (fair housing), and
  *  the MLS home type shouldn't follow a review around after the listing leaves the feed. */
-export const publicReview = ({ helpfulBy, reports, flags, moderation, lang, propertyType, postalCode, waitFor, mlsNumber, ...r }, user = null, index = null) => ({
+export const publicReview = ({ helpfulBy, reports, flags, moderation, lang, propertyType, postalCode, waitFor, mlsNumber, ...r }, user = null, index = null, off = null) => ({
   ...r, status: statusOf(r) === "published" && waiting({ waitFor }, index) ? "waiting" : statusOf(r),
-  ...(user && user.id === r.userId ? { lang, propertyType, postalCode, waitFor } : {}),
+  ...(user && user.id === r.userId ? { lang, propertyType, postalCode, waitFor, ...(turnedOff({ mlsNumber, ...r }, off) ? { turnedOff: true } : {}) } : {}),
 });
 
 /**
@@ -48,10 +48,11 @@ export const publicReview = ({ helpfulBy, reports, flags, moderation, lang, prop
 export const waiting = (r, index) => Boolean(r.waitFor) && (!index || Boolean(index[r.waitFor]));
 export const WAIT_NOTE = "The seller asked that reviews not be shown while this home is for sale. Yours will be published after it leaves the market.";
 
+const turnedOff = (r, off) => Boolean(off?.size && isOff(off, { listingId: r.listingId, mlsNumber: r.mlsNumber, hk: reviewHomeKey(r) }));
 /** What a visitor may see: published reviews, plus their own in any state. Pass the index when any review waits, and
  *  offList(settings): reviews of a home whose reviews were turned off go to nobody but their author. */
 export function visibleTo(rows, user, index = null, off = null) {
-  return rows.filter((r) => (statusOf(r) === "published" && !waiting(r, index) && !(off?.size && isOff(off, { listingId: r.listingId, mlsNumber: r.mlsNumber, hk: reviewHomeKey(r) }))) || (user && r.userId === user.id));
+  return rows.filter((r) => (statusOf(r) === "published" && !waiting(r, index) && !turnedOff(r, off)) || (user && r.userId === user.id));
 }
 
 function cleanObservations(input) {

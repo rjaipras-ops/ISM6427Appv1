@@ -40,6 +40,8 @@ async function backend() {
           read: async (k) => { const r = await s().getWithMetadata(k, { type: "json" }); return r ? { value: r.data, etag: r.etag } : { value: null, etag: null }; },
           // Saves only if nobody else saved since that read. True when it was saved.
           setIf: async (k, v, was) => {
+            // (An entry that came without its version tag can't be checked: saved as it always was.)
+            if (!was.etag && was.value !== null) { console.warn("[store] no version tag:", k.split("/")[0]); await s().setJSON(k, v); return true; }
             const r = await s().setJSON(k, v, was.etag ? { onlyIfMatch: was.etag } : { onlyIfNew: true });
             if (!r.modified) return false;
             // The library calls every answer but "somebody else saved" a success, a server error included: those have no etag.

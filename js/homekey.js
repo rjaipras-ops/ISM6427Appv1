@@ -14,16 +14,23 @@ const DIRECTION = { north: "n", south: "s", east: "e", west: "w", northeast: "ne
 const UNIT_WORDS = new Set(["unit", "apt", "apartment", "ste", "suite", "bldg", "building", "no"]);
 const ORDINAL = /^(\d+)(st|nd|rd|th)$/;
 
+const zipIn = (text, zip) => String(zip || "").match(/\b(\d{5})\b/)?.[1] || (text.match(/\b(\d{5})(?:-\d{4})?\s*$/) || text.match(/\b(3[2-4]\d{3})\b/) || [])[1];
+const streetWords = (text) => text.split(",")[0].toLowerCase().replace(/#/g, " ").replace(/[^a-z0-9 ]/g, " ").split(/\s+/).filter(Boolean)
+    .filter((w) => !UNIT_WORDS.has(w))
+    .map((w) => SUFFIX[w] || DIRECTION[w] || (ORDINAL.test(w) ? w.replace(ORDINAL, "$1") : w));
+
 /** Normalized key, or null when the address has no house number or no ZIP (not specific enough). */
 export function homeKey(address, zip) {
   const text = String(address || "");
-  const street = text.split(",")[0];
-  const z = String(zip || "").match(/\b(\d{5})\b/)?.[1] || (text.match(/\b(\d{5})(?:-\d{4})?\s*$/) || text.match(/\b(3[2-4]\d{3})\b/) || [])[1];
-  const words = street.toLowerCase().replace(/#/g, " ").replace(/[^a-z0-9 ]/g, " ").split(/\s+/).filter(Boolean)
-    .filter((w) => !UNIT_WORDS.has(w))
-    .map((w) => SUFFIX[w] || DIRECTION[w] || (ORDINAL.test(w) ? w.replace(ORDINAL, "$1") : w));
+  const z = zipIn(text, zip), words = streetWords(text);
   if (!z || !words.length || !/^\d+[a-z]?$/.test(words[0]) || words[0] === "0") return null;
   return `${words.join(" ")} ${z}`;
+}
+
+/** Do two typed addresses mean the same home: house number, street, unit and (when both have one) ZIP? */
+export function sameHome(a, b) {
+  const [x, y] = [a, b].map((t) => String(t || "").replace(/,\s*(?=#|(?:unit|apt|apartment|ste|suite)\b)/i, " ")), [i, j] = [x, y].map((t) => streetWords(t).join(" ")), [m, n] = [x, y].map((t) => zipIn(t.replace(/^\s*\d+/, "")));
+  return /^\d/.test(i) && i === j && (!m || !n || m === n);
 }
 
 /** URL-safe form of a key, for /reviews/<slug>. */
