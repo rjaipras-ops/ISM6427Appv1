@@ -20,6 +20,7 @@ test("asks the MLS once, for the text only, then uses the saved copy until the l
   assert.equal(await fetchRemarks("k1", at), "Corner lot."); assert.equal(asked.length, 1);
   reply = { PublicRemarks: "Price cut.", ModificationTimestamp: "2026-12-21T10:00:00Z" };
   assert.equal(await fetchRemarks("k1", "2026-12-21T10:00:00Z"), "Price cut."); assert.equal(asked.length, 2);
+  assert.equal(await fetchRemarks("k1", at), "Price cut."); assert.equal(asked.length, 2); // saved copy newer than the index
 });
 
 test("an opened home needs no request; no description is remembered too", async () => {

@@ -70,7 +70,7 @@ export async function fetchParcelNumber(key, { deadline } = {}) {
  */
 let aboutOffUntil = 0;
 export async function fetchRemarks(key, modified, { deadline = Date.now() + 2200 } = {}) {
-  const same = (t) => Date.parse(t) === Date.parse(modified); // compared as times: the MLS writes "…35.000Z", the index "…35Z"
+  const same = (t) => Date.parse(t) >= Date.parse(modified); // the same version, or a newer one than the index has yet; compared as times: the MLS writes "…35.000Z", the index "…35Z"
   const [full, about] = await Promise.all([getJSON(`listing/${key}`), getJSON(`about/${key}`)]);
   if (full?.listing && same(full.listing.ModificationTimestamp)) return String(full.listing.demo?.PublicRemarks || "").trim();
   if (about && same(about.modified)) return about.text;
