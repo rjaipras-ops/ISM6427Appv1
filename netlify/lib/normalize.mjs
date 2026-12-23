@@ -63,6 +63,10 @@ const monthlyFee = (fee, freq) => {
 const daysSince = (iso) => (iso ? Math.max(0, Math.floor((Date.now() - new Date(iso).getTime()) / 864e5)) : null);
 const titleCase = (s) => String(s || "").toLowerCase().replace(/\b([a-z])/g, (m) => m.toUpperCase());
 
+/** "16750 NW 14TH AVENUE" -> "16750 NW 14th Avenue": directions and US stay capitals. */
+export const capDirections = (s) => String(s || "").replace(/\b(?:Nw|Ne|Sw|Se|Us)\b/g, (m) => m.toUpperCase());
+const streetCase = (s) => capDirections(titleCase(s));
+
 // MLS coordinates are typed in by listing agents and are sometimes wrong (a dropped minus sign
 // puts a Florida home in India; swapped lat/long puts it in the ocean). Repair the obvious
 // mistakes, and reject anything still outside Florida (Keys to the Panhandle).
@@ -162,8 +166,8 @@ export function normalizeListing(rec, { syncedAt } = {}) {
     MlsNumber: rec.ListingId ? String(rec.ListingId) : null,
     Source: "mls",
     ListPrice: price,
-    UnparsedAddress: showAddress ? `${titleCase(street)}, ${where} ${rec.PostalCode || ""}`.trim() : `Address withheld, ${where}`,
-    StreetAddress: showAddress ? titleCase(street) : "Address withheld",
+    UnparsedAddress: showAddress ? `${streetCase(street)}, ${where} ${rec.PostalCode || ""}`.trim() : `Address withheld, ${where}`,
+    StreetAddress: showAddress ? streetCase(street) : "Address withheld",
     AddressHidden: !showAddress,
     // The seller said no to consumer comments and reviews on this listing (IDX rule): no tour reviews shown.
     CommentsOff: rec.InternetConsumerCommentYN === false,

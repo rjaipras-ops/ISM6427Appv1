@@ -132,7 +132,7 @@ createServer(async (req, res) => {
       res.end(Buffer.from(await r.arrayBuffer()));
       return;
     }
-    if (BLOCKED.test(url.pathname)) { res.writeHead(404).end("Not found"); return; }
+    if (BLOCKED.test(url.pathname)) { res.writeHead(404, { "Content-Type": "text/html; charset=utf-8" }).end(await readFile(join(root, "404.html"))); return; }
     let file = normalize(join(root, decodeURIComponent(url.pathname)));
     if (!file.startsWith(root)) { res.writeHead(403).end(); return; }
     if ((await stat(file).catch(() => null))?.isDirectory()) file = join(file, "index.html");
@@ -141,7 +141,7 @@ createServer(async (req, res) => {
     res.writeHead(200, { "Content-Type": TYPES[extname(file)] || "application/octet-stream" });
     res.end(data);
   } catch (e) {
-    if (e.code === "ENOENT") { res.writeHead(404).end("Not found"); return; }
+    if (e.code === "ENOENT") { res.writeHead(404, { "Content-Type": "text/html; charset=utf-8" }).end(await readFile(join(root, "404.html"))); return; }
     console.error(e);
     res.writeHead(500).end("Server error");
   }

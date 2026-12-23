@@ -131,17 +131,6 @@
     </div>
 
     <div class="filterbar" id="filterbar">
-      <div class="dd" data-dd="status">
-        <button class="pill" type="button" aria-expanded="false"><span data-label="status">For sale</span><i class="caret"></i></button>
-        <div class="dd-panel" role="dialog" aria-label="Listing status">
-          <h4>Listing status</h4>
-          <label class="check"><input type="checkbox" name="statusActive" checked /> Active</label>
-          <label class="check"><input type="checkbox" name="statusContingent" checked /> Under contract / contingent</label>
-          <label class="check"><input type="checkbox" name="statusPending" /> Pending</label>
-          <div class="dd-foot"><button class="btn see-homes" type="button">See homes</button></div>
-        </div>
-      </div>
-
       <div class="dd" data-dd="county">
         <button class="pill" type="button" aria-expanded="false"><span data-label="county">County</span><i class="caret"></i></button>
         <div class="dd-panel" role="dialog" aria-label="County">
@@ -250,6 +239,7 @@
         <div>
           <h1 class="list-title" id="listTitle">South Florida homes for sale</h1>
           <p class="muted" id="resultCount">Loading all homes…</p>
+          <p class="data-note" id="dataNote" hidden></p>
         </div>
         <div class="list-tools">
           <button class="share-btn save-search" type="button" id="saveSearchBtn" aria-pressed="false" hidden><span class="share-ico"></span><span class="share-txt">Save search</span></button>
@@ -274,6 +264,7 @@
       <div class="empty" id="empty" hidden>
         <h2>No homes match these filters</h2>
         <p>Try widening the price range or removing a feature.</p>
+        <button class="btn" type="button" id="emptyUnjudged" hidden></button>
         <button class="btn" type="button" data-action="reset">Clear all filters</button>
         <a class="btn btn-ghost" id="emptyLookup" href="#/lookup" hidden>Look up this home</a>
       </div>
@@ -317,14 +308,6 @@
       </header>
       <form class="drawer-body" id="moreForm">
         <!-- Same filters as the top bar, so everything can be set in one place. -->
-        <fieldset>
-          <legend>Listing status</legend>
-          <div class="checks">
-            <label class="check"><input type="checkbox" name="statusActive" /> Active</label>
-            <label class="check"><input type="checkbox" name="statusContingent" /> Under contract</label>
-            <label class="check"><input type="checkbox" name="statusPending" /> Pending</label>
-          </div>
-        </fieldset>
         <fieldset>
           <legend>County</legend>
           <div class="checks county-list"></div>

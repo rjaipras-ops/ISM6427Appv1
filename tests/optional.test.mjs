@@ -95,7 +95,7 @@ test("The quick Optional check agrees with the filter for every feature", async 
   }
   for (const k of Object.keys(PHRASE_FILTERS)) setPhraseKeys(k, new Set(homes.filter(() => rnd() < 0.5).map((h) => h.ListingId)));
   for (const k of KEYS) {
-    const one = { ...defaults(), statusActive: true, statusContingent: true, statusPending: true, [k]: true };
+    const one = { ...defaults(), [k]: true };
     for (const h of homes) assert.equal(hasOptFeature(h, k), matches(h, one, null, null, null), `${k} on home ${h.ListingId}`);
   }
 });

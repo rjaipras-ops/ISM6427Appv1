@@ -8,7 +8,7 @@
   --verified: #1f8f4e;
   --ink: #1b2228;
   --ink-2: #4a5560;
-  --ink-3: #75808a;
+  --ink-3: #5f6a74; /* 5.5:1 on white, 5.1:1 on the page grey */
   --line: #e1e5e9;
   --line-2: #eef1f3;
   --bg: #f6f7f8;
@@ -245,6 +245,7 @@ code { background: var(--line-2); padding: 1px 5px; border-radius: 4px; font-siz
 .list-pitch { margin: 0 0 10px; font-size: 14px; color: var(--ink-2, #3d4650); line-height: 1.4; }
 .list-pitch b { color: var(--ink, #1c232b); }
 .list-pitch[hidden] { display: none; }
+.data-note { margin: 2px 0 0; font-size: 13px; line-height: 1.4; color: var(--ink-2); }
 .sort { display: flex; align-items: center; gap: 8px; font-size: 14px; color: var(--ink-2); }
 .sort select { height: 36px; border: 1.5px solid var(--line); border-radius: var(--radius-sm); padding: 0 8px; background: #fff; }
 
@@ -264,7 +265,7 @@ code { background: var(--line-2); padding: 1px 5px; border-radius: 4px; font-siz
   background: rgba(255,255,255,.95); color: var(--ink); box-shadow: 0 1px 2px rgba(0,0,0,.12);
 }
 .badge-new { background: var(--brand); color: #fff; }
-.badge-reduced { background: var(--accent); color: #fff; }
+.badge-reduced { background: #c8402a; color: #fff; } /* 5:1 */
 .open-house { background: #fff; border: 1.5px solid var(--line); border-radius: var(--radius); padding: 12px 18px; margin: 16px 0 6px; }
 .open-house ul { list-style: none; margin: 4px 0; padding: 0; display: flex; flex-wrap: wrap; gap: 4px 18px; }
 .open-house li { font-weight: 600; }
@@ -296,6 +297,7 @@ code { background: var(--line-2); padding: 1px 5px; border-radius: 4px; font-siz
 .empty { text-align: center; padding: 60px 20px; }
 .empty h2 { font-family: var(--display); margin: 0 0 6px; }
 .empty p { color: var(--ink-3); }
+@media (max-width: 860px) { .empty { padding: 24px 12px 110px; } .empty h2 { font-size: 21px; } } /* its buttons stay clear of the Map button */
 .empty .btn { display: inline-flex; align-items: center; justify-content: center; margin: 6px 4px; white-space: nowrap; text-decoration: none; }
 .sitefoot { padding: 30px 0 24px; color: var(--ink-3); font-size: 12px; }
 .est {
@@ -1033,7 +1035,7 @@ input.money { width: 100%; min-width: 0; }
 @media (max-width: 560px) { #contactModal .field-row { grid-template-columns: 1fr; } }
 
 /* Header agent/brokerage button + About card */
-button.brokerage { background: none; border: 0; font: inherit; cursor: pointer; text-align: right; }
+button.brokerage { background: none; border: 0; font: inherit; cursor: pointer; text-align: right; min-height: 24px; }
 button.brokerage:hover .broker-firm { text-decoration: underline; }
 .about-body { position: relative; text-align: center; }
 .about-body h2 { margin-top: 10px; }

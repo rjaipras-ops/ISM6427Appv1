@@ -170,6 +170,18 @@ const errs = (p) => { const e = p.errs.splice(0); return e.length ? e.slice(0, 2
     const after = await count();
     check(`[search] opened homes stay in the search (${q})`, before === after, `${before} before, ${after} after`);
   }
+  // A filter that needs records we don't have must say so, not just "0 homes" (St. Lucie has no sale dates on file).
+  // (Skipped until the live site has the change, like the check above.)
+  if (process.env.SMOKE_ALL || /function unjudged/.test(await (await p.request.get(`${base}js/filters.js`)).text().catch(() => ""))) {
+    await p.goto(`${base}?counties=St.%20Lucie&soldFrom=2020`);
+    await p.waitForFunction(() => /\d homes?/.test(document.querySelector("#resultCount")?.textContent || ""), null, { timeout: 25000 }).catch(() => {});
+    const said = () => p.evaluate(() => [...document.querySelectorAll("#dataNote, #empty")].filter((e) => !e.hidden).map((e) => e.innerText).join(" "));
+    for (let i = 0; i < 20 && !/we don't have/.test(await said()); i++) await p.waitForTimeout(500);
+    const text = await said();
+    check("[search] says when records are missing", /we don't have .*sale dates/.test(text), text.slice(0, 120));
+    const lost = await p.goto(`${base}no-such-page`), words = await p.locator("body").innerText();
+    check("[page] a wrong address gets iToured's own page", lost.status() === 404 && /can't find that page/i.test(words), words.slice(0, 60));
+  }
   // Search engines: robots.txt must be readable (Google stops visiting when it isn't) and let them in.
   const robots = await p.goto(base + "robots.txt").then((r) => r.text()).catch(() => "");
   check("[google] robots.txt lets search engines in", /^User-agent: \*\nAllow: \/\n/m.test(robots) && /\nSitemap: https:/.test(robots), robots.slice(0, 80));

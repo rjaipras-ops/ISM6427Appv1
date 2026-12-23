@@ -13,7 +13,7 @@
 
 import { idxConfig, ACTIVE } from "./config.mjs";
 import { firstPageUrl, fetchPage } from "./spark.mjs";
-import { normalizeListing } from "./normalize.mjs";
+import { normalizeListing, capDirections } from "./normalize.mjs";
 import { INDEX_SCHEMA } from "./index-format.mjs";
 import { RemarksWriter } from "./remarks.mjs";
 import { getState, setState, getIndex, setIndex, getJSON, setJSON, del } from "./store.mjs";
@@ -24,6 +24,7 @@ import { isWrongPoint, CHECKS_KEY } from "./geocheck.mjs";
 import { refreshOpenHouses, OPEN_EVERY_MS, OPEN_KEY } from "./openhouses.mjs";
 
 const OVERLAP_MS = 5 * 60 * 1000;
+const INDEX_STREET = INDEX_FIELDS.indexOf("StreetAddress");
 const INDEX_LAT = INDEX_FIELDS.indexOf("Latitude"), INDEX_LNG = INDEX_FIELDS.indexOf("Longitude");
 const RUN_MAX_MS = 32000;
 const SAFETY_MS = 7000; // leaves time to write the index and description shards
@@ -59,7 +60,7 @@ async function removeListing(index, key, remarks) {
   if (!index[key]) return false;
   delete index[key];
   await remarks?.remove(key);
-  await Promise.all([del(`listing/${key}`), del(`parcel/${key}`)]);
+  await Promise.all([del(`listing/${key}`), del(`parcel/${key}`), del(`about/${key}`)]);
   return true;
 }
 
@@ -131,6 +132,10 @@ export async function runSync({ budgetMs, force = false, reason = "scheduled" } 
   await setState(state);
 
   const index = await getIndex();
+  // Once: addresses saved before Dec 23 2026 said "Nw 14th Avenue". Corrected in place, without asking the MLS again.
+  const fixCaps = !state.streetCaps;
+  if (fixCaps) for (const row of Object.values(index)) row[INDEX_STREET] = capDirections(row[INDEX_STREET]);
+  state.streetCaps = true;
   const geoChecks = (await getJSON(CHECKS_KEY)) || {}; // MLS map points found to be wrong (geocheck.mjs)
   const remarks = new RemarksWriter(); // searchable descriptions (see remarks.mjs)
   const stats = { fetched: 0, upserted: 0, removed: 0, pages: 0 };
@@ -211,7 +216,7 @@ export async function runSync({ budgetMs, force = false, reason = "scheduled" } 
   }
 
   state.activeCount = Object.keys(index).length;
-  if (openChanged || stats.upserted || stats.removed || finished) state.version = (state.version || 0) + 1;
+  if (fixCaps || openChanged || stats.upserted || stats.removed || finished) state.version = (state.version || 0) + 1;
   state.lastRun = {
     startedAt: new Date(started).toISOString(), finishedAt: new Date().toISOString(), reason, phase,
     completedPhase: finished, ...stats, ms: Date.now() - started, error,

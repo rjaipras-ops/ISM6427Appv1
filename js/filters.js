@@ -89,6 +89,11 @@ export function cutPct(l) {
 export const MOTIVATED_PHRASES = ["motivated", "bring all offers", "bring your offers", "bring offers", "all offers considered",
   "priced to sell", "price improvement", "reduced to sell", "must sell", "make an offer", "make offer", "sold as is", "as is",
   "estate sale", "relocating", "seller financing", "owner financing", "quick close", "below appraisal", "below market"];
+// A "Single Family" home whose street address ends in a unit number ("16750 NE 14th Avenue 301", "… Drive #12B") is
+// one unit of a building or complex: comparing it with houses made it look far below the area.
+const UNIT_ADDRESS = /(?:#\s*\w+|\b(?:unit|apt|suite)\s+\w+|\b(?:avenue|ave|street|st|drive|dr|court|ct|boulevard|blvd|place|pl|way|terrace|ter|lane|ln|circle|cir|road|rd|parkway|pkwy|trail|trl|path|loop|run|point|cove|plaza|square)(?:\s+(?:[nsew]|[ns][ew]|north|south|east|west))?\s+(?:[a-z]{1,2}-?)?\d{1,5}(?:-?[a-z]|-\d+)?)$/i;
+const NUMBERED_ROAD = /\b(?:county|state|us|service)\s+(?:road|rd)\s+\w+$/i; // "88 County Road 12" (no lookbehind: older iPhones can't read it)
+export const isUnitAddress = (street) => { const s = String(street || "").trim(); return UNIT_ADDRESS.test(s) && !NUMBERED_ROAD.test(s); };
 /**
  * Compares each home's price per sq ft with the median for the same ZIP and home type (falling
  * back to city + type), and saves the difference on the listing as `areaDiff` (percent; negative =
@@ -98,9 +103,10 @@ export function annotateArea(listings) {
   const MIN = 6, groups = new Map();
   // Left out (as comparables and from the badge): homes whose price isn't comparable with others of their type,
   // i.e. auctions (often an opening bid), homes with a club joining fee or mandatory membership, homes on rented lots or
-  // leased land, and "single family" units the description calls a condo (js/remarks.js).
+  // leased land, and "single family" units: the description calls it a condo (js/remarks.js), or the address has a unit.
   const ok = (l) => l.PropertyType !== "Land" && l.LivingArea >= 300 && l.ListPrice > 0
-    && !l.demo?.Auction && !l.demo?.UpfrontFee && !l.demo?.LotRent && !l.demo?.LotRentMissing && !l.demo?.TypeConflict;
+    && !l.demo?.Auction && !l.demo?.UpfrontFee && !l.demo?.LotRent && !l.demo?.LotRentMissing && !l.demo?.TypeConflict
+    && !(l.PropertyType === "Single Family" && isUnitAddress(l.StreetAddress));
   const kz = new Array(listings.length), kc = new Array(listings.length); // group keys, built once per home
   const add = (k, v) => { const g = groups.get(k); if (g) g.push(v); else groups.set(k, [v]); };
   listings.forEach((l, i) => {
@@ -122,7 +128,7 @@ export function annotateArea(listings) {
   }
 }
 const BOOL_KEYS = [
-  "statusActive", "statusContingent", "statusPending", "reviewedOnly",
+  "reviewedOnly",
   "openHouse", "priceReduced", "newConstruction", "foreclosure", "virtualTour", "hideSenior",
   "pool", "waterfront", "view", "fireplace", "centralAir", "basement", "gated", "solar", "ev",
   "impactWindows", "boatDock", "oceanAccess", "golf", "noFloodZone", "cbs", "str",
@@ -137,7 +143,6 @@ export function defaults() {
     priceMin: null, priceMax: null, bedsMin: null, bathsMin: null,
     sqftMin: null, sqftMax: null, lotMin: null, lotMax: null, yearMin: null, yearMax: null,
     hoaMax: null, domMax: null, garageMin: null, floorPos: "", floorMin: null, floorMax: null, corner: false, photosMin: null, minRating: null, payMax: null, payDown: null, payRate: null,
-    statusActive: true, statusContingent: true, statusPending: false,
     reviewedOnly: false, openHouse: false, priceReduced: false, newConstruction: false,
     foreclosure: false, shortSale: false, auction: false, hideAuction: false, virtualTour: false, hideSenior: false, seniorOnly: false,
     pool: false, waterfront: false, view: false, fireplace: false, centralAir: false,
@@ -263,11 +268,6 @@ export function matches(l, f, summary, kwKeys, motivatedKeys) {
   // A feature marked Optional doesn't filter (it ranks: see optScore).
   const opt = f.opt ? optKeys(f) : null;
   const need = opt?.size ? (k) => f[k] && !opt.has(k) : (k) => f[k];
-  const status = d.StandardStatus;
-  if (status === "Active" && !f.statusActive) return false;
-  if (status === "Active Under Contract" && !f.statusContingent) return false;
-  if (status === "Pending" && !f.statusPending) return false;
-
   if (f.q) {
     if (!placeMatches(l, f.q)) return false;
   }
@@ -424,6 +424,58 @@ export function applyPlaces(listings, near) {
 /** Last sold dates: "YYYY-MM", "~YYYY-MM" or "" (no priced sale on record). */
 export function applySales(listings, sales) { for (const l of listings) if (has(sales, l.ListingId)) l.demo.LastSale = sales[l.ListingId]; }
 
+/* ---------- Homes we can't judge ---------- */
+// School grades, flood zones, parks and roads, and sale dates come from public records that don't cover every county (or
+// every home yet). Those filters leave a home out when its answer isn't known, so the page says how many were left out
+// for that reason: "0 homes" alone would read as "there are none".
+const DATA_FILTERS = {
+  school: {
+    on: (f) => !!f.schoolGrade, clear: { schoolGrade: "" },
+    known: (l, f) => {
+      const g = schoolGradeMap?.[l.ListingId];
+      if (!g) return false;
+      const at = f.schoolLevel === "middle" ? [1] : f.schoolLevel === "high" ? [2] : f.schoolLevel === "all" ? [0, 1, 2] : [0];
+      return at.every((i) => /^[A-F]$/.test(g[i])) || at.some((i) => /^[A-F]$/.test(g[i]) && g[i] > f.schoolGrade);
+    },
+    ok: (l, f) => schoolOk(l.ListingId, f.schoolGrade, f.schoolLevel || "elementary"),
+  },
+  flood: { on: (f, must) => must("noFloodZone"), clear: { noFloodZone: false }, known: (l) => l.demo.FloodZone != null, ok: (l) => l.demo.FloodZone === "X" },
+  places: {
+    on: (f, must) => f.parkMax != null || must("awayBusy"), clear: { parkMax: null, awayBusy: false },
+    known: (l) => !!l.demo.PlacesKnown,
+    ok: ({ demo: d }, f) => (f.parkMax == null || (d.ParkM != null && d.ParkM <= f.parkMax))
+      && (!f.awayBusy || optKeys(f).has("awayBusy") || d.BusyRoadM == null || d.BusyRoadM >= BUSY_ROAD_M),
+  },
+  sold: {
+    on: (f) => (f.soldFrom != null || f.soldTo != null) && f.soldMode !== "hide", clear: { soldFrom: null, soldTo: null, soldMode: "" },
+    known: (l) => l.demo.LastSale != null, ok: (l, f) => soldOk(l, f),
+  },
+};
+const dataFiltersOn = (f) => {
+  const opt = optKeys(f), must = (k) => f[k] && !opt.has(k);
+  return Object.keys(DATA_FILTERS).filter((k) => DATA_FILTERS[k].on(f, must));
+};
+export const usesPublicData = (f) => dataFiltersOn(f).length > 0;
+/**
+ * Homes that meet every other filter but can't be judged on these: { count, kinds, clear }, or null when there are none.
+ * `test(home, filters)` is the page's own matching (it knows the reviews, keywords and map group).
+ */
+export function unjudged(listings, f, test) {
+  const on = dataFiltersOn(f);
+  if (!on.length) return null;
+  const rest = Object.assign({ ...f }, ...on.map((k) => DATA_FILTERS[k].clear));
+  const kinds = new Set();
+  let count = 0;
+  for (const l of listings) {
+    if (l.NoPin) continue; // left out for its wrong map point, not for missing records
+    const missing = on.filter((k) => !DATA_FILTERS[k].known(l, f));
+    if (!missing.length || !on.every((k) => missing.includes(k) || DATA_FILTERS[k].ok(l, f)) || !test(l, rest)) continue;
+    count++;
+    for (const k of missing) kinds.add(k);
+  }
+  return count ? { count, kinds: [...kinds], clear: Object.assign({}, ...[...kinds].map((k) => DATA_FILTERS[k].clear)) } : null;
+}
+
 // Filters the server can't check for the first screen of a search link (netlify/functions/idx-listings.mjs): they need
 // data the page works out by itself, or rank homes instead of filtering them.
 const NEEDS_PAGE = ["softQ", "opt", "commuteQ", "belowArea", "hideOverpriced", "reviewedOnly", "minRating"];
@@ -508,9 +560,6 @@ export function chipsFor(f) {
   if (f.bathsMin != null) add(`${f.bathsMin}+ baths`, { bathsMin: null });
   for (const c of f.counties) add(`${c} County`, { counties: f.counties.filter((x) => x !== c) });
   for (const t of f.types) add(t, { types: f.types.filter((x) => x !== t) });
-  if (f.statusPending) add("Incl. pending", { statusPending: false });
-  if (!f.statusContingent) add("No contingent", { statusContingent: true });
-  if (!f.statusActive) add("No active", { statusActive: true });
   if (f.sqftMin != null || f.sqftMax != null)
     add(`${f.sqftMin ?? "Any"}–${f.sqftMax ?? "Any"} sqft`, { sqftMin: null, sqftMax: null });
   if (f.lotMin != null || f.lotMax != null)
@@ -555,7 +604,7 @@ export function chipsFor(f) {
 // Listing page "Your search": each active filter (one per chip) tested on its own against one home.
 // ok: true (meets it), false (doesn't), null (not known: no beds/baths given, flood or park data not in yet,
 // keyword results still loading). key: the filter it's about, for finding that part of the page.
-const NOT_FEATURES = new Set(["statusActive", "statusContingent", "statusPending", "bounds", "softQ"]);
+const NOT_FEATURES = new Set(["bounds", "softQ"]);
 export function searchChecks(l, f, { summary = null, kwKeys = null, motivatedKeys = null } = {}) {
   const d = l.demo || {};
   const out = [];
@@ -563,8 +612,7 @@ export function searchChecks(l, f, { summary = null, kwKeys = null, motivatedKey
     const keys = Object.keys(c.clear);
     const key = keys[0];
     if (NOT_FEATURES.has(key)) continue;
-    // Only this filter, with every status allowed.
-    const one = { ...defaults(), statusActive: true, statusContingent: true, statusPending: true };
+    const one = defaults(); // only this filter
     for (const k of keys) one[k] = Array.isArray(f[k]) ? f[k].filter((x) => !c.clear[k].includes(x)) : f[k];
     if (key === "payMax") Object.assign(one, { payDown: f.payDown, payRate: f.payRate });
     if (key === "schoolGrade") one.schoolLevel = f.schoolLevel;

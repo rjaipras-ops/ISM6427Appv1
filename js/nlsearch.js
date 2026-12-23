@@ -98,17 +98,17 @@ const STOP = new Set(("find show me give get see list listings listing homes hom
 
 // "Nice to have" wording: features in that part of the request become Optional (filters.js OPT_KEYS), so they
 // rank homes instead of removing them. Matched on the cleaned text (apostrophes and accents become spaces).
-const OPT_RE = /\b(?:would be (?:nice|great|good|ideal|a plus|a bonus)|(?:it )?d be nice|nice to have|nice if|ideally|preferably|preferred|i d prefer|if possible|optional(?:ly)?|bonus(?! rooms?\b)(?: if| points)?|a plus|plus if|even better(?: if)?|not (?:a )?must|not (?:a )?deal ?breaker|not required|not necessary|maybe|(?<!only )if (?:it )?(?:has|comes with)|opcional(?:es|mente)?|idealmente|de preferencia|preferiblemente|si es posible|ser a (?:bueno|ideal)|no es necesario|no es obligatorio)\b/;
+const OPT_RE = /\b(?:would be (?:nice|great|good|ideal|a plus|a bonus)|(?:it )?d be nice|nice to have|nice if|ideally|preferably|preferred|i d prefer|if possible|optional(?:ly)?|bonus(?! rooms?\b)(?: if| points)?|a plus|plus if|even better(?: if)?|not (?:a )?must|not (?:a )?deal ?breaker|not required|not necessary|maybe|if (?:it )?(?:has|comes with)|opcional(?:es|mente)?|idealmente|de preferencia|preferiblemente|si es posible|ser a (?:bueno|ideal)|no es necesario|no es obligatorio)\b/;
 const MUST_RE = /\b(?:must|need|needs|required|requires|has to|have to|essential|necesito|obligatori)/;
 const prep = (text) => ` ${String(text || "").toLowerCase().replace(/[^a-z0-9 $,./+%\-]/g, " ").replace(/(\d),(?=\d{3})/g, "$1").replace(/,/g, " ").replace(/\s+/g, " ")} `
-  .replace(/(?<!\bsq\.? ?)\b(saint|ft|pt|mt)\b\.?/g, (w, a) => CANON[a]);
+  .replace(/(\bsq\.? ?)?\b(saint|ft|pt|mt)\b\.?/g, (w, sq, a) => (sq ? w : CANON[a])); // "sq ft" stays (no lookbehind: iPhones before iOS 16.4 can't read it)
 /** The parts of a request that are "nice to have". "pool, ideally a dock and impact windows" -> [" a dock and impact
  *  windows "]; "pool, a dock would be nice" -> [" a dock "]; "nice to have: dock, solar" -> [" dock ", " solar "]. */
 export function optionalParts(text) {
   const out = [];
   let more = false; // the clauses after "nice to have:" / "ideally a dock," keep listing optional features
   for (const raw of String(text || "").split(/[,;!?\n:]|\.(?!\d)|\bbut\b|\bpero\b/i)) {
-    const c = prep(raw), m = c.match(OPT_RE);
+    const c = prep(raw).replace(/\bonly if\b/g, "only_if"), m = c.match(OPT_RE); // "only if" is a condition, not a "nice to have"
     if (m) {
       const before = c.slice(0, m.index), after = c.slice(m.index + m[0].length);
       const filler = (x) => x.replace(/\b(to|have|get|find|having|if|it|has|had|a|an|the|for|with|also|too|tener|con|si)\b/g, " ").replace(/[^a-z]/g, "");
@@ -382,9 +382,9 @@ export function parseSearch(text, { cities = [], counties = [], now = new Date()
   if (take(/\b(listed|new) today\b|\blast 24 hours\b/)) hit({ domMax: 1 }, "Listed in the last day");
   else if (take(/\b(new listings?|newly listed|just listed|this week|last (7|seven) days|past week)\b/)) hit({ domMax: 7 }, "Listed in the last 7 days");
   else if (take(/\b(last|past) (30 days|month)\b|\bthis month\b/)) hit({ domMax: 30 }, "Listed in the last 30 days");
-  if (take(/\b(?:no|not|exclude|excluding|without|hide|skip)(?: any)? (?:contingent|under contract|active under contract)(?: listings| offers?| homes)?\b|\b(?:only active|active only|active listings only|just active)\b/)) hit({ statusContingent: false }, "No contingent listings");
-  if (take(/\b(?:no|not|exclude|excluding|without|hide|skip)(?: any)? pending(?: listings| homes)?\b/)) hit({ statusPending: false }, "Pending listings left out");
-  else if (take(/\b(pending|under contract)\b/)) hit({ statusPending: true }, "Include pending");
+  if (take(/\b(?:no|not|exclude|excluding|without|hide|skip)(?: any)? (?:contingent|under contract|active under contract)(?: listings| offers?| homes)?\b|\b(?:only active|active only|active listings only|just active)\b/)) hit({}, "Active listings only");
+  if (take(/\b(?:no|not|exclude|excluding|without|hide|skip)(?: any)? pending(?: listings| homes)?\b/)) hit({}, "Active listings only");
+  else if (take(/\b(pending|under contract)\b/)) hit({}, "Only active listings are shown");
   // "price drop of 10%", "cut 15%+", "biggest price drops"
   if ((m = take(/\b(?:price )?(?:cut|drop|reduc\w*|down)\w* (?:of |by |at least )?(\d{1,2}) ?(?:%|percent)\+?(?: or more)?|\b(\d{1,2}) ?(?:%|percent)\+? (?:price )?(?:cut|drop|reduc\w*|off|below original)/))) {
     const n = Number(m[1] || m[2]); if (n > 0 && n < 80) hit({ cutMin: n, sort: "cutPct" }, `Price cut ${n}%+`);

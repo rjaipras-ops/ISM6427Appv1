@@ -33,7 +33,7 @@ const CASES = [
   { text: "3 bedroom house that the owners bought in 2022", want: { bedsMin: 3, types: ["Single Family"], soldFrom: 2022, soldTo: 2022 } },
   { text: "condos in Miami last sold before 2015", want: { q: "Miami", types: ["Condo"], soldTo: 2014 } },
   { text: "no homes that were flipped, nothing bought in the last 2 years", want: { soldFrom: 2025, soldMode: "hide" } },
-  { text: "pool home with 4+ star tour reviews, active listings only", want: { pool: true, minRating: 4, statusContingent: false } },
+  { text: "pool home with 4+ star tour reviews, active listings only", want: { pool: true, minRating: 4 } },
   { text: "condo with a boat lift", want: { types: ["Condo"] }, soft: /lift/ },
   { text: "home with a summer kitchen", soft: /summer kitchen|outdoor kitchen/, forbid: ["types"] },
   { text: "home with an in-law suite", soft: /in.?law|guest (suite|house)|casita/, forbid: ["types"] },

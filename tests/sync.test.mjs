@@ -8,7 +8,7 @@ process.env.IDX_CACHE_DIR = mkdtempSync(join(tmpdir(), "sync-"));
 process.env.SPARK_API_BEARER_TOKEN = "x"; process.env.SPARK_API_BASE_URL = "http://mls.test/Reso/OData";
 const { runSync } = await import("../netlify/lib/sync.mjs");
 const { getState, setState, setJSON, getJSON, getIndex } = await import("../netlify/lib/store.mjs");
-const { INDEX_SCHEMA } = await import("../netlify/lib/index-format.mjs");
+const { INDEX_SCHEMA, INDEX_FIELDS } = await import("../netlify/lib/index-format.mjs");
 const { searchRemarksAny } = await import("../netlify/lib/remarks.mjs");
 
 const rec = (i) => ({ ListingKey: `202612${i}`, ListingId: `A${i}`, ListPrice: 300000, City: "Miami", PostalCode: "33101", StateOrProvince: "FL", CountyOrParish: "Miami-Dade", UnparsedAddress: `${i} Main St, Miami, FL 33101`, Latitude: 25.77, Longitude: -80.19,
@@ -43,4 +43,14 @@ test("a run that starts while another is working stops; a run that was cut off d
 test("description search leaves out the phrases it must not have", async () => {
   assert.equal((await searchRemarksAny(["assumable"])).keys.length, 260);
   assert.equal((await searchRemarksAny(["assumable"], ["not assumable"])).keys.length, 130);
+});
+
+test("addresses saved with \"Nw\" are corrected once, without asking the MLS again", async () => {
+  await setState({ ...base(), lastAttemptAt: ago(1000), lastRun: { startedAt: "x", finishedAt: ago(1000) } });
+  const at = INDEX_FIELDS.indexOf("StreetAddress"), row = (s) => { const r = Array(INDEX_FIELDS.length + 1).fill(null); r[at] = s; r[r.length - 1] = 0; return r; };
+  await setJSON("index", { 20250101: row("16750 Ne 14th Avenue 301"), 20250102: row("9 Seminole Way") });
+  await runSync();
+  const i = await getIndex();
+  assert.equal(i[20250101][at], "16750 NE 14th Avenue 301"); assert.equal(i[20250102][at], "9 Seminole Way");
+  assert.equal((await getState()).streetCaps, true);
 });

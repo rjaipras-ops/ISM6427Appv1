@@ -5,6 +5,7 @@ import {
   defaults, matches, sortListings, toQuery, fromQuery, chipsFor, shortMoney, cutPct, annotateArea, MOTIVATED_PHRASES,
   setCommuteArea, commuteArea, COMMUTE_MODES, setSchoolGrades, schoolGradesLoaded, SCHOOL_COUNTIES,
   applyFlood, applyPlaces, applySales, setFemaZone,
+  unjudged, usesPublicData,
   PHRASE_FILTERS, setPhraseKeys, phraseKeysLoaded, searchChecks, keywordTerms, OPT_KEYS, optKeys, optScore, floorInfo,
   parseLot, fmtLotInput, starterQuery, addrNorm,
 } from "./filters.js";
@@ -545,8 +546,6 @@ function syncControls() {
   setPill("signals", sigN ? `Seller signals (${sigN})` : "Seller signals", sigN > 0);
   setPill("commute", f.commuteQ && f.commuteMin ? `≤ ${f.commuteMin} min ${COMMUTE_MODES[f.commuteMode] || "drive"}` : "Commute", !!f.commuteQ);
   if (!f.commuteQ && commuteArea()) { setCommuteArea(null); drawCommute(null); }
-  const st = !(f.statusActive && f.statusContingent && !f.statusPending);
-  setPill("status", st ? (f.statusPending ? "Incl. pending" : "Status (custom)") : "For sale", st);
   const d = defaults();
   const moreN = DRAWER_KEYS.filter((k) => f[k] !== d[k] && f[k] !== "").length;
   $("#moreCount").hidden = !moreN; $("#moreCount").textContent = moreN;
@@ -1911,6 +1910,7 @@ function motivatedKeys(f = S.f) {
   return null;
 }
 
+const DATA_NAMES = { school: "school grades", flood: "flood zones", places: "park and road data", sold: "sale dates" };
 // FEMA flood zones (/api/flood), loaded the first time "Not in a flood zone" is used. The feed has no
 // flood zone, so this fills in demo.FloodZone ("X" outside FEMA's special flood hazard areas).
 // Applied again whenever the listings file is replaced (as are parks, roads and sale dates below).
@@ -2059,9 +2059,10 @@ function renderResults({ fitMap = false } = {}) {
   // Only the first homes are here so far: a search waits for the full file (its results need every home), unless
   // they are that search's own first homes (picked and counted by the server with the same rules).
   const ready = starterShown();
-  if (S.partial && !ready && (filtersActive(S.f) || S.group)) {
+  // (Also when the first screen is empty for a filter that needs public records: only the full list can say why.)
+  if (S.partial && (!ready || (!S.starter.matched && usesPublicData(S.f))) && (filtersActive(S.f) || S.group)) {
     $("#cards").innerHTML = `<div class="cards-wait"><span class="nl-spin" aria-hidden="true"></span> Loading all homes…</div>`;
-    $("#empty").hidden = true;
+    $("#empty").hidden = $("#dataNote").hidden = true;
     $("#resultCount").textContent = "Loading all homes…";
     seeCount(null);
     $("#chips").innerHTML = chipsFor(S.f).map((c) => `<span class="chip">${esc(c.label)}</span>`).join("");
@@ -2073,7 +2074,13 @@ function renderResults({ fitMap = false } = {}) {
   // Every file a filter needs is asked for at once, not one after another.
   const waits = [ensureSchoolGrades(), ensureFloodZones(), ensurePlaces(), ensureLastSale(), ensurePhraseKeys()].filter(Boolean);
   const schoolWait = waits.length > 0 && !ready;
-  let rows = ready ? S.listings.slice() : sortListings(S.listings.filter((l) => matches(l, S.f, S.summaries[l.ListingId], kwKeys, mk) && (!S.group || S.group.has(l.ListingId))), S.f.sort, S.summaries);
+  const meets = (l, f) => matches(l, f, S.summaries[l.ListingId], kwKeys, mk) && (!S.group || S.group.has(l.ListingId));
+  let rows = ready ? S.listings.slice() : sortListings(S.listings.filter((l) => meets(l, S.f)), S.f.sort, S.summaries);
+  // Homes left out only because no school grade, flood zone, park or sale record is on file for them.
+  const left = S.partial || S.onlyFirst || waits.length ? null : unjudged(S.listings, S.f, meets);
+  const leftText = left && `${fmtN(left.count)} ${rows.length ? "more " : ""}${left.count === 1 ? "home matches" : "homes match"} your other filters, but we don't have ${left.kinds.map((k) => DATA_NAMES[k]).join(" or ")} for ${left.count === 1 ? "it" : "them"}.`;
+  $("#dataNote").hidden = !left || !rows.length;
+  $("#dataNote").textContent = left && rows.length ? leftText : "";
   const sk = softKeys();
   if (sk?.size) rows = [...rows.filter((l) => sk.has(l.ListingId)), ...rows.filter((l) => !sk.has(l.ListingId))];
   // Optional features: homes with more of them first (the chosen sort stays within each group).
@@ -2101,11 +2108,18 @@ function renderResults({ fitMap = false } = {}) {
     const addr = /^\d+\s+\S/.test(S.f.q || "");
     // "Has tour reviews": say why (no reviews yet, or none among these filters) instead of "widen the price range".
     const anyReviewed = S.f.reviewedOnly && !addr ? S.listings.filter((l) => S.summaries[l.ListingId]).length : -1;
-    $("#empty h2").textContent = addr ? "No home for sale at this address" : anyReviewed === 0 ? "No tour reviews yet" : anyReviewed > 0 ? "No reviewed homes match these filters" : "No homes match these filters";
+    const cant = left && !addr && anyReviewed < 0;
+    $("#empty h2").textContent = addr ? "No home for sale at this address" : cant ? `We can't check ${left.kinds.map((k) => DATA_NAMES[k]).join(" or ")} here` : anyReviewed === 0 ? "No tour reviews yet" : anyReviewed > 0 ? "No reviewed homes match these filters" : "No homes match these filters";
     $("#empty p").textContent = addr ? "It may be sold or off the market. Check the spelling, or search the street name only."
       : anyReviewed === 0 ? "iToured is new, so no home for sale has a tour review yet. Toured one? Find it and write the first review: it helps the next buyer."
       : anyReviewed > 0 ? `${anyReviewed} home${anyReviewed === 1 ? " has" : "s have"} tour reviews so far. Try removing other filters.`
+      : cant ? leftText
       : "Try widening the price range or removing a feature.";
+    const drop = $("#emptyUnjudged");
+    drop.hidden = !cant;
+    drop.textContent = cant && left.kinds.length > 1 ? "Remove those filters" : "Remove this filter";
+    drop.onclick = cant ? () => setFilters(left.clear) : null;
+    $("#empty [data-action=reset]").classList.toggle("btn-ghost", !!cant);
     $("#empty [data-action=reset]").textContent = anyReviewed === 0 ? "Show all homes" : "Clear all filters";
     // Not for sale: Look up finds any Florida home (taxes, sale history, tour reviews), with the address filled in.
     $("#emptyLookup").hidden = !addr;
@@ -2459,15 +2473,15 @@ function renderDetail(l) {
     <div class="gallery">
       <div id="galPhotos">${carouselHTML(photos, { address: l.UnparsedAddress, fallback: houseSVG(l), loading: !extra })}</div>
       ${l.NoPin ? `<div class="gal-nopin"><p><b>Not on the map</b>The map location in this listing doesn't match its address, so the map, flood zone, schools and nearby places are left off. Open the address in Google Maps, or ask the listing agent.</p></div>` : `
-      <div><div class="gal-map" id="galMain" role="img" aria-label="Satellite view of the property"></div><span class="gal-label">Satellite</span></div>
-      <div><div class="gal-map" id="galStreet" role="img" aria-label="Street map"></div><span class="gal-label">Map</span></div>`}
+      <div><div class="gal-map" id="galMain" role="region" aria-label="Satellite view of the property"></div><span class="gal-label">Satellite</span></div>
+      <div><div class="gal-map" id="galStreet" role="region" aria-label="Street map"></div><span class="gal-label">Map</span></div>`}
     </div>` : `
     <div class="gallery">
-      <div><div class="gal-map" id="galMain" role="img" aria-label="Satellite view of the property${l.Parcel?.Shape ? " with the county parcel boundary outlined" : ""}"></div>
+      <div><div class="gal-map" id="galMain" role="region" aria-label="Satellite view of the property${l.Parcel?.Shape ? " with the county parcel boundary outlined" : ""}"></div>
         <a class="photos-link" href="${esc(photoGalleryUrl(l))}" target="_blank" rel="noopener noreferrer">View photos ↗</a>
         <span class="gal-label">${l.Parcel?.Shape ? "Satellite · parcel boundary from county records" : "Satellite view"}</span></div>
-      <div><div class="gal-map" id="galWide" role="img" aria-label="Satellite view of the neighborhood"></div><span class="gal-label">Neighborhood</span></div>
-      <div><div class="gal-map" id="galStreet" role="img" aria-label="Street map"></div><span class="gal-label">Map</span></div>
+      <div><div class="gal-map" id="galWide" role="region" aria-label="Satellite view of the neighborhood"></div><span class="gal-label">Neighborhood</span></div>
+      <div><div class="gal-map" id="galStreet" role="region" aria-label="Street map"></div><span class="gal-label">Map</span></div>
     </div>`;
 
   // Only where this listing's own reviews can't be shown (seller's MLS opt-out, or turned off in Admin).
@@ -3580,7 +3594,7 @@ async function initAssistant() {
   const wrap = document.createElement("div");
   wrap.className = "asst";
   wrap.innerHTML = `
-    <button class="asst-bubble" type="button" aria-controls="asstPanel" aria-expanded="false" translate="no">
+    <button class="asst-bubble" type="button" aria-controls="asstPanel" aria-expanded="false" aria-label="${t.open}" translate="no">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3h11A2.5 2.5 0 0 1 20 5.5v8a2.5 2.5 0 0 1-2.5 2.5H10l-4.5 4v-4h0A1.5 1.5 0 0 1 4 14.5z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>
       <span>${t.open}</span></button>
     <section class="asst-panel" id="asstPanel" role="dialog" aria-label="${t.title}" hidden>

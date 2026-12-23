@@ -26,6 +26,19 @@ if (process.env.KIND === "openhouse-read") {
   console.log(`This week: ${Object.values(hours).reduce((a, b) => a + b, 0)}; local start hours: ${JSON.stringify(hours)}`);
   process.exit(0);
 }
+// KIND=remarks: runs the site's own description reader (netlify/lib/detail.mjs fetchRemarks) on 20 live listings. Counts only.
+if (process.env.KIND === "remarks") {
+  process.env.IDX_CACHE_DIR = `${process.env.RUNNER_TEMP || "/tmp"}/remarks-check`;
+  const { fetchRemarks } = await import("../../../netlify/lib/detail.mjs");
+  const live = await (await fetch("https://itoured.com/api/idx/listings")).json();
+  const id = live.fields.indexOf("ListingId"), mod = live.fields.indexOf("ModificationTimestamp"), step = Math.floor(live.rows.length / 20);
+  const pick = Array.from({ length: 20 }, (_, i) => live.rows[i * step]), ms = [], got = [];
+  for (const r of pick) { const t = Date.now(); got.push(await fetchRemarks(r[id], r[mod])); ms.push(Date.now() - t); }
+  let again = 0; for (const [i, r] of pick.entries()) { const t = Date.now(); if (await fetchRemarks(r[id], r[mod]) === got[i] && Date.now() - t < 50) again++; }
+  ms.sort((a, b) => a - b);
+  console.log(`Descriptions: ${got.filter(Boolean).length} of 20 read, ${got.filter((x) => x === "").length} empty, ${got.filter((x) => x == null).length} not had; typical ${ms[10]} ms, slowest ${ms[19]} ms; ${again} of 20 from the saved copy the second time`);
+  process.exit(0);
+}
 // KIND=openhouse: is the feed's OpenHouse resource open to our key, how many are upcoming, and which fields are filled?
 // KIND=nocity: what do listings with no city have instead? Both print counts, field names and pick-list words only.
 if (process.env.KIND === "openhouse" || process.env.KIND === "nocity") {

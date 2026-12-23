@@ -6,15 +6,16 @@
 // are open questions for BeachesMLS (knowledge/idx-compliance-expert/open-questions.md): county values, last sale
 // prices and dates, and anything that compares the price with other homes.
 //
-// Only saved data is read: no MLS or outside request, so a crawler's visit costs almost nothing. What isn't saved, or
-// is slow to read, is left out.
+// Saved data only, except the description: when nobody has opened the home since it last changed, one small MLS request
+// gets it (fetchRemarks), while the other parts load, and it is saved. What is slow to read is left out.
 
-import { getJSON, readIndex } from "./store.mjs";
+import { readIndex } from "./store.mjs";
 import { INDEX_FIELDS, INDEX_FLAGS } from "./index-format.mjs";
 import { loadFlood } from "./flood.mjs";
 import { loadPlaces, forListing } from "./places.mjs";
 import { loadSchools, schoolsForListing } from "./schools.mjs";
 import { savedOpenHouses } from "./openhouses.mjs";
+import { fetchRemarks } from "./detail.mjs";
 import { savedElevation } from "./elevation.mjs";
 import { openHouseFrom } from "../../js/openhouse.js";
 
@@ -26,13 +27,6 @@ let openMemo = { at: 0, data: null };
 async function openHouses() {
   if (!openMemo.data || Date.now() - openMemo.at > 10 * 60e3) openMemo = { at: Date.now(), data: await savedOpenHouses() };
   return openMemo.data;
-}
-
-/** The saved description, only when it is from the listing's current version. */
-async function savedRemarks(l) {
-  const d = (await getJSON(`listing/${l.ListingKey}`))?.listing;
-  // Compared as times: the MLS writes "…35.000Z", the listing index "…35Z".
-  return d && Date.parse(d.ModificationTimestamp) === Date.parse(l.ModificationTimestamp) ? String(d.demo?.PublicRemarks || "").trim() || null : null;
 }
 
 const COL = Object.fromEntries(INDEX_FIELDS.map((f, i) => [f, i]));
@@ -64,13 +58,14 @@ export async function listingExtras(l) {
   if (l.AddressHidden) return {};
   const pin = !l.NoPin; // a wrong MLS map point: nothing that depends on the location
   const [remarks, open, flood, places, schools, elevation, index] = await Promise.all([
-    soon(savedRemarks(l)), soon(openHouses()),
+    soon(fetchRemarks(l.ListingKey, l.ModificationTimestamp)), soon(openHouses()),
     pin && soon(loadFlood()), pin && soon(loadPlaces()), pin && soon(loadSchools()), pin && soon(savedElevation(l.Latitude, l.Longitude)),
     soon(readIndex()),
   ]);
   const near = places && forListing(places, l.ListingKey), zoned = schools ? schoolsForListing(schools, l.ListingKey) : [];
   return {
-    remarks,
+    remarks: remarks || null,
+    remarksMissing: remarks == null, // not to be had in time: the page is kept for minutes, not an hour
     openHouse: openHouseFrom(open?.[l.ListingKey], l.County),
     floodZone: flood?.zones?.[l.ListingKey] || null,
     elevation: elevation || null,

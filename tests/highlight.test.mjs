@@ -42,7 +42,7 @@ test("unknown values are not marked as missing", () => {
 });
 
 test("status and map area aren't listed; no filters, no bar", () => {
-  assert.deepEqual(searchChecks(home(), f({ statusPending: true, bounds: [25, -81, 27, -79] })), []);
+  assert.deepEqual(searchChecks(home(), f({ bounds: [25, -81, 27, -79] })), []);
   assert.deepEqual(searchChecks(home(), defaults()), []);
 });
 

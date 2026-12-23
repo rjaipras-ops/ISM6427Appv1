@@ -63,6 +63,31 @@ export async function fetchParcelNumber(key, { deadline } = {}) {
   }
 }
 
+/**
+ * The listing's description for its server-made page (/homes/…): the saved one, else one small MLS request (text only, no
+ * photos), saved so the next visit needs none. Null when it can't be had in time; "" when the broker gave none.
+ * After an MLS error nothing is asked for 2 minutes, so a crawler can't add to the MLS's trouble.
+ */
+let aboutOffUntil = 0;
+export async function fetchRemarks(key, modified, { deadline = Date.now() + 2200 } = {}) {
+  const same = (t) => Date.parse(t) === Date.parse(modified); // compared as times: the MLS writes "…35.000Z", the index "…35Z"
+  const [full, about] = await Promise.all([getJSON(`listing/${key}`), getJSON(`about/${key}`)]);
+  if (full?.listing && same(full.listing.ModificationTimestamp)) return String(full.listing.demo?.PublicRemarks || "").trim();
+  if (about && same(about.modified)) return about.text;
+  const cfg = idxConfig();
+  if (cfg.mock || cfg.flavor !== "reso" || Date.now() < aboutOffUntil) return null;
+  try {
+    const r = await sparkGet(`${cfg.baseUrl}/Property('${encodeURIComponent(key)}')?${qs({ $select: "ListingKey,PublicRemarks,ModificationTimestamp,StandardStatus,InternetEntireListingDisplayYN" })}`, { attempts: 1, deadline });
+    if (!r || r.StandardStatus !== ACTIVE || r.InternetEntireListingDisplayYN === false) return null;
+    const text = String(r.PublicRemarks || "").trim();
+    await setJSON(`about/${key}`, { modified: r.ModificationTimestamp, text });
+    return text;
+  } catch (e) {
+    if (!/Spark API 404/.test(e.message)) aboutOffUntil = Date.now() + 2 * 60e3;
+    return null;
+  }
+}
+
 /** Removes a listing that is no longer active/displayable from the index right away. */
 async function purge(key) {
   const index = await getIndex();
@@ -73,7 +98,7 @@ async function purge(key) {
   state.activeCount = Object.keys(index).length;
   state.version = (state.version || 0) + 1;
   await setState(state);
-  await Promise.all([del(`listing/${key}`), del(`parcel/${key}`)]);
+  await Promise.all([del(`listing/${key}`), del(`parcel/${key}`), del(`about/${key}`)]);
 }
 
 /* ---------- public records (looked up separately; the county server can be slow) ---------- */

@@ -43,7 +43,22 @@ own phone before a batch goes live.
 
 ## Pending for the next deploy
 
-Nothing yet.
+Saved Dec 23, 2026 (site audit, items 1 to 7):
+1. Filters that need public records (school grades, flood zones, parks and roads, last sold) say how many homes were left
+   out because no record is on file, instead of a bare "0 homes" (js/filters.js unjudged, #dataNote, #emptyUnjudged).
+2. No "below area" badge on units listed as Single Family (a unit number at the end of the address: isUnitAddress), and
+   they no longer count when other homes are compared.
+3. Every /homes/ page has the listing's description: one small MLS request the first time, then saved as about/<key>
+   (netlify/lib/detail.mjs fetchRemarks). No index re-pull.
+4. The listing status filter is gone (the feed index only keeps Active homes); old links and saved searches still work.
+5. iToured's own "page not found" page (404.html).
+6. Accessibility: chat button name, darker grey text and price cut badge, brokerage tap size, map areas.
+7. No framing by other sites (netlify.toml and netlify/lib/page-headers.mjs), Spanish leftovers, "NW/NE/SW/SE/US" in
+   addresses (the first sync after the deploy corrects the saved ones once: state.streetCaps).
+Also: three regular expressions with a lookbehind (in the site since Dec 19 and 21) stop the page from starting on iPhones
+before iOS 16.4; rewritten, and tests/old-iphones.test.mjs keeps them out.
+After the deploy: check a /homes/ page nobody opened for "About this home", "NW" in addresses after the next sync, and the
+frame headers; run the AI test set (the status filter left the AI instructions).
 
 Not a site change (already active, no deploy needed): the daily site check on GitHub
 (.github/workflows/site-check.yml) runs the smoke test against itoured.com at 11:23 UTC, opens or updates a

@@ -54,7 +54,7 @@ export const ES = {
   // Search bar and filters
   "Search and filters": "Búsqueda y filtros", "City, ZIP or “3 beds, no HOA”": "Ciudad, código postal o “3 habitaciones, sin HOA”",
   "Search by place, or describe what you want, for example 3 beds, no HOA, pool under 500k": "Busque por lugar o describa lo que quiere, por ejemplo: 3 habitaciones, sin HOA, piscina, menos de 500k",
-  "For sale": "En venta", "Listing status": "Estado del anuncio", "Active": "Activo", "Under contract / contingent": "Bajo contrato / condicionado",
+  "For sale": "En venta", "Active": "Activo",
   "Pending": "Pendiente", "Under contract": "Bajo contrato", "County": "Condado", "Price": "Precio", "Price range": "Rango de precio",
   "Beds & baths": "Habitaciones y baños", "Bedrooms and bathrooms": "Habitaciones y baños", "Bedrooms": "Habitaciones", "Bathrooms": "Baños",
   "Home type": "Tipo de vivienda", "Seller signals": "Señales del vendedor",
@@ -92,7 +92,7 @@ export const ES = {
   "Last sold": "Última venta", "Sold in": "Vendida en", "Not sold in": "No vendida en", "From year": "Desde el año", "To year": "Hasta el año",
   "Last sold from year": "Última venta desde el año", "Last sold to year": "Última venta hasta el año",
   "last sold date (sale dates are still being gathered)": "fecha de la última venta (todavía se están reuniendo las fechas de venta)",
-  "Checking sale records…": "Revisando registros de ventas…", "No contingent listings": "Sin anuncios contingentes", "Pending listings left out": "Sin anuncios pendientes",
+  "Checking sale records…": "Revisando registros de ventas…",
   "Lowest price per sq ft first": "Menor precio por pie² primero", "Biggest lot first": "Terreno más grande primero", "Best tour reviews first": "Mejores reseñas de visitas primero", "Most tour reviews first": "Más reseñas de visitas primero", "Sale dates are still being gathered.": "Todavía se están reuniendo las fechas de venta.",
   "The home's last recorded sale, from county property appraiser records (Broward and Palm Beach; Miami-Dade 2025–2026 only). Homes with no sale date on file are left out of \"Sold in\" and kept with \"Not sold in\".":
     "La última venta registrada de la casa, según los registros del tasador de propiedades del condado (Broward y Palm Beach; Miami-Dade solo 2025–2026). Las casas sin fecha de venta registrada no aparecen con \"Vendida en\" y se mantienen con \"No vendida en\".",
@@ -139,6 +139,9 @@ export const ES = {
   "Newest listings": "Más recientes", "Biggest price cut (%)": "Mayor rebaja (%)", "Price (low to high)": "Precio (de menor a mayor)",
   "Price (high to low)": "Precio (de mayor a menor)", "Price per sq ft": "Precio por pie²", "Largest home": "Casa más grande",
   "Largest lot": "Terreno más grande", "Top tour rating": "Mejor calificación", "Most tour reviews": "Más reseñas",
+  "Remove this filter": "Quitar este filtro", "Remove those filters": "Quitar esos filtros",
+  "From the county property appraiser. Recent sales can take a few weeks to appear.": "Del tasador de propiedades del condado. Las ventas recientes pueden tardar unas semanas en aparecer.",
+  "Active listings only": "Solo anuncios activos", "Only active listings are shown": "Solo se muestran anuncios activos",
   "No homes match these filters": "Ninguna casa cumple estos filtros", "Try widening the price range or removing a feature.": "Pruebe a ampliar el rango de precio o quitar una característica.",
   "Look up this home": "Consultar esta casa",
   "No home for sale at this address": "No hay una casa en venta en esta dirección", "It may be sold or off the market. Check the spelling, or search the street name only.": "Puede que se haya vendido o ya no esté en venta. Revise cómo lo escribió o busque solo el nombre de la calle.",
@@ -387,6 +390,10 @@ const COUNT_NOTES = {
   "park and traffic data isn't available yet": "los datos de parques y tráfico aún no están disponibles",
 };
 const LEVEL_ES = { Visitor: "Visitante", Scout: "Explorador", Contributor: "Colaborador", "Top Reviewer": "Reseñador destacado" };
+// Public records we may not have for a home (js/app.js DATA_NAMES), singly or "a or b".
+const ES_VIEW = { Garden: "jardín", Water: "agua", Other: "otra", Pool: "piscina", Ocean: "océano", Lake: "lago", Intracoastal: "Intracostero", Canal: "canal", Bay: "bahía", Skyline: "horizonte urbano", "Golf Course": "campo de golf", "Direct Ocean": "frente al océano", City: "ciudad", Pond: "estanque", River: "río", Beach: "playa", Preserve: "reserva natural", Clubhouse: "casa club", Lagoon: "laguna", Tennis: "tenis", Marina: "marina" };
+const ES_DATA = { "school grades": "calificaciones de escuelas", "flood zones": "zonas de inundación", "park and road data": "datos de parques y tráfico", "sale dates": "fechas de venta" };
+const esData = (k) => k.split(" or ").map((x) => ES_DATA[x] || x).join(" o ");
 export const PATTERNS = [
   [/^Open (today|\S+) (\d.*[ap]m)$/, (m, day, t) => `Casa abierta ${day === "today" ? "hoy" : day} ${t}`],
   [/^See ([\d,]+) homes?$/, (m, n) => `Ver ${n} ${n === "1" ? "casa" : "casas"}`],
@@ -444,7 +451,16 @@ export const PATTERNS = [
   [/^(\d+) homes? (?:has|have) tour reviews so far\. Try removing other filters\.$/, (m, n) => `${n} casa${n === "1" ? " tiene" : "s tienen"} reseñas de visitas por ahora. Pruebe a quitar otros filtros.`],
   [/^(\$[\d,]+)\/mo$/, "$1/mes"],
   [/^(\$[\d,]+)\/yr$/, "$1/año"],
-  [/^New · (\d+)d$/, "Nuevo · $1 d"],
+  [/^New · (\d+)d$/, "Nuevo · $1 d"], [/^New · today$/, "Nuevo · hoy"],
+  [/^(Principal & interest|Property tax|Home insurance|Flood insurance|HOA|Lot rent): (\$[\d,]+)$/, (m, k, v) => `${ES[k] || k}: ${v}`],
+  [/^We couldn't match this listing to its county parcel automatically( \(condo units are sometimes recorded differently by the county\))?\. You can look it up by address:$/,
+    (m, c) => `No pudimos relacionar este anuncio con su parcela del condado automáticamente${c ? " (a veces el condado registra los condominios de otra forma)" : ""}. Puede buscarla por dirección:`],
+  [/^([A-Za-z ]+(?:, ?[A-Za-z ]+)*) view$/, (m, v) => { const t = v.split(/, ?/).map((x) => ES_VIEW[x]); return t.every(Boolean) ? `Vista: ${t.join(", ")}` : m; }],
+  [/^just now$/, "ahora mismo"], [/^(\d+) min ago$/, "hace $1 min"], [/^(\d+) hr ago$/, "hace $1 h"],
+  [/^([\d,]+) (?:more )?homes? match(?:es)? your other filters, but we don't have (.+) for (?:it|them)\.$/, (m, n, k) => `${n} casa${n === "1" ? " cumple" : "s cumplen"} sus otros filtros, pero no tenemos ${esData(k)}.`],
+  [/^We can't check (.+) here$/, (m, k) => `Aquí no tenemos ${esData(k)}`],
+  [/^· list price is (\d+)% (above|below)$/, (m, n, w) => `· el precio de venta está un ${n} % por ${w === "above" ? "encima" : "debajo"}`],
+  [/^(.+)'s tax site opens to a search: paste parcel$/, "El sitio de impuestos de $1 se abre en una búsqueda: pegue la parcela"],
   [/^(\d+)% below area$/, "$1 % bajo la zona"],
   [/^(\d+)% above area$/, "$1 % sobre la zona"],
   [/^Courtesy of (.+)$/, "Cortesía de $1"], [/^(\d+) of (\d+)$/, "$1 de $2"],

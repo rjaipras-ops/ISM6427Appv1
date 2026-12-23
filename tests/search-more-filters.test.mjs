@@ -53,9 +53,9 @@ test("search box: rating, status, days listed, payment terms, sorts", () => {
   const cases = [
     ["4+ star reviews", { minRating: 4 }],
     ["rated 4.5 stars", { minRating: 4.5 }],
-    ["pool home with 4+ star tour reviews, active listings only", { minRating: 4, statusContingent: false, pool: true }],
-    ["no contingent", { statusContingent: false }],
-    ["no pending", { statusPending: false }],
+    ["pool home with 4+ star tour reviews, active listings only", { minRating: 4, pool: true }],
+    ["no contingent", {}],
+    ["no pending", {}], // the site only has active listings, so there is no status filter,
     ["listed in the last 2 weeks", { domMax: 14 }],
     ["last 60 days", { domMax: 60 }],
     ["payment under 3000 a month with 10% down at a 6% rate", { payDown: 10, payRate: 6, payMax: 3000 }],
@@ -69,8 +69,8 @@ test("search box: rating, status, days listed, payment terms, sorts", () => {
 });
 
 test("AI whitelist keeps the new filters", () => {
-  assert.deepEqual(sanitize({ soldFrom: 2025, soldMode: "hide", minRating: 4.2, payDown: 10, payRate: 6.25, noContingent: true, photosMin: 10, domMax: 60 }).patch,
-    { domMax: 60, soldFrom: 2025, photosMin: 10, payDown: 10, soldMode: "hide", minRating: 4, payRate: 6.25, statusContingent: false });
+  assert.deepEqual(sanitize({ soldFrom: 2025, soldMode: "hide", minRating: 4.2, payDown: 10, payRate: 6.25, noContingent: true, statusPending: true, photosMin: 10, domMax: 60 }).patch,
+    { domMax: 60, soldFrom: 2025, photosMin: 10, payDown: 10, soldMode: "hide", minRating: 4, payRate: 6.25 });
   assert.deepEqual(sanitize({ soldFrom: 2021, soldTo: 2020, soldMode: "bogus" }).patch, { soldFrom: 2020, soldTo: 2021 });
 });
 

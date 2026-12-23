@@ -3,7 +3,7 @@
 // calls a condo, an auction's opening bid and date. Used by the sync (netlify/lib/normalize.mjs: index flags) and the
 // listing page. Nothing here changes the listing; it only says what the description mentions.
 
-const sentences = (t) => String(t || "").replace(/\s+/g, " ").split(/(?<=[.!?])\s+|\*{2,}|\s[-–•]\s/).map((s) => s.trim()).filter(Boolean);
+const sentences = (t) => String(t || "").replace(/\s+/g, " ").replace(/([.!?]) /g, "$1\n").split(/\n|\*{2,}|\s[-–•]\s/).map((s) => s.trim()).filter(Boolean);
 const money = (s) => { const m = String(s).match(/\$\s?(\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?\s?(k|m)?\b/i); if (!m) return null; const n = Number(m[1].replace(/,/g, "")) * (/k/i.test(m[2] || "") ? 1e3 : /m/i.test(m[2] || "") ? 1e6 : 1); return Number.isFinite(n) && n > 0 ? n : null; };
 
 // Fees paid once, at purchase, on top of the price: club joining / initiation / equity membership fees and
