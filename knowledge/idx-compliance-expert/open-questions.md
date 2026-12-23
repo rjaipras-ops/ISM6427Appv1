@@ -58,16 +58,20 @@ worth confirming the placement with BeachesMLS.
     (and look up flood zone, schools and places) at the county parcel, which changes the MLS latitude/longitude?
     Related: placing every home from its address with the U.S. Census geocoder, also not built.
 
-14. (Dec 21, 2026) Seller review opt-out (InternetConsumerCommentYN false on 17 of 50 sampled active condos). The rule
-    (NAR model IDX rules, from the 2008 DOJ settlement) covers an IDX site that lets third parties write comments or
-    reviews about particular listings, or links to them, "in immediate conjunction with the listing". Built (pending
-    deploy): those listings show no reviews or ratings anywhere on itoured.com and take no new ones; "Look up a home"
-    also hides them while the home is listed. Questions for BeachesMLS: (a) May tour reviews of an opted-out home be
-    shown on a separate page keyed by address that shows no MLS data and is not linked from or shown next to the
-    listing (like the /reviews/<home> pages used after a home leaves the market)? (b) May "Look up a home" (public
-    records only) show them? (c) Is the field set by the seller on the listing input form, and what is its default? (d) May reviews of an
-    opted-out home be collected while it is listed (shown nowhere) and published only after it leaves the market? The
-    rule's wording turns off the feature that "allows third-parties to write" reviews, not only their display.
+14. (Dec 21, 2026; updated Dec 23) Seller review opt-out (InternetConsumerCommentYN false: 21,909 of 56,856 active listings,
+    39%, on Dec 23). BeachesMLS rule 20.2.8 (2026 rulebook): reviews and comments, or links to them, shown next to a listing
+    "shall be disabled or discontinued for the seller's listings at the request of the seller", and a site may tell its
+    customers that the feature was disabled at the seller's request. What the site does: such a home shows no reviews, ratings
+    or counts anywhere on itoured.com (netlify/lib/visibility.mjs, one rule for every page), including under another listing of
+    the same home, while under contract (Pending, Active Under Contract) and while temporarily off market (the listing agreement
+    still stands). Reviews are still taken and kept, shown to nobody but their author and the admin, and shown once the MLS says
+    the listing ended or the seller lifts the request. Owner's decision, Dec 23, 2026: keep collecting, and keep them hidden
+    until the listing is removed or the request changes.
+    Still a gray area, to ask BeachesMLS: (a) does the rule also turn off WRITING a review that is shown nowhere while the home
+    is listed? (b) May such a review be published once the listing has ended, and what if the home is listed again without the
+    request? (c) Is the field set by the seller on the listing input form, and what is its default?
 15. (Dec 22, 2026) Open houses: the IDX feed's OpenHouse list (all "Public") is shown as day and time only, on the listing's
     card and page. Agents' open house remarks are not shown (they may hold gate codes or phone numbers). Any rule on how
     open houses must be displayed, or on showing the remarks?
+16. (Dec 23, 2026) Hidden addresses (InternetAddressDisplayYN false; none among the active listings that day): the site
+    leaves out the address, unit, parcel number and county records. May the map still show the exact point the MLS sends?

@@ -144,7 +144,7 @@ export function firstPageUrl(kind, { since } = {}) {
 }
 
 /**
- * What the MLS says now about a few listings (100 at most), whatever their status:
+ * What the MLS says now about a few listings (50 at most: the feed refuses over 75 conditions), whatever their status:
  * Map(key -> { status, mls, off, hidden }), without the ones it doesn't know. Throws when the answer can't be read.
  */
 export async function fetchStatuses(keys, { deadline } = {}) {
@@ -156,7 +156,7 @@ export async function fetchStatuses(keys, { deadline } = {}) {
     records = cfg.sampleData ? mockRecords().filter((r) => keys.includes(String(r.ListingKey))) : [];
   } else if (cfg.flavor === "reso") {
     ({ records } = await fetchPage(`${cfg.baseUrl}/Property?${qs({ $filter: keys.map((k) => `ListingKey eq ${odataQuote(k)}`).join(" or "), $top: String(keys.length), $select: fields.join(",") })}`, { deadline }));
-  } else ({ records } = await fetchPage(`${cfg.baseUrl}/listings?${qs({ _filter: keys.map((k) => `ListingKey Eq ${sparkQuote(k)}`).join(" Or "), _limit: "25", _select: fields.join(",") })}`, { deadline }));
+  } else ({ records } = await fetchPage(`${cfg.baseUrl}/listings?${qs({ _filter: keys.map((k) => `ListingKey Eq ${sparkQuote(k)}`).join(" Or "), _limit: "50", _select: fields.join(",") })}`, { deadline }));
   for (const r of records) out.set(String(r.ListingKey), { status: r.StandardStatus || "", mls: r.MlsStatus || "", off: r.InternetConsumerCommentYN === false, hidden: r.InternetAddressDisplayYN === false });
   return out;
 }

@@ -38,6 +38,7 @@ globalThis.fetch = async (u) => {
   const one = decodeURIComponent(url.pathname).match(/Property\('(.+)'\)/);
   if (one) return mls.has(one[1]) ? Response.json(mls.get(one[1])) : new Response("", { status: 404 });
   const asked = [...f.matchAll(/ListingKey eq '([^']+)'/g)].map((m) => m[1]);
+  if (asked.length > 75) return new Response("You have exceeded the maximum expression count.", { status: 400 }); // as the real feed does
   const all = [...mls.values()].filter((r) => !blind?.has(r.ListingKey));
   if (asked.length) return Response.json({ value: [...mls.values()].filter((r) => asked.includes(r.ListingKey)) });
   if (/ModificationTimestamp gt/.test(f)) return Response.json({ value: all.filter((r) => r.changed) });
@@ -346,6 +347,17 @@ test("an answer without a list, and a run that was overtaken, change nothing", a
   await runSync();
   globalThis.fetch = ok;
   assert.deepEqual(await left(), ["1", "2"]);
+});
+
+test("many reviewed homes sold at once: all of them are asked about, within what the feed accepts in one question", async () => {
+  const ids = Array.from({ length: 120 }, (_, i) => `N${i}`);
+  await fresh(...ids.map((k, i) => rec(k, { UnparsedAddress: `${i + 100} Many Street, Miami, FL 33101`, ...NO })));
+  await S.setJSON("reviews/all", ids.map((k, i) => ({ id: `r${k}`, listingId: k, address: `${i + 100} Many Street, Miami, FL 33101`, postalCode: "33101", propertyType: "Single Family", userId: `u${i}`, status: "published", createdAt: ago(9), ratings: { overall: 4 }, title: "A good solid home here" })));
+  await later(0); await sync();
+  assert.equal(await shown(), 0);
+  for (const k of ids) set(k, { StandardStatus: "Closed", MlsStatus: "Closed" });
+  for (let i = 0; i < 4; i++) await sync();
+  assert.equal(await shown(), 120);
 });
 
 test("opening a home while the MLS answers with something odd doesn't take it off the site", async () => {

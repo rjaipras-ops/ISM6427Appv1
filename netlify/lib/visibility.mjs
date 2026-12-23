@@ -25,6 +25,7 @@ const COL = Object.fromEntries(INDEX_FIELDS.map((f, i) => [f, i])), FLAGS = INDE
 const OFF = 1 << INDEX_FLAGS.indexOf("CommentsOff"), HIDDEN = 1 << INDEX_FLAGS.indexOf("AddressHidden");
 const ASK_EVERY = 3600e3, ASK_AGAIN = 10 * 60e3; // under contract: asked every hour; after a failed answer: 10 minutes
 const MISSING_FOR = 20 * 3600e3; // no longer in the feed at all: only after two answers this far apart
+const ASK_AT_ONCE = 49; // plus the one that is for sale; the rest at the next run, a minute later
 const KEEP_NEW = 10 * 60e3;
 
 /** The seller said no to consumer comments and reviews, from an index row. */
@@ -184,12 +185,12 @@ export async function syncHomes(index, state, { hidden, deadline, ask = fetchSta
   for (const [h, list] of found) found.set(h, list.filter((x) => !x.not));
   // Which ones to ask about: every hour while they are under contract, along with one home that is for sale for certain.
   const draft = refresh(was?.homes, reviews, found, ok, now);
-  const due = new Set();
-  for (const e of Object.values(draft)) for (const [id, x] of Object.entries(e.listings)) if (x.gone && !(now - x.asked < ASK_EVERY)) due.add(id);
+  const due = new Map(); // id -> when it was last asked about
+  for (const e of Object.values(draft)) for (const [id, x] of Object.entries(e.listings)) if (x.gone && !(now - x.asked < ASK_EVERY)) due.set(id, x.asked || 0);
   let answers = null, failed = false;
   if (due.size && deadline - Date.now() > 4000) {
-    const ids = [...due].slice(0, 100), control = Object.keys(index).at(-1);
-    due.clear(); ids.forEach((id) => due.add(id));
+    const ids = [...due].sort((a, b) => a[1] - b[1]).slice(0, ASK_AT_ONCE).map(([id]) => id), control = Object.keys(index).at(-1);
+    due.clear(); ids.forEach((id) => due.set(id, now));
     try {
       answers = await ask([...ids, ...(control ? [control] : [])], { deadline });
       // A home that is for sale isn't in the answer either: the answer can't be trusted to say what's gone.

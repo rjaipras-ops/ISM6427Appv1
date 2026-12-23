@@ -97,8 +97,8 @@ if (process.env.KIND === "statuses") {
     } catch (e) { keys[name] = []; console.log(`${name}: ${String(e.message).replace(/\d{6,}/g, "#").slice(0, 160)}`); }
   }
   const all = [...keys["for sale"], ...keys["not for sale"]], t0 = Date.now();
-  const got = await fetchStatuses([...all.slice(0, 99), "20990101000000000000000000"], { deadline });
-  console.log(`Asked about ${Math.min(all.length, 99)} and one that doesn't exist: ${got.size} answers in ${Date.now() - t0} ms`);
+  const got = await fetchStatuses([...all.filter((_, i) => i % 50 < 24), "20990101000000000000000000"], { deadline });
+  console.log(`Asked about ${all.filter((_, i) => i % 50 < 24).length} and one that doesn't exist: ${got.size} answers in ${Date.now() - t0} ms`);
   const tally = {};
   for (const a of got.values()) { const k = `${word(a.status)} / ${word(a.mls)} -> ${hasEnded(a) ? "ended" : "still counts"}`; tally[k] = (tally[k] || 0) + 1; }
   console.log(JSON.stringify(tally, null, 1));
