@@ -108,7 +108,7 @@ const routes = [
   [/^\/api\/commute$/, commuteFn],
   [/^\/api\/features$/, featuresFn],
   [/^\/api\/solar\/([\w-]+)$/, solarFn, (m) => ({ key: m[1] })],
-  [/^\/api\/reviews\/([\w-]+)\/(delete|helpful|report)$/, reviewAction, (m) => ({ id: m[1], action: m[2] })],
+  [/^\/api\/reviews\/([\w-]+)\/(delete|edit|helpful|report)$/, reviewAction, (m) => ({ id: m[1], action: m[2] })],
 ];
 
 createServer(async (req, res) => {

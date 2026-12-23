@@ -11,6 +11,7 @@ import { randomUUID } from "node:crypto";
 import { getJSON, setJSON, readIndex } from "./store.mjs";
 import { INDEX_FIELDS, INDEX_FLAGS } from "./index-format.mjs";
 import { homeKey, reviewHomeKey } from "../../js/homekey.js";
+import { cleanTaps, LINE_MIN } from "../../js/reviewer.js";
 import { getSettings, screen } from "./moderation.mjs";
 
 const KEY = "reviews/all";
@@ -117,10 +118,9 @@ function checkTour(input) {
     if (Number.isInteger(v) && v >= 1 && v <= 5) ratings[k] = v;
   }
   if (!ratings.overall) errors.push("Give an overall rating.");
-  const title = clip(input.title, 120);
+  const title = clip(input.title, 140);
   const body = clip(input.body, 5000);
-  if (title.length < 4) errors.push("Add a short headline.");
-  if (body.length < 30) errors.push("Write at least 30 characters about the tour.");
+  if (title.length < LINE_MIN) errors.push("Write one line the next buyer should know (at least 10 characters).");
   return { errors, tourDate, ratings, title, body };
 }
 
@@ -154,7 +154,7 @@ export async function editReview(id, input, user) {
     status, flags: t.flags, editedAt: now,
     tour: { date: c.tourDate, type: input.tourType },
     certification: { certified: true, method: "self", certifiedAt: now, statement: `I certify that I personally toured ${r.address || "this home"} on ${c.tourDate}.` },
-    ratings: c.ratings, title: c.title, body: c.body, pros: t.fields.pros, cons: t.fields.cons,
+    ratings: c.ratings, ...cleanTaps(input), title: c.title, body: c.body, pros: t.fields.pros, cons: t.fields.cons,
     observations: t.observations, positives: t.positives, positivesNote: t.fields.positivesNote,
   });
   await save(rows);
@@ -210,7 +210,7 @@ export async function createReview(input, user) {
     observations,
     positives,
     positivesNote: fields.positivesNote,
-    tags: Array.isArray(input.tags) ? input.tags.slice(0, 12).map((t) => clip(t, 40)).filter(Boolean) : [],
+    ...cleanTaps(input), // compared with the photos, worth touring, what stood out
     helpful: 0,
     // For reviewer badges (js/reviewer.js): the home type and ZIP from the MLS index when it's a listing,
     // and the language the review was written in (the site's language at the time).

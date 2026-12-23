@@ -3,6 +3,7 @@
 // Each rule says only what the listing shows; nothing in the listing is changed.
 
 import { auctionDate } from "./remarks.js";
+import { hoaOdd } from "./payment.js";
 
 const YEAR = new Date().getFullYear();
 const stories = (n) => `${n} stor${n > 1 ? "ies" : "y"}`;
@@ -14,6 +15,9 @@ export const DATA_CHECKS = [
   { key: "hoa", label: "HOA fee not given",
     test: (l) => !!l.demo?.HoaMissing,
     note: (l) => `${l.PropertyType === "Condo" ? "Condos have an association, but this listing" : "This listing says there's an association but"} doesn't give the HOA fee. The monthly cost estimate leaves it out.` },
+  { key: "hoaHigh", label: "HOA fee looks wrong",
+    test: hoaOdd,
+    note: (l) => `The listing gives an HOA fee of $${Number(l.demo.AssociationFee).toLocaleString("en-US")} a month, which looks too high for this home (maybe a yearly fee, or a typo). The monthly cost estimate leaves it out.` },
   { key: "lot", label: "Lot size unclear",
     test: (l) => l.demo?.LotSizeListedAcres != null && !l.demo?.LotSizeSquareFeet,
     note: "The lot size in the listing doesn't fit the price (likely an entry error)." },

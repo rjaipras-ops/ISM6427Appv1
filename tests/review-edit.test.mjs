@@ -21,8 +21,27 @@ test("edit own review; others can't; checks still apply", async () => {
   assert.ok(r1.review.editedAt);
   assert.equal(r1.review.id, review.id);
   assert.equal((await R.editReview(review.id, good, bob)).status, 404);
-  assert.match((await R.editReview(review.id, { ...good, body: "too short" }, alice)).errors[0], /30 characters/);
+  assert.match((await R.editReview(review.id, { ...good, title: "Nice" }, alice)).errors[0], /10 characters/);
   // A phone number in the text holds the edited review for a check, like a new one.
   const r2 = await R.editReview(review.id, { ...good, body: "Great place, call me at 561-555-1234 to compare notes about the tour." }, alice);
   assert.equal(r2.held, true);
+});
+
+test("quick review: taps and one line are enough; only the form's own answers are kept", async () => {
+  const carol = { id: "u3", displayName: "Carol" };
+  const quick = { listingId: "L9", address: "9 Main St, Boca Raton, FL 33431", certified: true, tourType: "open_house", tourDate: today, ratings: { overall: 3 },
+    title: "Smaller than the photos make it look", match: "worse", worth: "maybe", tags: ["Road noise", "Good layout", "Friendly neighbors", "<b>x</b>"] };
+  const { review, held, errors } = await R.createReview(quick, carol);
+  assert.equal(errors, undefined);
+  assert.equal(held, false);
+  assert.deepEqual([review.match, review.worth, review.tags, review.body], ["worse", "maybe", ["Good layout", "Road noise"], ""]);
+  const e = await R.editReview(review.id, { ...quick, match: "constructor", worth: null, tags: "Road noise" }, carol);
+  assert.deepEqual([e.review.match, e.review.worth, e.review.tags], [null, null, []]);
+  // Still required: the certification, the overall rating, how it was toured, and the line.
+  for (const o of [{ certified: false }, { ratings: {} }, { tourType: null }, { title: " " }]) {
+    const r = await R.createReview({ ...quick, listingId: "L10", address: "10 Main St, Boca Raton, FL 33431", ...o }, carol);
+    assert.equal(r.errors.length, 1, JSON.stringify(o));
+  }
+  // The one line is screened like any other text.
+  assert.equal((await R.createReview({ ...quick, listingId: "L11", address: "11 Main St, Boca Raton, FL 33431", title: "Call me at 561-555-1234" }, carol)).held, true);
 });

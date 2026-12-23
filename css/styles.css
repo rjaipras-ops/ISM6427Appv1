@@ -293,6 +293,7 @@ code { background: var(--line-2); padding: 1px 5px; border-radius: 4px; font-siz
 .rating-mini .star { color: var(--gold); }
 .rating-mini .n { color: var(--ink-3); font-weight: 500; }
 .no-reviews { color: var(--ink-3); white-space: nowrap; }
+.toured-btn { border: 0; background: none; padding: 6px 0; margin: -6px 0; font: inherit; font-weight: 500; color: var(--brand-ink); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; white-space: nowrap; }
 
 .empty { text-align: center; padding: 60px 20px; }
 .empty h2 { font-family: var(--display); margin: 0 0 6px; }
@@ -433,6 +434,7 @@ body.dock-open .mobile-map-btn, body.dock-open .asst-bubble { display: none; }
 .kf { display: flex; gap: 10px; align-items: flex-start; background: #fff; border: 1px solid var(--line); border-radius: var(--radius-sm); padding: 10px 12px; }
 .kf small { display: block; color: var(--ink-3); font-size: 12px; }
 .kf strong { font-weight: 600; }
+.fact-warn { display: block; font-size: 12px; font-weight: 500; color: #8a5a00; }
 /* Listing description: phones show the first 7 lines with "Show more" (fitRemarks in app.js). */
 #remarks.remarks-clamp { margin-bottom: 4px; }
 .remarks-more { font-weight: 600; }
@@ -585,6 +587,26 @@ body.dock-open .mobile-map-btn, body.dock-open .asst-bubble { display: none; }
 .tag-pick input { position: absolute; opacity: 0; }
 .tag-pick label { border: 1.5px solid var(--line); border-radius: 999px; padding: 4px 11px; font-size: 13px; cursor: pointer; font-weight: 400; }
 .tag-pick input:checked + label { background: var(--brand-tint); border-color: var(--brand); color: var(--brand-ink); }
+/* quick review: tap the answers, one line of text, the rest folded away */
+.quick-q { display: block; margin-top: 14px; font-size: 14px; }
+#reviewForm .signin-needed { background: none; border: 0; padding: 0; margin: 4px 0 0; font-size: 13px; color: var(--ink-3); }
+#reviewForm > .muted { margin: 0; }
+.quick-q > b { font-weight: 600; }
+.quick-q .tag-pick { gap: 8px 6px; margin-top: 7px; }
+.quick-q .tag-pick label { padding: 7px 11px; font-size: 14px; line-height: 20px; }
+.quick-q .tag-pick input:focus-visible + label { outline: 2px solid var(--brand); outline-offset: 2px; }
+.quick-date { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.quick-date input { border: 1.5px solid var(--line); border-radius: var(--radius-sm); padding: 9px 12px; background: #fff; font: inherit; font-size: 16px; }
+.quick-stars .rate-row > span:first-child { font-weight: 600; }
+.quick-stars .star-input label { font-size: 34px; padding: 0 3px; }
+.quick-line textarea { min-height: 0; resize: none; font: inherit; font-weight: 400; font-size: 16px; }
+.quick-line small { font-weight: 400; color: var(--ink-3); }
+.more-review { margin-top: 16px; border: 1.5px solid var(--line); border-radius: var(--radius-sm); padding: 0 14px; }
+.more-review summary { padding: 12px 0; font-weight: 600; font-size: 14px; cursor: pointer; }
+.more-review[open] { padding-bottom: 14px; }
+.more-review .rate-grid { margin-top: 0; }
+.more-review textarea { width: 100%; min-height: 96px; border: 1.5px solid var(--line); border-radius: var(--radius-sm); padding: 10px 12px; font: inherit; }
+.review-taps { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 14px; margin-top: 6px; }
 .form-error { color: var(--accent); font-size: 14px; margin-top: 10px; }
 
 .toast {

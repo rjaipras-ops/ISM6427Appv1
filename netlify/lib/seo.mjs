@@ -16,6 +16,8 @@ import { readIndex as getIndex, indexTag } from "./store.mjs";
 import { allReviews, statusOf, reviewHomeKey, offList, isOff, waiting } from "./reviews.mjs";
 import { getSettings } from "./moderation.mjs";
 import { homeKey, homeSlug } from "../../js/homekey.js";
+import { tapAnswers } from "../../js/reviewer.js";
+import { hoaOdd } from "../../js/payment.js";
 import { INDEX_FIELDS, INDEX_FLAGS } from "./index-format.mjs";
 
 export const siteUrl = () => (process.env.URL || "https://toured.netlify.app").replace(/\/+$/, "");
@@ -83,6 +85,8 @@ async function activeHomes() {
   activeMemo = { tag, map };
   return map;
 }
+// The tapped answers of a quick review: "Compared with the photos: Worse · Worth touring: Maybe · Road noise".
+const tapsHtml = (r) => { const t = [...tapAnswers(r).map(([q, v]) => `${q}: ${v}`), ...(r.tags || [])]; return t.length ? `<p>${t.map(esc).join(" · ")}</p>` : ""; };
 const avgRating = (rows) => rows.reduce((a, r) => a + (r.ratings?.overall || 0), 0) / rows.length;
 const TOUR_TYPE = { open_house: "open house", private_showing: "private showing", builder_tour: "builder tour" };
 
@@ -132,7 +136,7 @@ function keyFactRows(l) {
     l.LivingArea && l.ListPrice && ["Price per sq ft", money(l.ListPrice / l.LivingArea)],
     d.YearBuilt && ["Year built", esc(d.YearBuilt)],
     lot && ["Lot size", lot >= 43560 ? `${n0(+(lot / 43560).toFixed(2))} acres (${n0(lot)} sq ft)` : `${n0(lot)} sq ft`],
-    ["HOA", d.AssociationFee ? `${money(d.AssociationFee)}/mo` : d.HoaMissing ? "Not given" : "None listed"],
+    ["HOA", d.AssociationFee ? `${money(d.AssociationFee)}/mo${hoaOdd(l) ? " (looks wrong, ask the listing agent)" : ""}` : d.HoaMissing ? "Not given" : "None listed"],
     !land && d.GarageSpaces && ["Garage", `${n0(d.GarageSpaces)} space${d.GarageSpaces > 1 ? "s" : ""}`],
     !land && d.StoriesTotal && [l.PropertyType === "Condo" ? "Stories (building)" : "Stories", n0(d.StoriesTotal)],
     d.ArchitecturalStyle && ["Style", esc(d.ArchitecturalStyle)],
@@ -200,7 +204,7 @@ export function renderListingPage(appHtml, l, { canonical, reviews = [], extras 
       geo: l.NoPin ? undefined : { "@type": "GeoCoordinates", latitude: l.Latitude, longitude: l.Longitude }, // wrong MLS point: left out
       aggregateRating: n ? { "@type": "AggregateRating", ratingValue: Number(avgRating(reviews).toFixed(1)), reviewCount: n, bestRating: 5, worstRating: 1 } : undefined,
       review: n ? reviews.slice(0, 20).map((r) => ({
-        "@type": "Review", name: r.title, reviewBody: r.body, datePublished: String(r.createdAt).slice(0, 10),
+        "@type": "Review", name: r.title, reviewBody: r.body || r.title, datePublished: String(r.createdAt).slice(0, 10),
         author: { "@type": "Person", name: r.displayName },
         reviewRating: { "@type": "Rating", ratingValue: r.ratings?.overall, bestRating: 5, worstRating: 1 },
       })) : undefined,
@@ -212,7 +216,7 @@ export function renderListingPage(appHtml, l, { canonical, reviews = [], extras 
       ${reviews.slice(0, 20).map((r) => `<article>
         <h3>${esc(r.title)}</h3>
         <p><b>${r.ratings?.overall || ""} out of 5</b> · ${esc(r.displayName)} · toured ${esc(r.tour?.date || "")}${TOUR_TYPE[r.tour?.type] ? ` (${TOUR_TYPE[r.tour.type]})` : ""}</p>
-        <p>${esc(r.body)}</p>
+        ${tapsHtml(r)}${r.body ? `<p>${esc(r.body)}</p>` : ""}
         ${r.pros ? `<p><b>Liked:</b> ${esc(r.pros)}</p>` : ""}${r.cons ? `<p><b>Watch out for:</b> ${esc(r.cons)}</p>` : ""}
       </article>`).join("")}
       <p><small>Tour reviews are opinions of iToured users, not information from BeachesMLS or the listing broker.</small></p>
@@ -475,7 +479,7 @@ export async function renderHomeReviewsPage(slug) {
       ${reviews.slice(0, 50).map((r) => `<article>
         <h2>${esc(r.title)}</h2>
         <p><b>${r.ratings?.overall || ""} out of 5</b> · ${esc(r.displayName)} · toured ${esc(r.tour?.date || "")}${TOUR_TYPE[r.tour?.type] ? ` (${TOUR_TYPE[r.tour.type]})` : ""}</p>
-        <p>${esc(r.body)}</p>
+        ${tapsHtml(r)}${r.body ? `<p>${esc(r.body)}</p>` : ""}
         ${r.pros ? `<p><b>Liked:</b> ${esc(r.pros)}</p>` : ""}${r.cons ? `<p><b>Watch out for:</b> ${esc(r.cons)}</p>` : ""}
       </article>`).join("")}
     </section>
@@ -489,7 +493,7 @@ export async function renderHomeReviewsPage(slug) {
     h1: `Tour reviews: ${address}`, body,
     ld: [{ "@type": "Residence", name: address, url: `${siteUrl()}/reviews/${slug}`,
       aggregateRating: { "@type": "AggregateRating", ratingValue: Number(avg.toFixed(1)), reviewCount: n, bestRating: 5, worstRating: 1 },
-      review: reviews.slice(0, 20).map((r) => ({ "@type": "Review", name: r.title, reviewBody: r.body, datePublished: String(r.createdAt).slice(0, 10),
+      review: reviews.slice(0, 20).map((r) => ({ "@type": "Review", name: r.title, reviewBody: r.body || r.title, datePublished: String(r.createdAt).slice(0, 10),
         author: { "@type": "Person", name: r.displayName }, reviewRating: { "@type": "Rating", ratingValue: r.ratings?.overall, bestRating: 5, worstRating: 1 } })) }],
   });
   return { html };

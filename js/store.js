@@ -1,5 +1,6 @@
 // Data access layer.
 import { homeKey, reviewHomeKey } from "./homekey.js";
+import { cleanTaps, LINE_MIN } from "./reviewer.js";
 import { decodeIndex } from "./decode.js";
 import { checkLot } from "./lotsize.js";
 import { PHRASE_FILTERS, MOTIVATED_PHRASES } from "./filters.js";
@@ -46,14 +47,6 @@ export const OBSERVATIONS = [
 export const OBSERVATION_LEVELS = { none: "Didn't notice", some: "Some", significant: "Significant" };
 export const POSITIVES = ["Better natural light", "Quieter than expected", "Bigger than it looks", "Better views",
   "Better condition than the photos", "Nicer neighborhood than expected"];
-
-export const REVIEW_TAGS = [
-  "Looks like the photos", "Smaller than expected", "Bigger than expected", "Great natural light",
-  "Needs updating", "Recently renovated", "Strong odors", "Signs of water damage", "Busy street",
-  "Quiet street", "Great yard", "Low ceilings", "Storage galore", "Parking is tight",
-  "Friendly neighbors", "Flood-zone concerns", "Impact windows", "Older roof", "Special assessment risk",
-  "Boat-friendly canal",
-];
 
 const read = (k, fallback) => {
   try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : fallback; }
@@ -321,8 +314,7 @@ export function validateReview(input, { listing, user, editing = null }) {
   else if (input.tourDate > today) errors.push("Tour date can't be in the future.");
   else if (new Date(input.tourDate) < new Date(Date.now() - 365 * 864e5)) errors.push("Tours must be within the last 12 months.");
   if (!input.ratings?.overall) errors.push("Give an overall rating.");
-  if (!input.title || input.title.trim().length < 4) errors.push("Add a short headline.");
-  if (!input.body || input.body.trim().length < 30) errors.push("Write at least 30 characters about the tour.");
+  if (String(input.title || "").trim().length < LINE_MIN) errors.push("Write one line the next buyer should know (at least 10 characters).");
   if (!editing && user && listing && allReviews().some((r) => r.listingId === listing.ListingId && r.userId === user.id)) {
     errors.push("You've already reviewed this home.");
   }
@@ -358,10 +350,10 @@ export async function addReview(input, { listing, user }) {
     },
     ratings: input.ratings,
     title: input.title.trim(),
-    body: input.body.trim(),
+    body: (input.body || "").trim(),
     pros: (input.pros || "").trim(),
     cons: (input.cons || "").trim(),
-    tags: input.tags || [],
+    ...cleanTaps(input),
     observations: input.observations || {},
     positives: input.positives || [],
     positivesNote: input.positivesNote || "",
@@ -390,7 +382,7 @@ export async function updateReview(id, input, { listing, user }) {
   if (!r || r.userId !== user?.id) throw new Error("Review not found.");
   Object.assign(r, {
     tour: { date: input.tourDate, type: input.tourType }, ratings: input.ratings,
-    title: input.title.trim(), body: input.body.trim(), pros: (input.pros || "").trim(), cons: (input.cons || "").trim(),
+    ...cleanTaps(input), title: input.title.trim(), body: (input.body || "").trim(), pros: (input.pros || "").trim(), cons: (input.cons || "").trim(),
     editedAt: new Date().toISOString(),
   });
   write(KEYS.reviews, rows);

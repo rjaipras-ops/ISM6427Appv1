@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { dataIssues } from "../js/datacheck.js";
+import { hoaOdd, monthlyCost } from "../js/payment.js";
 import { matches, defaults, searchChecks } from "../js/filters.js";
 import { hoaFee } from "../netlify/lib/normalize.mjs";
 
@@ -39,4 +40,19 @@ test("wrong map point: only found by a place search, never by map area or locati
   assert.equal(matches(l, { ...defaults(), q: "1 Main St" }), true);
   assert.equal(matches(l, { ...defaults(), q: "Miami", bounds: [25, -81, 26, -80] }), false);
   assert.equal(matches(l, { ...defaults(), q: "Miami", noFloodZone: true }), false);
+});
+
+test("HOA fee that can't be right: flagged and left out of the cost; high but real fees stay", () => {
+  // [type, price, monthly fee, sq ft] as they were in the MLS feed on Dec 23, 2026.
+  const mk = ([PropertyType, ListPrice, AssociationFee, LivingArea]) => base({ PropertyType, ListPrice, LivingArea, demo: { AssociationFee } });
+  const wrong = [["Condo", 920000, 128159, 1450], ["Condo", 60000, 557106, 862], ["Condo", 119900, 8000, 1295], ["Single Family", 600000, 13090, 1727],
+    ["Single Family", 2299000, 57350, 4416], ["Condo", 437500, 119037, 50], ["Land", 7100, 7100, 0]];
+  const real = [["Condo", 82000, 1638, 410], ["Condo", 295000, 2663, 457], ["Condo", 129000, 1800, 360], ["Condo", 22000, 4801, 1498], ["Condo", 117900, 1636, 0],
+    ["Mobile/Manufactured", 10000, 1401, 0], ["Mobile/Manufactured", 12000, 1209, 1560], ["Mobile/Manufactured", 89000, 3600, 900]];
+  for (const x of wrong) { assert.equal(hoaOdd(mk(x)), true, x.join()); assert.equal(monthlyCost(mk(x)).hoa, 0); assert.ok(dataIssues(mk(x)).some((i) => i.key === "hoaHigh")); }
+  for (const x of real) { assert.equal(hoaOdd(mk(x)), false, x.join()); assert.equal(monthlyCost(mk(x)).hoa, x[2]); }
+  const l = mk(wrong[0]), f = { ...defaults(), payMax: 20000 };
+  assert.equal(matches(l, f), false); // unknown cost, like "HOA not given"
+  assert.equal(searchChecks(l, f)[0].ok, null);
+  assert.match(dataIssues(l)[0].note, /\$128,159 a month/);
 });

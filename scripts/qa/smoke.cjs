@@ -112,6 +112,17 @@ const errs = (p) => { const e = p.errs.splice(0); return e.length ? e.slice(0, 2
         await p.keyboard.press("Escape"); await p.waitForTimeout(300);
         check(T("photo viewer opens and closes"), open && !(await p.locator("#photoModal").evaluate((d) => d.open)));
       }
+      // The quick review form opens and says what's missing before asking anyone to sign in (nothing is posted).
+      if (await p.locator("#writeReview").count() && await p.evaluate(() => !!document.querySelector("#reviewForm"))) {
+        await p.locator("#writeReview").click(); await p.waitForTimeout(400);
+        if (await p.locator("#reviewForm .tag-pick").count()) { // (skipped until the live site has it)
+          await p.locator("#reviewForm [name=title]").fill("Smoke test, not posted"); await p.locator("#reviewForm [name=certified]").check(); await p.locator("#reviewPost").click(); await p.waitForTimeout(400);
+          const err = await p.locator("#reviewErr").innerText();
+          check(T("quick review form: opens, fits, says what's missing"), /overall rating/i.test(err) && !(await p.locator("#authModal").evaluate((d) => d.open)) && (await p.locator("#reviewForm").evaluate((x) => x.scrollWidth - x.clientWidth)) <= 1, err);
+          await p.evaluate(() => { try { localStorage.removeItem("toured.reviewDraft"); } catch { /* private mode */ } });
+        }
+        await p.locator("#reviewForm [value=cancel]").click(); await p.waitForTimeout(300);
+      }
       await p.locator("#view-detail .crumbs [data-back]").click(); await p.waitForTimeout(1200);
       check(T("Back to search returns to the list"), (await p.locator("#view-search").isVisible()) && (await p.locator(".card").count()) > 0);
       // A listing's own address (from Google or a shared link): the server's summary gives way to the full page, and the map still works

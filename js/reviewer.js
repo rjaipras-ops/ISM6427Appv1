@@ -33,6 +33,27 @@ export const BADGES = [
   { key: "spanish", name: "Review in Spanish", icon: "💬", how: "Write a review in Spanish" },
 ];
 
+// What a reviewer can tap on the review form (the server keeps only these: netlify/lib/reviews.mjs). As many
+// drawbacks as good points, so the form doesn't lean either way, and only the home and street, never the people.
+export const MATCH = { better: "Better", same: "About the same", worse: "Worse" };
+export const WORTH = { yes: "Yes", maybe: "Maybe", no: "No" };
+export const STOOD_OUT = [
+  "Great natural light", "Good layout", "Bigger than expected", "Well kept", "Good storage", "Great view", "Quiet street",
+  "Dark inside", "Awkward layout", "Smaller than expected", "Needs repairs", "Strong odors", "Road noise", "Signs of water damage",
+];
+export const LINE_MIN = 10; // characters in "one thing the next buyer should know"
+/** The tapped answers as [question, answer] pairs, for showing a review. */
+export const tapAnswers = (r) => [
+  MATCH[r?.match] && ["Compared with the photos", MATCH[r.match]],
+  WORTH[r?.worth] && ["Worth touring", WORTH[r.worth]],
+].filter(Boolean);
+/** Keeps only answers the form offers. */
+export const cleanTaps = (input) => ({
+  match: Object.hasOwn(MATCH, input?.match) ? input.match : null,
+  worth: Object.hasOwn(WORTH, input?.worth) ? input.worth : null,
+  tags: Array.isArray(input?.tags) ? STOOD_OUT.filter((t) => input.tags.includes(t)) : [],
+});
+
 const published = (r) => !r.sample && (r.status == null || r.status === "published");
 const homeOf = (r) => reviewHomeKey(r) || `listing:${r.listingId}`;
 const zipOf = (r) => r.postalCode || String(r.address || "").match(/\b(\d{5})(?:-\d{4})?\s*$/)?.[1] || reviewHomeKey(r)?.match(/(\d{5})$/)?.[1] || null;

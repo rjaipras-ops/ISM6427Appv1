@@ -11,10 +11,10 @@ import {
 } from "./filters.js";
 import { addressOf, placeOf } from "./place.js";
 import { openThisWeek, upcoming, slotDay, slotTime } from "./openhouse.js";
-import { monthlyCost, parseMoney, PAY_DEFAULTS } from "./payment.js";
+import { monthlyCost, parseMoney, PAY_DEFAULTS, hoaOdd, hoaUnknown } from "./payment.js";
 import { dataIssues, dataIssueCounts } from "./datacheck.js";
 import { upfrontFees, lotRent, openingBid } from "./remarks.js";
-import { reviewerStats, firstReviews, isFirstToTour, LEVELS, BADGES, POINTS, MAX_HELPFUL_PER_REVIEW, MAX_REVIEWS_PER_DAY, nextStepText } from "./reviewer.js";
+import { reviewerStats, firstReviews, isFirstToTour, LEVELS, BADGES, POINTS, MAX_HELPFUL_PER_REVIEW, MAX_REVIEWS_PER_DAY, nextStepText, MATCH, WORTH, STOOD_OUT, tapAnswers } from "./reviewer.js";
 import { taxBillLink, formatPcn, SEARCH_ONLY_TAX_SITES } from "./taxlinks.js";
 import { RANGES, buildRanges, syncRanges, wireRanges } from "./ranges.js";
 import { taxEstimates } from "./taxes.js";
@@ -1164,6 +1164,13 @@ function wireEvents() {
     if (on) { step("save"); setTimeout(() => engaged("save"), 1500); }
     if (location.hash === "#/saved") renderSaved();
   });
+  // "Toured this home?" on a card: straight to the review form, without leaving the list.
+  document.addEventListener("click", (e) => {
+    const b = e.target.closest("[data-toured]"); if (!b) return;
+    e.preventDefault(); e.stopPropagation();
+    const l = S.byId.get(b.dataset.toured);
+    if (l) openReviewForm({ ...l, onReviewChange: () => (location.hash === "#/saved" ? renderSaved() : renderResults()) });
+  });
   $("#cards").addEventListener("mouseover", (e) => hot(e.target.closest(".card")?.dataset.id));
   $("#cards").addEventListener("mouseleave", () => hot(null));
 
@@ -1789,13 +1796,14 @@ function cardHTML(l, { compact = false } = {}) {
   const saved = S.saved.has(l.ListingId);
   const rating = s
     ? `<span class="rating-mini"><span class="star">★</span>${s.avg.toFixed(1)} <span class="n">· ${s.count} tour${s.count > 1 ? "s" : ""}</span></span>`
-    : `<span class="no-reviews">No tour reviews yet</span>`;
+    : compact || l.CommentsOff || reviewsOffFor(l.ListingId, l.MlsNumber, store.homeKeyOf(l)) ? `<span class="no-reviews">No tour reviews yet</span>`
+      : `<button class="toured-btn" type="button" data-toured="${esc(l.ListingId)}">Toured this home?</button>`;
   return `<a class="card" href="${listingHref(l)}" data-id="${l.ListingId}">
     <div class="card-media">${cardMedia(l)}<div class="badges">${badgesFor(l)}</div>
       ${compact ? "" : `<button class="save-btn" type="button" data-id="${l.ListingId}" aria-pressed="${saved}" aria-label="${saved ? "Remove from saved" : "Save home"}">${HEART}</button>`}
     </div>
     <div class="card-body">
-      <div class="price">${fmt$(l.ListPrice)}${l.demo.PriceReduced && !compact ? `<s>${fmt$(l.demo.OriginalListPrice)}</s>` : ""}${compact ? "" : `<span class="est-pay" title="Estimated monthly cost: ${S.f.payDown ?? 20}% down, ${S.f.payRate ?? PAY_DEFAULTS.rate}% 30-yr, plus est. taxes, insurance and HOA${l.demo.LotRent ? " and lot rent" : ""}${l.demo.HoaMissing ? " (HOA not given in the listing, not included)" : ""}${l.demo.LotRentMissing ? " (lot rent not given in the listing, not included)" : ""}">Est. ${fmt$(monthlyCost(l, { down: S.f.payDown, rate: S.f.payRate }).total)}${l.demo.HoaMissing || l.demo.LotRentMissing ? "+" : ""}/mo</span>`}</div>
+      <div class="price">${fmt$(l.ListPrice)}${l.demo.PriceReduced && !compact ? `<s>${fmt$(l.demo.OriginalListPrice)}</s>` : ""}${compact ? "" : `<span class="est-pay" title="Estimated monthly cost: ${S.f.payDown ?? 20}% down, ${S.f.payRate ?? PAY_DEFAULTS.rate}% 30-yr, plus est. taxes, insurance and HOA${l.demo.LotRent ? " and lot rent" : ""}${l.demo.HoaMissing ? " (HOA not given in the listing, not included)" : hoaOdd(l) ? " (the HOA fee in the listing looks wrong, not included)" : ""}${l.demo.LotRentMissing ? " (lot rent not given in the listing, not included)" : ""}">Est. ${fmt$(monthlyCost(l, { down: S.f.payDown, rate: S.f.payRate }).total)}${hoaUnknown(l) || l.demo.LotRentMissing ? "+" : ""}/mo</span>`}</div>
       <div class="facts">${factsHTML(l, "card")}${compact ? "" : `<span>${l.PropertyType}${l.PropertyType === "Condo" && l.demo.UnitFloor ? `<span class="card-floor" data-f="floorPos"> · floor ${l.demo.UnitFloor}</span>` : ""}</span>`}</div>
       ${!compact && optScores.has(l.ListingId) ? `<span class="opt-tag${optScores.get(l.ListingId) ? "" : " none"}" title="Optional features this home has">${optScores.get(l.ListingId)}/${optKeys(S.f).size} optional</span>` : ""}
       ${!compact && S.f.softQ && soft.q === S.f.softQ && soft.keys?.has(l.ListingId) ? `<span class="mention-tag" title="The listing description mentions it. Check the listing.">Mentions ${esc(S.f.softLabel || "your request")}</span>` : ""}
@@ -2431,7 +2439,7 @@ function renderDetail(l) {
     d.LotSizeSquareFeet ? ["Lot size", lotDetail(d.LotSizeSquareFeet)]
       : d.LotSizeListedAcres != null && ["Lot size", `<span class="lot-unclear">Unclear. The listing says ${fmtN(d.LotSizeListedAcres)} acres, which doesn't fit the price (likely an entry error). Check the county record on this page, or ask the listing agent.</span>`],
     l.PricePerSqFt && ["Price / sqft", fmt$(l.PricePerSqFt)],
-    ["HOA", d.AssociationFee ? `${fmt$(d.AssociationFee)}/mo` : d.HoaMissing ? "Not given" : "None listed"],
+    ["HOA", d.AssociationFee ? `${fmt$(d.AssociationFee)}/mo${hoaOdd(l) ? ` <span class="fact-warn">Looks wrong. Ask the listing agent.</span>` : ""}` : d.HoaMissing ? "Not given" : "None listed"],
     ["Garage", d.GarageSpaces ? `${d.GarageSpaces} space${d.GarageSpaces > 1 ? "s" : ""}` : "None listed"],
     d.StoriesTotal && [l.PropertyType === "Condo" ? "Stories (building)" : "Stories", d.StoriesTotal],
     floorFact(l) && ["Unit floor", floorFact(l)],
@@ -3374,7 +3382,8 @@ function reviewHTML(r) {
     </div>
     <div style="margin-top:8px">${stars(r.ratings.overall)}</div>
     <h4 translate="no">${esc(r.title)}</h4>
-    <p translate="no">${esc(r.body)}</p>
+    ${r.body ? `<p translate="no">${esc(r.body)}</p>` : ""}
+    ${tapAnswers(r).length ? `<div class="review-taps">${tapAnswers(r).map(([q, v]) => `<span><span>${q}</span>: <b>${v}</b></span>`).join("")}</div>` : ""}
     ${r.pros || r.cons ? `<div class="pros-cons">${r.pros ? `<div class="pro"><b>Liked</b><span translate="no">${esc(r.pros)}</span></div>` : ""}${r.cons ? `<div class="con"><b>Watch out for</b><span translate="no">${esc(r.cons)}</span></div>` : ""}</div>` : ""}
     ${r.tags?.length ? `<div class="review-tags">${r.tags.map((t) => `<span class="tag">${esc(t)}</span>`).join("")}</div>` : ""}
     <div class="helpful">
@@ -3393,10 +3402,11 @@ function renderCalc(l) {
     const { lot } = monthlyCost(l, { ...st, useListingTax: true });
     const parts = [["Principal & interest", pi, "#0b6e63"], ["Property tax", tax, "#5aa6c9"], ["Home insurance", ins, "#f2a516"], ["Flood insurance", flood, "#7a5af5"], ["HOA", hoa, "#e8563f"], ["Lot rent", lot, "#8a6d3b"]].filter((p) => p[1] > 0);
     const lotNote = lotRent(l.demo?.PublicRemarks), lotUnknown = !!l.demo?.LotRentMissing || (lotNote && !lot);
-    $(".total", el).textContent = fmt$(total) + (lotUnknown || l.demo?.HoaMissing ? "+" : "") + "/mo";
+    $(".total", el).textContent = fmt$(total) + (lotUnknown || hoaUnknown(l) ? "+" : "") + "/mo";
     $(".bar", el).innerHTML = parts.map(([, v, c]) => `<span style="width:${(v / total) * 100}%;background:${c}"></span>`).join("");
     $(".legend", el).innerHTML = parts.map(([k, v, c]) => `<span><i style="background:${c}"></i>${k}: ${fmt$(v)}</span>`).join("");
     if (l.demo?.HoaMissing) $(".legend", el).insertAdjacentHTML("beforeend", `<span class="hoa-missing">HOA not included: not given in the listing</span>`);
+    else if (hoaOdd(l)) $(".legend", el).insertAdjacentHTML("beforeend", `<span class="hoa-missing">HOA not included: the fee in the listing looks wrong</span>`);
     if (lotUnknown) $(".legend", el).insertAdjacentHTML("beforeend", `<span class="hoa-missing">Lot rent not included: the description mentions it but not the amount</span>`);
     else if (lot) $(".legend", el).insertAdjacentHTML("beforeend", `<span class="muted lot-from">Lot rent from the listing description</span>`);
     // Cash needed to buy: the down payment plus closing costs, which Freddie Mac puts at 2%–5% of the price.
@@ -3435,51 +3445,56 @@ function readDraft(listingId = "") {
 }
 const clearDraft = () => { try { localStorage.removeItem(DRAFT); } catch { /* private mode */ } };
 function saveDraft(l, form) {
-  const fields = Object.fromEntries([...new FormData(form)].filter(([k]) => k !== "certified"));
-  if (!["title", "body", "pros", "cons"].some((k) => String(fields[k] || "").trim())) return;
+  const fd = new FormData(form);
+  const fields = Object.fromEntries([...fd].filter(([k]) => k !== "certified" && k !== "tag"));
+  if (fd.has("tag")) fields.tags = fd.getAll("tag");
+  if (!Object.entries(fields).some(([k, v]) => k !== "tourDate" && String(v).trim())) return; // nothing filled in yet
   const { ListingId, UnparsedAddress, StreetAddress, PostalCode, County, Latitude, Longitude } = l;
   try { localStorage.setItem(DRAFT, JSON.stringify({ at: Date.now(), home: { ListingId, UnparsedAddress, StreetAddress, PostalCode, County, Latitude, Longitude }, fields })); } catch { /* full or private mode */ }
 }
 function openReviewForm(l, existing = null) {
   const form = $("#reviewForm");
   if (!existing) step("reviewOpen");
-  const today = new Date().toISOString().slice(0, 10);
-  const minDate = new Date(Date.now() - 365 * 864e5).toISOString().slice(0, 10);
+  const localDay = (t) => { const d = new Date(t); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
+  const today = localDay(Date.now()), minDate = localDay(Date.now() - 364 * 864e5); // the visitor's own day: in the evening UTC is already tomorrow
+  const picks = (name, opts, type = "radio") => `<span class="tag-pick" role="${type === "radio" ? "radiogroup" : "group"}" aria-labelledby="q-${name}">${opts.map(([v, t], i) => `<input type="${type}" name="${name}" value="${esc(v)}" id="p-${name}-${i}"><label for="p-${name}-${i}">${t}</label>`).join("")}</span>`;
+  const starRow = (c, req = "") => `<div class="rate-row"><span>${c.label}${req}</span>
+        <span class="star-input" role="radiogroup" aria-label="${c.label}">
+          ${[5, 4, 3, 2, 1].map((n) => `<input type="radio" id="r-${c.key}-${n}" name="rate-${c.key}" value="${n}"><label for="r-${c.key}-${n}" title="${n} star${n > 1 ? "s" : ""}">★</label>`).join("")}
+        </span></div>`;
   if (!existing && S.user && store.getReviews(l.ListingId).some((r) => r.userId === S.user.id)) { toast("You've already reviewed this home."); (l.onReviewChange || renderDetail)(l); return; }
   form.innerHTML = `
     <h2 id="reviewTitle">${existing ? "Edit your review" : "Review your tour"}</h2>
     <p class="muted">${esc(l.UnparsedAddress)}</p>
-    ${S.user ? "" : `<p class="signin-needed" id="reviewSignin"><b>You'll need to sign in with Google to post this review.</b> Write it first; what you type stays here while you sign in. Reviews show only your first name and last initial; your email is never shown.</p>`}
-    <div class="field-row">
-      <label class="field">Date you toured<input type="date" name="tourDate" required max="${today}" min="${minDate}" value="${today}"></label>
-      <label class="field">How you toured<select name="tourType" required>
-        ${Object.entries(store.TOUR_TYPES).map(([k, v]) => `<option value="${k}">${v}</option>`).join("")}
-      </select></label>
-    </div>
-    <div class="rate-grid">
-      ${store.RATING_CATEGORIES.map((c) => `<div class="rate-row"><span>${c.label}${c.key === "overall" ? " *" : ""}</span>
-        <span class="star-input" role="radiogroup" aria-label="${c.label}">
-          ${[5, 4, 3, 2, 1].map((n) => `<input type="radio" id="r-${c.key}-${n}" name="rate-${c.key}" value="${n}"><label for="r-${c.key}-${n}" title="${n} star${n > 1 ? "s" : ""}">★</label>`).join("")}
-        </span></div>`).join("")}
-    </div>
-    <label class="field">Headline<input name="title" maxlength="80" required placeholder="e.g. Exactly like the photos, but the street is busy"></label>
-    <label class="field" for="reviewBody">Your tour, in detail</label>
-    <div class="write-ideas">
-      <b>Not sure what to write? Things buyers only learn in person:</b>
-      <ul>
-        <li>Visible moisture staining, or signs of previous water damage</li>
-        <li>Road noise, or a busier street than you expected</li>
-        <li>Poor workmanship or signs of deferred maintenance</li>
-        <li>An awkward floor plan that the photos hide</li>
-        <li>Positive surprises, like better natural light or a quieter neighborhood than expected</li>
-      </ul>
-      <small>Describe the home and street, not the people who live nearby.</small>
-    </div>
-    <textarea id="reviewBody" name="body" maxlength="2000" required></textarea>
-    <div class="field-row">
-      <label class="field">What you liked<input name="pros" maxlength="140"></label>
-      <label class="field">Watch out for<input name="cons" maxlength="140"></label>
-    </div>
+    ${S.user ? "" : `<p class="signin-needed" id="reviewSignin">You'll sign in with Google when you post. Only your first name and last initial are shown.</p>`}
+    <div class="quick-q"><b id="q-tourType">How did you tour it? *</b>${picks("tourType", [["open_house", "Open house"], ["private_showing", "Private showing"], ["builder_tour", "Builder tour"]])}</div>
+    <label class="quick-q quick-date"><b>Date you toured *</b><input type="date" name="tourDate" required max="${today}" min="${minDate}" value="${today}"></label>
+    <div class="quick-q quick-stars">${starRow({ key: "overall", label: "Overall" }, " *")}</div>
+    <div class="quick-q"><b id="q-match">Compared with the photos</b>${picks("match", Object.entries(MATCH))}</div>
+    <div class="quick-q"><b id="q-worth">Worth touring?</b>${picks("worth", Object.entries(WORTH))}</div>
+    <div class="quick-q"><b id="q-tag">What stood out?</b>${picks("tag", STOOD_OUT.map((t) => [t, t]), "checkbox")}</div>
+    <label class="field quick-line">One thing the next buyer should know *<textarea name="title" rows="2" maxlength="140" required placeholder="e.g. Exactly like the photos, but the street is busy"></textarea>
+      <small>Describe the home and street, not the people who live nearby.</small></label>
+    <details class="more-review" id="moreReview">
+      <summary>Add more detail</summary>
+      <div class="rate-grid">${store.RATING_CATEGORIES.filter((c) => c.key !== "overall").map((c) => starRow(c)).join("")}</div>
+      <label class="field" for="reviewBody">Your tour, in detail</label>
+      <div class="write-ideas">
+        <b>Not sure what to write? Things buyers only learn in person:</b>
+        <ul>
+          <li>Visible moisture staining, or signs of previous water damage</li>
+          <li>Road noise, or a busier street than you expected</li>
+          <li>Poor workmanship or signs of deferred maintenance</li>
+          <li>An awkward floor plan that the photos hide</li>
+          <li>Positive surprises, like better natural light or a quieter neighborhood than expected</li>
+        </ul>
+      </div>
+      <textarea id="reviewBody" name="body" maxlength="2000"></textarea>
+      <div class="field-row">
+        <label class="field">What you liked<input name="pros" maxlength="140"></label>
+        <label class="field">Watch out for<input name="cons" maxlength="140"></label>
+      </div>
+    </details>
     <label class="certify"><input type="checkbox" name="certified" required>
       <span>I certify that I personally toured <b>${esc(l.StreetAddress)}</b> in person on the date above, that this review reflects my own experience, and that I am not the owner, listing agent, or affiliated with the seller.</span></label>
     <div class="form-error" id="reviewErr" role="alert"></div>
@@ -3487,22 +3502,47 @@ function openReviewForm(l, existing = null) {
       <button class="linkbtn" value="cancel" formnovalidate>Cancel</button>
       <button class="btn" value="ok" id="reviewPost">${existing ? "Save changes" : S.user ? "Post review" : "Sign in and post"}</button>
     </div>`;
+  const setTaps = (v) => {
+    for (const k of ["match", "worth"]) for (const x of $$(`[name=${k}]`, form)) x.checked = x.value === v[k];
+    for (const x of $$("[name=tag]", form)) x.checked = !!v.tags?.includes(x.value);
+  };
   if (existing) { // fill in the review being edited (the tour has to be certified again)
     form.tourDate.value = existing.tour?.date || today;
     form.tourType.value = existing.tour?.type || form.tourType.value;
     for (const [k, v] of Object.entries(existing.ratings || {})) { const r = form.querySelector(`#r-${k}-${v}`); if (r) r.checked = true; }
     form.title.value = existing.title || ""; form.body.value = existing.body || "";
     form.pros.value = existing.pros || ""; form.cons.value = existing.cons || "";
+    setTaps(existing);
   }
   const draft = existing ? null : readDraft(l.ListingId);
+  if (draft) setTaps(draft.fields);
   for (const [k, v] of Object.entries(draft?.fields || {})) {
+    if (k === "tags") continue;
     if (k.startsWith("rate-")) { const r = form.querySelector(`#r-${CSS.escape(k.slice(5))}-${CSS.escape(v)}`); if (r) r.checked = true; }
     else if (form.elements[k] && (k !== "tourDate" || v >= minDate)) form.elements[k].value = v;
   }
+  // The detailed part opens by itself when it already holds something.
+  $("#moreReview").open = Boolean(form.elements.body.value || form.elements.pros.value || form.elements.cons.value || $("#moreReview .star-input input:checked"));
   form.oninput = existing ? null : () => saveDraft(l, form);
+  const showErrors = (list) => { $("#reviewErr").innerHTML = list.map(esc).join("<br>"); $("#reviewErr").scrollIntoView({ block: "nearest" }); };
+  const readForm = () => {
+    const fd = new FormData(form);
+    const ratings = {};
+    for (const c of store.RATING_CATEGORIES) { const v = fd.get(`rate-${c.key}`); if (v) ratings[c.key] = Number(v); }
+    return {
+      tourDate: fd.get("tourDate"), tourType: fd.get("tourType"), ratings,
+      title: String(fd.get("title") || "").replace(/\s+/g, " ").trim(), body: fd.get("body"), pros: fd.get("pros"), cons: fd.get("cons"),
+      match: fd.get("match"), worth: fd.get("worth"), tags: fd.getAll("tag"), certified: fd.get("certified") === "on", lang: isEs ? "es" : "en",
+    };
+  };
   form.onsubmit = async (e) => {
     if (e.submitter?.value !== "ok") return;
     e.preventDefault();
+    const input = readForm();
+    // What's missing, before asking anyone to sign in.
+    const missing = store.validateReview(input, { user: S.user || {}, listing: null, editing: true });
+    if (missing.length) { showErrors(missing); return; }
+    $("#reviewErr").textContent = "";
     if (!S.user) {
       // Not signed in: sign in now, then post what they wrote (the form stays open behind).
       requireAuth(() => {
@@ -3513,14 +3553,6 @@ function openReviewForm(l, existing = null) {
       }, "Sign in to post your review. It stays open behind this window, so nothing you typed is lost.");
       return;
     }
-    const fd = new FormData(form);
-    const ratings = {};
-    for (const c of store.RATING_CATEGORIES) { const v = fd.get(`rate-${c.key}`); if (v) ratings[c.key] = Number(v); }
-    const input = {
-      tourDate: fd.get("tourDate"), tourType: fd.get("tourType"), ratings,
-      title: fd.get("title"), body: fd.get("body"), pros: fd.get("pros"), cons: fd.get("cons"),
-      tags: [], certified: fd.get("certified") === "on", lang: isEs ? "es" : "en",
-    };
     try {
       const saved = existing
         ? await store.updateReview(existing.id, input, { listing: l, user: S.user })
@@ -3534,10 +3566,11 @@ function openReviewForm(l, existing = null) {
         : saved?.held ? "Thanks! Your review will appear after a quick check." : existing ? "Review updated" : "Review posted — thanks for helping other buyers");
       if (!saved?.held) setTimeout(noteReviewerProgress, 2600); // "You're now a Scout" after the thank-you
     } catch (err) {
-      $("#reviewErr").innerHTML = (err.errors || [err.message]).map(esc).join("<br>");
+      showErrors(err.errors || [err.message]);
     }
   };
   $("#reviewModal").showModal();
+  $("#reviewModal").scrollTop = 0;
 }
 
 /* ---------------- report a review ---------------- */
@@ -4305,7 +4338,8 @@ function adminReviewHTML(r) {
     <div class="review-meta">${esc(r.displayName)}${r.reviewerEmail ? ` · ${esc(r.reviewerEmail)}` : ""} · posted ${fmtDate(r.createdAt.slice(0, 10))} · toured ${fmtDate(r.tour.date)} · ${"★".repeat(r.ratings.overall)}</div>
     ${r.flags?.length ? `<p class="admin-flags">Screening: ${r.flags.map(esc).join("; ")}</p>` : ""}
     ${r.reports?.length ? `<p class="admin-flags">Reports (${r.reports.length}): ${r.reports.map((x) => esc(x.reason) + (x.note ? ` — “${esc(x.note)}”` : "")).join("; ")}</p>` : ""}
-    <h4>${esc(r.title)}</h4><p>${esc(r.body)}</p>
+    <h4>${esc(r.title)}</h4>${r.body ? `<p>${esc(r.body)}</p>` : ""}
+    ${tapAnswers(r).length || r.tags?.length ? `<p class="muted">${[...tapAnswers(r).map(([q, v]) => `${q}: ${v}`), ...(r.tags || [])].map(esc).join(" · ")}</p>` : ""}
     ${r.pros ? `<p><b>Liked:</b> ${esc(r.pros)}</p>` : ""}${r.cons ? `<p><b>Watch out for:</b> ${esc(r.cons)}</p>` : ""}
     <div class="admin-actions">
       ${r.status !== "published" ? `<button class="btn" type="button" data-admact="${r.status === "hidden" ? "restore" : "approve"}" data-id="${r.id}">${r.status === "hidden" ? "Restore" : "Approve"}</button>` : ""}

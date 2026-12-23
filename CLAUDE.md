@@ -57,6 +57,12 @@ Saved Dec 23, 2026 (site audit, items 1 to 7):
    addresses (the first sync after the deploy corrects the saved ones once: state.streetCaps).
 Also: three regular expressions with a lookbehind (in the site since Dec 19 and 21) stop the page from starting on iPhones
 before iOS 16.4; rewritten, and tests/old-iphones.test.mjs keeps them out.
+8. Quick review form: tap how you toured, overall stars, compared with the photos, worth touring and what stood out, plus one
+   line (10+ characters); the detailed part is optional and folded. Certification unchanged. The answers are lists in
+   js/reviewer.js (MATCH, WORTH, STOOD_OUT: as many drawbacks as good points, never the people), and the server keeps only those.
+   "Toured this home?" on cards opens it, except where the seller said no to reviews. What's missing is said before sign-in.
+9. HOA fees that can't be right (19 homes on Dec 23): shown as listed with "Looks wrong", a "Check with the listing agent" note,
+   left out of the monthly cost and of HOA and payment searches (js/payment.js hoaOdd: fee against price and size together).
 After the deploy: check a /homes/ page nobody opened for "About this home", "NW" in addresses after the next sync, and the
 frame headers; run the AI test set (the status filter left the AI instructions).
 

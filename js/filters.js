@@ -1,5 +1,5 @@
 // Search filter model (Realtor.com-style), matching, sorting and URL sync.
-import { monthlyCost } from "./payment.js";
+import { monthlyCost, hoaUnknown } from "./payment.js";
 import { openThisWeek } from "./openhouse.js";
 
 export const PRICE_STEPS = [0, 100e3, 150e3, 200e3, 250e3, 300e3, 350e3, 400e3, 450e3, 500e3, 600e3, 700e3, 800e3, 900e3, 1e6, 1.25e6, 1.5e6, 2e6, 3e6, 5e6, 10e6];
@@ -289,8 +289,8 @@ export function matches(l, f, summary, kwKeys, motivatedKeys) {
   if (!lotOk(l, f.lotMin, f.lotMax)) return false;
   if (f.yearMin != null && d.YearBuilt < f.yearMin) return false;
   if (f.yearMax != null && d.YearBuilt > f.yearMax) return false;
-  // HOA not given in the listing: unknown, so left out of HOA and monthly cost searches (it would look cheaper than it is).
-  if ((f.hoaMax != null || f.payMax != null) && d.HoaMissing) return false;
+  // HOA not given in the listing, or a figure that can't be right: unknown, so left out of HOA and monthly cost searches (it would look cheaper than it is).
+  if ((f.hoaMax != null || f.payMax != null) && hoaUnknown(l)) return false;
   // Lot rent mentioned in the description without the amount: unknown, left out of monthly cost searches too.
   if (f.payMax != null && d.LotRentMissing) return false;
   if (f.hoaMax != null && d.AssociationFee > f.hoaMax) return false;
@@ -623,7 +623,7 @@ export function searchChecks(l, f, { summary = null, kwKeys = null, motivatedKey
     if ((key === "parkMax" || key === "awayBusy") && !d.PlacesKnown) ok = null;
     if (key === "keyword" && !ok && !kwKeys) ok = null;
     if (key === "motivated" && !motivatedKeys) ok = null;
-    if ((key === "hoaMax" || key === "payMax") && d.HoaMissing) ok = null; // HOA not given
+    if ((key === "hoaMax" || key === "payMax") && hoaUnknown(l)) ok = null; // HOA not given or impossible
     if (key === "payMax" && d.LotRentMissing) ok = null; // lot rent amount not given
     if ((key === "floorPos" || key === "floorMin") && l.PropertyType === "Condo" && (!d.UnitFloor || floorInfo(l)?.conflict)) ok = null; // floor not given or doesn't fit
     out.push({ label: c.label, key: key === "viewKind" ? "view" : key === "floorMin" ? "floorPos" : key, ok });
