@@ -43,25 +43,7 @@ own phone before a batch goes live.
 
 ## Pending for the next deploy
 
-1. An X in the corner of the pop-ups that only had Cancel at the bottom (review form, Request a tour, Report a problem, Report a
-   review): .modal-x, stays in view while scrolling. (owner, Dec 23)
-2. My tours, the private tour journal (owner, Dec 23): "Toured it? Add private notes" on listing pages; decision (Shortlist /
-   Revisit / Undecided / Passed), stars, date, notes, voice notes; the My tours page (#/my-tours, tabs Notes and Reviews; the menu's
-   "My tour reviews" is now "My tours"), side-by-side compare, and "Help the next buyer?" (the buyer ticks what goes into the review
-   form). Code: js/tours.js (screens, loaded when needed), js/journal.js (rules), netlify/lib/journal.mjs, netlify/lib/voice.mjs.
-   Voice: the recording goes to Groq (whisper-large-v3-turbo) and is never stored; signed-in only; 25 a day per person, 200 a day in
-   all (VOICE_PER_USER, VOICE_DAILY_LIMIT). It needs GROQ_API_KEY in Netlify, and the button stays hidden without it. Tested only with
-   a stand-in for Groq: try a real recording on the preview (iPhone and Android) before deploying. Admin > Search insights shows it.
-3. The 12 findings of the outside code audit (owner, Dec 23: "Fix all 12"), tests in tests/audit-server.test.mjs and
-   tests/audit-account.test.mjs. The demo mode exists only on localhost now: on the site a service that doesn't answer is asked
-   again (js/store.js connect), a review that didn't get through says so and stays in the form, and reviews stranded in a browser
-   are offered for posting (#stranded). Several people saving at once: updateJSON in netlify/lib/store.mjs (never getJSON + setJSON
-   for shared data). Sign-out clears saved searches, draft and votes, and is finished later if the server didn't hear it; every
-   request says who the page thinks is signed in (X-iToured-User). Daily MLS check: starts over when its progress is missing, and
-   removing over 500 homes and 10% needs a second check an hour later. Hidden addresses: saved county records are not given
-   out. Review opt-outs apply on the server. Voice notes stay with their account and entry. Condo unit must match before tour notes go into
-   a review. Tour requests: kept to 20,000 (LEAD_MAX), missing ones put back on the list when Admin opens it. After the deploy, look for
-   "[store]" in Netlify's function logs: it must not appear (it means the version check isn't working).
+Nothing yet.
 
 Not a site change (already active, no deploy needed): the daily site check on GitHub
 (.github/workflows/site-check.yml) runs the smoke test against itoured.com at 11:23 UTC, opens or updates a
@@ -70,7 +52,23 @@ Not a site change (already active, no deploy needed): the daily site check on Gi
 Held back by the owner (Dec 10): the rental income filter (reported rent and gross yield; must now use index schema 12, since 11 is the description costs),
 commit 7569754, pending the owner's IDX research. See knowledge/idx-compliance-expert/open-questions.md.
 
-(Last deploy, Dec 23 2026, third: site audit fixes: filters that need public records say how many homes have no record on
+(Last deploy, Dec 23 2026, fourth: an X in the corner of the review, tour request and report pop-ups (.modal-x).
+My tours, the private tour journal: "Toured it? Add private notes" on listing pages; decision (Shortlist / Revisit / Undecided /
+Passed), stars, date, notes, voice notes; the My tours page (#/my-tours, tabs Notes and Reviews), side-by-side compare, and "Help the
+next buyer?" (the buyer ticks what goes into the review form). Code: js/tours.js (screens, loaded when needed), js/journal.js (rules),
+netlify/lib/journal.mjs, netlify/lib/voice.mjs. Voice: the recording goes to Groq (whisper-large-v3-turbo) and is never stored;
+signed-in only; 25 a day per person, 200 a day in all (VOICE_PER_USER, VOICE_DAILY_LIMIT). It needs GROQ_API_KEY in Netlify, and the
+button stays hidden without it. Admin > Search insights shows it. Before the deploy, Claude had tested it only with a stand-in for Groq.
+The 12 findings of the outside code audit (tests/audit-server.test.mjs, tests/audit-account.test.mjs): the demo mode exists only on
+localhost now: on the site a service that doesn't answer is asked again (js/store.js connect), a review that didn't get through says
+so and stays in the form, and reviews stranded in a browser are offered for posting (#stranded). Several people saving at once:
+updateJSON in netlify/lib/store.mjs (never getJSON + setJSON for shared data). Sign-out clears saved searches, draft and votes, and is
+finished later if the server didn't hear it; every request says who the page thinks is signed in (X-iToured-User). Daily MLS check:
+starts over when its progress is missing, and removing over 500 homes and 10% needs a second check an hour later. Hidden addresses:
+saved county records are not given out. Review opt-outs apply on the server. Voice notes stay with their account and entry. Condo unit
+must match before tour notes go into a review. Tour requests: kept to 20,000 (LEAD_MAX), missing ones put back on the list when Admin
+opens it. "[store]" must not appear in Netlify's function logs (it means the version check isn't working).
+Before that, Dec 23 2026, third: site audit fixes: filters that need public records say how many homes have no record on
 file (js/filters.js unjudged); no "below area" on units listed as Single Family (isUnitAddress); every /homes/ page has its
 description (netlify/lib/detail.mjs fetchRemarks, saved as about/<key>); listing status filter removed; 404.html;
 accessibility; no framing by other sites (netlify/lib/page-headers.mjs); "NW/NE/SW/SE/US" in addresses (state.streetCaps);
@@ -213,6 +211,7 @@ Deploy log (billing period from Dec 12, 2026):
 - Dec 23 2026 (listing descriptions and photos fix, robots.txt as a plain file, home and listing pages readable by Google)
 - Dec 23 2026, second (opened homes stay in the search, faster filtered searches, no overlapping MLS syncs, descriptions for Google)
 - Dec 23 2026, third (site audit fixes 1 to 7, older iPhone fix, quick review form, impossible HOA fees)
+- Dec 23 2026, fourth (X on pop-ups, My tours with voice notes, the 12 code audit fixes)
 
 Previous period (to Dec 11): Nov 25, Nov 26, Nov 27, Dec 3 (x2), Dec 9 (x2), Dec 10 (x3), Dec 11 (x2).
 
