@@ -43,15 +43,7 @@ own phone before a batch goes live.
 
 ## Pending for the next deploy
 
-- Listing pages as Google reads them (/homes/) show the saved description: the two dates never matched ("…35.000Z" vs
-  "…35Z"), so "About this home" was always left out (netlify/lib/listing-extras.mjs).
-- Listing details get a second try after one missed answer, before the page says "temporarily unavailable" (js/store.js).
-- Opened homes stay in the search: opening one wiped its sale date, park and road distances (js/app.js addDetails), so with
-  the Last sold, Near a park or Away from busy roads filter it dropped off the list and map. New smoke check.
-- Faster filtered searches: the server now answers Last sold, flood zone, parks, busy roads and A-rated schools for the first
-  homes (netlify/functions/idx-listings.mjs), the page asks for everything a filter needs at once, and description
-  searches are kept 5 minutes at the edge (less compute). Local test: 5.1 s to 1.0 s on desktop, 7.0 s to 1.4 s on a phone.
-- The MLS sync no longer runs twice at once, and drops changed listings' saved details 25 at a time (netlify/lib/sync.mjs).
+Nothing yet.
 
 Not a site change (already active, no deploy needed): the daily site check on GitHub
 (.github/workflows/site-check.yml) runs the smoke test against itoured.com at 11:23 UTC, opens or updates a
@@ -60,7 +52,13 @@ Not a site change (already active, no deploy needed): the daily site check on Gi
 Held back by the owner (Dec 10): the rental income filter (reported rent and gross yield; must now use index schema 12, since 11 is the description costs),
 commit 7569754, pending the owner's IDX research. See knowledge/idx-compliance-expert/open-questions.md.
 
-(Last deploy, Dec 23 2026: listing pages show descriptions and all photos again (js/store.js had lost its checkLot import on
+(Last deploy, Dec 23 2026, second: opened homes stay in the search (their details had wiped the sale date, park and road
+distances: js/app.js addDetails; smoke check "[search] opened homes stay..."); faster filtered searches (the server answers
+Last sold, flood zone, parks, busy roads and A-rated schools for the first homes; the page asks for everything a filter needs
+at once; description searches kept 5 minutes at the edge; local test 5.1 s to 1.0 s on desktop, 7.0 s to 1.4 s on a phone);
+the MLS sync never runs twice at once (netlify/lib/sync.mjs); /homes/ pages show search engines the saved description; a second
+try when listing details don't load.
+Before that, Dec 23 2026: listing pages show descriptions and all photos again (js/store.js had lost its checkLot import on
 Dec 22; new test and smoke check). For search engines: robots.txt is a plain file (preview gets its own "keep out" copy from
 scripts/preview.sh) and allows /api/idx/starter; the home page shows Google its first 120 homes; listing pages (/homes/)
 carry a full server-made summary (netlify/lib/listing-extras.mjs: saved data only; left out: county values, last sale, price
@@ -183,6 +181,7 @@ Deploy log (billing period from Dec 12, 2026):
 - Dec 22 2026, second (See N homes, phone map groups with prices and swipe card, fast search and ad links, Google Ads tag, faster Look up, install pop-up after interest, Admin visits by ad)
 - Dec 22 2026, third (open house filter from the feed, no page jump on phones, addresses with no city)
 - Dec 23 2026 (listing descriptions and photos fix, robots.txt as a plain file, home and listing pages readable by Google)
+- Dec 23 2026, second (opened homes stay in the search, faster filtered searches, no overlapping MLS syncs, descriptions for Google)
 
 Previous period (to Dec 11): Nov 25, Nov 26, Nov 27, Dec 3 (x2), Dec 9 (x2), Dec 10 (x3), Dec 11 (x2).
 
