@@ -7,6 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 process.env.IDX_CACHE_DIR = mkdtempSync(join(tmpdir(), "journal-"));
 process.env.SESSION_SECRET ||= "test-secret-for-the-journal-tests-only";
+delete process.env.GROQ_API_BASE; // a stand-in left set by local testing must not change these tests
 const { cleanTour, mergeTours, noteParts, reviewFrom, NOTE_MAX, MAX_TOURS } = await import("../js/journal.js");
 const { saveTours, getTours } = await import("../netlify/lib/journal.mjs");
 const voice = await import("../netlify/lib/voice.mjs");
