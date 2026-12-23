@@ -323,8 +323,8 @@ export function setup(app) {
       <p class="tj-private">Tick what you want to share. You'll check it and certify your tour before anything is posted. The rest stays private.</p>
       <div class="tj-parts">
         ${t.rating ? `<label><input type="checkbox" name="stars"><span>${starText(t.rating)} <span>My rating</span></span></label>` : ""}
-        ${parts.map((p, i) => `<div class="tj-part"><label><input type="checkbox" name="part" value="${i}"><span translate="no">${esc(p)}</span></label>
-          ${aboutPeople(p) ? `<p class="tj-hint is-bad">Describe the home and street, not the people who live nearby.</p>` : `<label class="tj-kind"><span>This is</span> <select name="kind${i}">${Object.entries(KINDS).map(([k, l]) => `<option value="${k}"${k === kinds[i] ? " selected" : ""}>${l}</option>`).join("")}</select></label>`}</div>`).join("")}
+        ${parts.map((p, i) => `<div class="tj-part"><label><input type="checkbox" name="part" value="${i}"${aboutPeople(p) ? " disabled" : ""}><span translate="no">${esc(p)}</span></label>
+          ${aboutPeople(p) ? `<p class="tj-hint">Stays private. Reviews describe the home and street, not safety or the people who live nearby.</p>` : `<div class="tj-kind"><select name="kind${i}" aria-label="What this is about">${Object.entries(KINDS).map(([k, l]) => `<option value="${k}"${k === kinds[i] ? " selected" : ""}>${l}</option>`).join("")}</select></div>`}</div>`).join("")}
       </div>
       ${kinds.some((k) => k !== NOTE) ? `<p class="tj-hint">The labels are our guess, made on this device. Change any that are wrong.</p>` : ""}
       <div class="modal-actions"><button class="linkbtn" type="button" id="shareBack">Keep everything private</button><button class="btn" type="submit">Continue to the review</button></div>`;

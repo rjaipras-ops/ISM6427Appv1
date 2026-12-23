@@ -50,7 +50,19 @@ own phone before a batch goes live.
   room; each clip is kept on the phone at once and written down when there's a signal (js/livetour.js, js/clips.js; IndexedDB
   "itoured-voice", 30 days at most, per account); "Finish tour" opens the notes, "Turn into a tour review" goes on to the review. Never
   records between taps (Florida s. 934.03: everyone in a conversation must agree). Groq's published limits: 100 recordings and 2 hours of audio a
-  day for the whole site, 10 a minute: defaults now 100 a day in all and 40 per person. Privacy page updated. Tests: tests/clips.test.mjs.
+  day for the whole site, 10 a minute: our limits count clips and minutes: 100 clips and
+  120 minutes a day, 10 a minute and 30 minutes an hour in all; 40 clips and 20 minutes a day per person; 90 seconds a clip (VOICE_DAILY_LIMIT,
+  VOICE_MINUTES_DAY, VOICE_PER_MINUTE, VOICE_MINUTES_HOUR, VOICE_PER_USER, VOICE_USER_MINUTES). When it's busy the clip waits on the phone and
+  the person can type instead. Privacy page updated. Tests: tests/clips.test.mjs, tests/voice-budget.test.mjs.
+- AI use (owner, Dec 23, from a pasted review of the AI limits): more searches read without AI, in both languages (js/nlsearch.js, routeSearch;
+  "homes for sale in Stuart FL" found 0 homes, now all of Stuart); the same AI search asked again within two weeks isn't asked twice
+  (ai-search/known: the filters, never the words, nothing personal-looking); second looks only when they can help, one round, at most 90 Groq
+  requests a day (REASONER_GROQ_REQUESTS), and a service that says "too many requests" is left alone until it's ready. Notes to review: each
+  sentence gets a suggested label (good point, noise, odor, size, condition...) made on the device (js/noteideas.js), "Keep everything private",
+  and notes about safety or people can't be ticked. Admin > Search insights > "AI use today": used against limits, failed, over limit, cost on
+  paid plans, searches without AI, recording length, reviews from voice notes, repeat use (per visit, not per person: the privacy page says notes
+  aren't analyzed). Tests: ai-usage, noteideas, voice-budget, search-local. After the deploy: run the AI test set (cases 6 and 32 too).
+- A save that had to take turns could write over one made at the same moment (netlify/lib/store.mjs changeLocked): fixed, with a test.
 
 Not a site change (already active, no deploy needed): the daily site check on GitHub
 (.github/workflows/site-check.yml) runs the smoke test against itoured.com at 11:23 UTC, opens or updates a

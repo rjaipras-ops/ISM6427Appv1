@@ -56,6 +56,13 @@ test("wishes nobody can filter are said, without spending an AI request", () => 
   assert.equal(p("Miami Beach condo").skipped.length, 0);
 });
 
+test("homes in a place is that place, even when some street happens to contain the words", () => {
+  const finds = () => true; // "Homestead Ave, Stuart, Martin County" has "homes", "in" and "stuart" in it
+  for (const t of ["homes in Stuart", "houses for sale in Jupiter", "casas en Stuart"]) assert.equal(route(t, { finds }), "phrase", t);
+  assert.equal(route("homes in Stua", { finds }), "ai"); // still typing: the page waits for Enter
+  assert.equal(route("homes in Stua", { finds, ai: false }), "text");
+});
+
 test("addresses, places and neighborhoods are still matched as typed", () => {
   assert.equal(route("Stuart"), "text"); assert.equal(route("123 Ocean Blvd Stuart"), "text");
   assert.equal(route("Clearwater Park Boca Raton", { finds: () => true }), "text");

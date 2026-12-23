@@ -19,8 +19,9 @@ before(async () => {
     const put = String(o.method).toLowerCase() === "put", cond = put && (o.headers?.["if-match"] || o.headers?.["if-none-match"]);
     if (cond && answer?.refuseAll) { return new Response(null, { status: answer.refuseAll }); }
     if (cond && answer?.ignore) { o = { ...o, headers: { ...o.headers } }; delete o.headers["if-match"]; delete o.headers["if-none-match"]; }
-    // (The test server checks and writes in two steps; the real one does it in one, so saves go through one by one.)
-    let r = await (put ? (line = line.then(() => real(u, o))) : real(u, o));
+    // (The test server checks and writes in two steps; the real one does it in one, so saves go through one by one. Its version
+    // tag is the file's modified time, so two saves in the same clock tick would share one: a tick passes after each.)
+    let r = await (put ? (line = line.then(async () => { const got = await real(u, o); await new Promise((f) => setTimeout(f, 12)); return got; })) : real(u, o));
     if (put && r.ok) tags.set(`${u} ${o.body}`, r.headers.get("etag"));
     if (r.ok && String(o.method).toLowerCase() === "get") {
       const text = await r.text(), h = new Headers(r.headers), tag = tags.get(`${u} ${text}`); // (the tag of what was read)
@@ -51,6 +52,29 @@ for (const [name, a] of Object.entries(kinds)) {
     assert.deepEqual(await S.listKeys("locks/"), [], "no lock left behind");
   });
 }
+test("a save that has to take turns never writes over one that didn't", async () => {
+  // A stand-in service: `a` is refused at first although nothing changed (a busy moment), so it takes the lock; `b` saves
+  // the ordinary way in the instant between a's read and a's write.
+  const kept = new Map(), tag = new Map(); let n = 0, refuse = 3, other = null;
+  const put = (k, v) => { kept.set(k, JSON.stringify(v)); tag.set(k, String(++n)); };
+  const svc = {
+    read: async (k) => {
+      const was = { value: kept.has(k) ? JSON.parse(kept.get(k)) : null, etag: tag.get(k) || null };
+      if (k === "x" && kept.has("locks/x") && other) { const f = other; other = null; f(); }
+      return was;
+    },
+    set: async (k, v) => { put(k, v); }, del: async (k) => { kept.delete(k); tag.delete(k); },
+    setIf: async (k, v, was) => {
+      if (k === "x" && refuse-- > 0) return false;
+      if ((tag.get(k) || null) !== was.etag) return false;
+      put(k, v); return true;
+    },
+  };
+  put("x", { list: ["start"] });
+  other = () => put("x", { list: [...JSON.parse(kept.get("x")).list, "b"] });
+  await S.changeOnce(svc, "x", (v) => ({ list: [...v.list, "a"] }));
+  assert.deepEqual(JSON.parse(kept.get("x")).list, ["start", "b", "a"]);
+});
 test("one person's save after another works, and says so only when it's stored", async () => {
   for (const a of Object.values(kinds)) {
     answer = a; await S.del("journal/u1");

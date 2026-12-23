@@ -108,11 +108,18 @@ async function changeLocked(b, key, change) {
       await pause((got === null ? 250 : 60) + Math.random() * 40); // (if two got through, the later one holds it)
       if ((await holder())?.by === mine) {
         try {
-          const was = (await b.read(key)).value, next = await change(was);
-          if (next === undefined) return was;
-          await b.set(key, next);
-          if (JSON.stringify((await b.read(key)).value) !== JSON.stringify(next)) throw new Error(`Couldn't save ${key.split("/")[0]}`);
-          return next;
+          // Others may still be saving the ordinary way, without this lock: the version check first, and a plain write only
+          // when it was refused although the value is still the one we read.
+          for (let n = 0; n < 10; n++) {
+            const was = await b.read(key), next = await change(was.value);
+            if (next === undefined) return was.value;
+            if (await b.setIf(key, next, was).catch(() => false)) return next;
+            if (JSON.stringify((await b.read(key)).value) !== JSON.stringify(was.value)) continue;
+            await b.set(key, next);
+            if (JSON.stringify((await b.read(key)).value) !== JSON.stringify(next)) throw new Error(`Couldn't save ${key.split("/")[0]}`);
+            return next;
+          }
+          break;
         } finally { await b.del(lock).catch(() => {}); }
       }
     }

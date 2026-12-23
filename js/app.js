@@ -4013,13 +4013,14 @@ async function renderInsights() {
 /** How much of each AI service is used (netlify/lib/ai-report.mjs). */
 function aiUseHTML(u) {
   const n = (x) => Number(x || 0).toLocaleString("en-US"), usd = (x) => `$${Number(x || 0).toFixed(2)}`, share = (a, b) => (b ? `${Math.round((a / b) * 100)}%` : "–");
-  const row = (r) => { const p = r.limit ? Math.round((r.used / r.limit) * 100) : 0; return `<tr><th scope="row">${esc(r.name)}</th>
-    <td>${n(r.used)} of ${n(r.limit)}${r.unit ? ` ${r.unit}` : ""}</td><td class="${p >= 90 ? "ai-bad" : p >= 70 ? "ai-warn" : ""}"><b>${p}%</b></td>
+  const of = (r) => `${n(r.used)} of ${n(r.limit)}${r.unit ? ` ${r.unit}` : ""}`; // (under the name on phones)
+  const row = (r) => { const p = r.limit ? Math.round((r.used / r.limit) * 100) : 0; return `<tr><th scope="row">${esc(r.name)}<small>${of(r)}</small></th>
+    <td class="ai-of">${of(r)}</td><td class="${p >= 90 ? "ai-bad" : p >= 70 ? "ai-warn" : ""}"><b>${p}%</b></td>
     <td>${r.requests == null ? "–" : n(r.requests)}</td><td>${r.requests == null ? "–" : n(r.failed)}</td><td>${r.requests == null ? "–" : n(r.limited)}</td></tr>`; };
   const s = u.searches, t = u.tours, fact = (label, value, more) => `<div><b>${value}</b><span>${label}</span><small>${more}</small></div>`;
   return `<h2>AI use today</h2>
     <p class="muted ins-note">Used against the site's own daily limits, which are set to stay inside the free plans. Groq publishes its limits${u.groqLimit ? ` (this account: ${n(u.groqLimit)} reasoning requests a day)` : ""}; Google shows yours only at <a href="https://aistudio.google.com/rate-limit" target="_blank" rel="noopener">aistudio.google.com/rate-limit</a>. One search or chat message can take several requests.</p>
-    <div class="ai-scroll"><table><thead><tr><th scope="col">Service</th><th scope="col">Used</th><th scope="col"></th><th scope="col">Requests</th><th scope="col">Failed</th><th scope="col">Over limit</th></tr></thead><tbody>${u.rows.map(row).join("")}</tbody></table></div>
+    <div class="ai-scroll"><table><thead><tr><th scope="col">Service</th><th scope="col" class="ai-of">Used</th><th scope="col"></th><th scope="col">Requests</th><th scope="col">Failed</th><th scope="col">Over limit</th></tr></thead><tbody>${u.rows.map(row).join("")}</tbody></table></div>
     <div class="ai-facts">
       ${fact("AI cost this month", usd(u.cost.text + u.cost.voice), `What it would be on paid plans: ${usd(u.cost.text)} text, ${usd(u.cost.voice)} voice. On the free plans it's $0.`)}
       ${fact("typed searches answered without asking an AI", share(s.noAi, s.total), `${n(s.noAi)} of ${n(s.total)}, last ${u.days} days${s.failed ? `; the AI didn't answer ${n(s.failed)}` : ""}`)}

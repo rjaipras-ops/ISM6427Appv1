@@ -57,6 +57,10 @@ const errs = (p) => { const e = p.errs.splice(0); return e.length ? e.slice(0, 2
       await p.locator("#q").pressSequentially("100 E Main St", { delay: 350 });
       const typed = await p.inputValue("#q");
       check(T("search box keeps spaces while typing"), typed === "100 E Main St", `"${typed}"`);
+      // "homes for sale in <city>" is that city, not a street with those words (found nothing until Dec 23, 2026)
+      await p.fill("#q", "homes for sale in Boca Raton"); await p.press("#q", "Enter"); await p.waitForTimeout(1500);
+      const inCity = await p.locator("#resultCount").textContent();
+      check(T("homes for sale in a city"), Number(inCity.replace(/[^\d]/g, "")) > 100 && (await p.inputValue("#q")) === "Boca Raton", inCity);
       await p.fill("#q", ""); await p.locator("#q").dispatchEvent("input"); await p.keyboard.press("Escape"); await p.waitForTimeout(600);
       // Beds filter
       if (phone) { await p.click("#moreBtn"); await p.waitForTimeout(400); await p.locator('#drawer [data-seg="bedsMin"] button[data-v="2"]').click(); await p.locator("#drawer .drawer-foot .btn").first().click(); }

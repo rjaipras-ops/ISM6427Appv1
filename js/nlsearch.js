@@ -158,6 +158,9 @@ export function optionalParts(text) {
  */
 export function routeSearch(r, text, { ai = false, finds = () => false } = {}) {
   if (r.isPrompt) return ai && !r.complete ? "ai" : "phrase";
+  // "homes in Stuart" as typed would match Homestead Ave in Martin County: it's a request, not a name.
+  const asks = /^(?:(?:show|find) me )?(?:homes?|houses?|properties|listings|casas?|propiedades)\b.*? (?:in|near|en|for sale|en venta)\b/i.test(text.trim());
+  if (asks && (ai || r.patch.q)) return r.patch.q && !r.left.length ? "phrase" : ai ? "ai" : "phrase";
   if (r.words < 2 || /^\d+\s/.test(text.trim()) || finds()) return "text"; // a street address stays one, on the market or not
   if (r.patch.q && !r.left.length) return "phrase";
   return ai ? "ai" : r.patch.q ? "phrase" : "text";
