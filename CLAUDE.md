@@ -68,6 +68,8 @@ starts over when its progress is missing, and removing over 500 homes and 10% ne
 saved county records are not given out. Review opt-outs apply on the server. Voice notes stay with their account and entry. Condo unit
 must match before tour notes go into a review. Tour requests: kept to 20,000 (LEAD_MAX), missing ones put back on the list when Admin
 opens it. "[store]" must not appear in Netlify's function logs (it means the version check isn't working).
+Checked live: smoke test all passed on three screens, first homes in 2 to 4 s from the first minute on, an MLS sync finished without errors, the
+record button shows (GROQ_API_KEY is set). Not checked yet: a real voice note, signed-in saving, and the function logs for "[store]".
 Before that, Dec 23 2026, third: site audit fixes: filters that need public records say how many homes have no record on
 file (js/filters.js unjudged); no "below area" on units listed as Single Family (isUnitAddress); every /homes/ page has its
 description (netlify/lib/detail.mjs fetchRemarks, saved as about/<key>); listing status filter removed; 404.html;
