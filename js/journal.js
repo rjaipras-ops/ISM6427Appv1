@@ -66,8 +66,27 @@ export function receiveTours(have, changed, now = Date.now()) {
  *  removed from My tours after the recording started. */
 export const voiceWanted = (job, userId, removedAt = 0) => Boolean(job.who) && job.who === userId && !(removedAt >= job.at);
 
-/** A note as separate sentences, to pick the ones to share. */
+// Where the buyer is standing while they talk: parts of the home and the street, never the people. English and Spanish.
+export const ROOMS = { Outside: "Exterior", "Living room": "Sala", Kitchen: "Cocina", Bedrooms: "Habitaciones", Bathrooms: "Baños", "Street and noise": "Calle y ruido" };
+const ROOM = new RegExp(`^(${[...Object.keys(ROOMS), ...Object.values(ROOMS)].join("|")}): `);
+/** What someone just said, added to the note: after what they said about the same room before, or on a line of its own. */
+export function addSaid(note, text, room = "") {
+  const said = String(text || "").replace(/\s+/g, " ").trim(), have = String(note || "").trimEnd();
+  if (!said) return have;
+  const lines = have ? have.split("\n") : [], i = room ? lines.findIndex((l) => l.startsWith(`${room}: `)) : -1;
+  if (i >= 0) lines[i] = `${lines[i].trimEnd().replace(/([^.!?…])$/, "$1.")} ${said}`;
+  else lines.push(room ? `${room}: ${said}` : said);
+  return lines.join("\n").slice(0, NOTE_KEEP);
+}
+
+/** A note as separate sentences, to pick the ones to share. Each one says its room ("Kitchen: Old oven."). */
 export function noteParts(note) {
+  return String(note || "").split("\n").flatMap((line) => {
+    const room = line.trim().match(ROOM)?.[0] || "";
+    return sentences(line.trim().slice(room.length)).map((s) => room + s);
+  });
+}
+function sentences(note) {
   const parts = String(note || "").replace(/([.!?]+)\s+/g, "$1\n").split("\n").map((s) => s.trim()).filter(Boolean);
   const out = [];
   for (const p of parts) { // "Near St. Lucie" isn't two sentences
@@ -79,10 +98,11 @@ export function noteParts(note) {
 
 /** The parts someone chose, as the review form's fields: the first short one is the headline, the rest the details. */
 export function reviewFrom(tour, parts, { rating = false } = {}) {
-  const list = parts.map((p) => p.trim()).filter(Boolean);
+  const list = parts.map((p) => p.trim()).filter(Boolean), roomOf = (p) => p?.match(ROOM)?.[0] || "";
   const i = list.findIndex((p) => p.length >= 10 && p.length <= 140);
+  const rest = list.filter((_, n) => n !== i); // the room is said once: "Kitchen: Bright. Old oven."
   return {
     tourDate: tour.toured || null, rating: rating ? tour.rating : null,
-    title: i >= 0 ? list[i] : "", body: list.filter((_, n) => n !== i).join(" ").slice(0, 2000),
+    title: i >= 0 ? list[i] : "", body: rest.map((p, n) => (n && roomOf(p) && roomOf(p) === roomOf(rest[n - 1]) ? p.slice(roomOf(p).length) : p)).join(" ").slice(0, 2000),
   };
 }

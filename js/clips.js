@@ -1,0 +1,95 @@
+// Voice clips recorded while walking through a home ("Touring now", js/livetour.js). A clip is kept on this phone the moment
+// it ends and goes only once its words are in the notes, so a dead spot, a full quota or a closed tab loses nothing.
+// Clips belong to the account they were recorded on; nobody else signed in here sees them or has them sent.
+//   { id, who, home: { id, address }, room, at, ms, type, data: ArrayBuffer }
+const DAYS = 30, WAITING = "toured.clips";
+const memory = new Map(); // when this browser can't keep files (some private windows)
+
+/* ---------- the microphone, for both kinds of voice notes ---------- */
+export function recType() {
+  for (const t of ["audio/webm;codecs=opus", "audio/mp4", "audio/webm", "audio/ogg;codecs=opus"]) if (window.MediaRecorder?.isTypeSupported?.(t)) return t;
+  return null;
+}
+/** { stream, recorder }, or an Error whose message can be shown. */
+export async function openMic() {
+  let stream;
+  try { stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } }); }
+  catch (e) { throw new Error(e.name === "NotFoundError" ? "No microphone found. Please type your note." : "The microphone is blocked. Allow it for itoured.com in your browser's settings, or type your note."); }
+  try { return { stream, recorder: new MediaRecorder(stream, { mimeType: recType(), audioBitsPerSecond: 32000 }) }; }
+  catch { stream.getTracks().forEach((t) => t.stop()); throw new Error("This browser can't record. Please type your note."); }
+}
+
+/* ---------- where clips wait ---------- */
+let opened = null;
+const db = () => (opened ||= new Promise((done) => {
+  try {
+    const r = indexedDB.open("itoured-voice", 1);
+    r.onupgradeneeded = () => r.result.createObjectStore("clips", { keyPath: "id" });
+    r.onsuccess = () => done(r.result); r.onerror = r.onblocked = () => done(null);
+  } catch { done(null); }
+}));
+async function run(mode, f) {
+  const d = await db();
+  if (!d) throw new Error("no storage");
+  return new Promise((done, failed) => {
+    const t = d.transaction("clips", mode), r = f(t.objectStore("clips"));
+    t.oncomplete = () => done(r.result); t.onerror = t.onabort = () => failed(t.error);
+  });
+}
+/** Keeps a clip. False when it's only in this page's memory. */
+export async function keepClip(c) {
+  try { await run("readwrite", (s) => s.put(c)); return true; } catch { memory.set(c.id, c); return false; }
+}
+export async function dropClip(id) { memory.delete(id); await run("readwrite", (s) => s.delete(id)).catch(() => {}); }
+/** This account's clips, oldest first. */
+export async function clipsOf(who) {
+  const all = [...(await run("readonly", (s) => s.getAll()).catch(() => [])), ...memory.values()], old = Date.now() - DAYS * 864e5;
+  for (const c of all) if (c.at < old) await dropClip(c.id);
+  const mine = all.filter((c) => c.who === who && c.at >= old).sort((a, b) => a.at - b.at);
+  try { if (mine.length) localStorage.setItem(WAITING, who); else if (localStorage.getItem(WAITING) === who) localStorage.removeItem(WAITING); } catch { /* fine */ }
+  return mine;
+}
+
+/* ---------- turning them into words ---------- */
+/**
+ * Sends the waiting clips one by one, oldest first. `deps`: list(who), drop(id), toText(blob), and
+ *   wanted(clip): true, false (the home was removed: drop it) or null (someone else is signed in: leave it for them)
+ *   add(clip, text): puts the words in the notes; changed(clip, problem): something to show.
+ * `send(who)` answers true when nothing is waiting any more. What fails is tried again by itself while the page is open.
+ */
+export function clipSender({ list, drop, toText, wanted, add, changed, wait = (f, ms) => setTimeout(f, ms), stop = clearTimeout, alone = (f) => f() }) {
+  let going = null, timer = 0, fails = 0;
+  async function all(who) {
+    for (let c; (c = (await list(who))[0]);) {
+      const ok = wanted(c);
+      if (ok === null) return false;
+      if (ok === false) { await drop(c.id); continue; }
+      send.now = c.id; changed(c);
+      let text;
+      try { text = await toText(new Blob([c.data], { type: c.type })); }
+      catch (e) {
+        send.now = null;
+        if ([400, 413, 415, 422].includes(e.status)) { await drop(c.id); changed(c, e.message); continue; } // nothing in it to write down
+        stop(timer); timer = wait(() => send(who), e.status === 429 ? 15 * 60e3 : [20e3, 60e3, 300e3][Math.min(fails++, 2)]);
+        changed(c);
+        return false;
+      }
+      send.now = null; fails = 0;
+      if (wanted(c)) add(c, text); // (they may have removed the home, or signed out, in the meantime)
+      else if (wanted(c) === null) return false;
+      await drop(c.id);
+      changed(c);
+    }
+    return true;
+  }
+  function send(who) {
+    if (going) return going.then(() => (going ? going : send(who)));
+    stop(timer);
+    const p = Promise.resolve(alone(() => all(who))).catch(() => false).then((ok) => { going = null; return ok; });
+    return (going = p);
+  }
+  send.now = null;
+  return send;
+}
+/** One tab at a time, so that two open tabs never write the same clip down twice. */
+export const oneTab = (f) => (navigator.locks ? navigator.locks.request("itoured-voice", f) : f());

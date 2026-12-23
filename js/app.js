@@ -924,6 +924,8 @@ async function initOptionalFeatures() {
   let feat = {};
   try { feat = await (await fetch("/api/features")).json(); } catch { /* off */ }
   S.features = feat;
+  if (!canTalk()) $("[data-tour-live]")?.remove();
+  else saidWaiting();
   if (toursUI) toursUI.then((t) => t.redrawVoice()).catch(() => {}); // notes opened before this answered
   startAds(feat.ads);
   if (!feat.commute) {
@@ -2640,7 +2642,7 @@ function renderDetail(l) {
   requestAnimationFrame(fitRemarks); // after fonts and layout settle
   watchHighlights(l);
 
-  $("#tourSlot").onclick = (e) => { if (e.target.closest("[data-tour-notes]")) openTourNotes(l); };
+  $("#tourSlot").onclick = (e) => { if (e.target.closest("[data-tour-notes]")) openTourNotes(l); if (e.target.closest("[data-tour-live]")) goLiveTour(l); };
   syncTours();
   $("#writeReview")?.addEventListener("click", () => openReviewForm(l));
   $("#sideReview")?.addEventListener("click", () => mine ? $("#reviewList").scrollIntoView({ behavior: "smooth" }) : openReviewForm(l));
@@ -4691,7 +4693,7 @@ function loadToursUI() {
     fmt$, fmtN, fmtDate, placeOf,
     monthly: (l) => `${fmt$(monthlyCost(l, { down: S.f.payDown, rate: S.f.payRate }).total)}${hoaUnknown(l) || l.demo.LotRentMissing ? "+" : ""}`,
     hoaText: (l) => (l.demo.AssociationFee ? `${fmt$(l.demo.AssociationFee)}/mo${hoaOdd(l) ? ` <span class="fact-warn">Looks wrong. Ask the listing agent.</span>` : ""}` : l.demo.HoaMissing ? "Not given" : "None listed"),
-    changed: tourChanged, tr: translated,
+    changed: tourChanged, tr: translated, isEs,
     reviewByAddress: (address, prefill) => { S.fromTours = { address, prefill }; S.lookupAddress = address; location.hash = "#/lookup"; toast("Check the address, then tap Write a review."); },
   }));
   toursUI.catch(() => { toursUI = null; });
@@ -4699,12 +4701,21 @@ function loadToursUI() {
 }
 const toursFailed = (e) => { console.warn(e); toast("Couldn't open My tours. Check your connection and try again."); };
 const openTourNotes = (l) => loadToursUI().then((t) => t.openNotes({ id: l.ListingId, address: l.UnparsedAddress }, { onClose: tourChanged })).catch(toursFailed);
-// On a listing page: a quiet link until the home is in My tours, then the notes themselves.
+const goLiveTour = (l) => loadToursUI().then((t) => t.goLive({ id: l.ListingId, address: l.UnparsedAddress })).catch(toursFailed);
+// Talking while touring is for phones and tablets, and needs a microphone and the speech service (its answer comes a moment after the page).
+const canTalk = () => matchMedia("(pointer: coarse)").matches && store.isRemote() && Boolean(window.MediaRecorder) && (!S.features || S.features.voice);
+const MIC_ICON = `<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3" fill="currentColor"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>`;
+function liveTourOn(id) {
+  try { const t = JSON.parse(localStorage.getItem("toured.live")); return Boolean(t && t.id === id && S.user && t.who === S.user.id && Date.now() - t.at < 4 * 3600e3); } catch { return false; }
+}
+// On a listing page: quiet links until the home is in My tours, then the notes themselves.
 function tourSlotHTML(l) {
-  const t = store.getTour(l.ListingId);
-  if (!t) return `<button class="tj-addlink" type="button" data-tour-notes><span aria-hidden="true">✎</span> <span>Toured it? Add private notes</span></button>`;
+  const t = store.getTour(l.ListingId), on = liveTourOn(l.ListingId);
+  const talk = canTalk() ? `<button class="tj-addlink tj-live" type="button" data-tour-live>${MIC_ICON} <span>${on ? "Continue your tour" : "Touring now? Talk as you walk"}</span></button>` : "";
+  if (!t) return `${talk}<button class="tj-addlink" type="button" data-tour-notes><span aria-hidden="true">✎</span> <span>Toured it? Add private notes</span></button>`;
   return `<section class="tj-mine" aria-label="My tour notes"><div class="tj-top"><b>My tour notes</b>${t.decision ? `<span class="tj-badge tj-${t.decision}">${DECISIONS[t.decision]}</span>` : ""}${t.rating ? `<span class="tj-stars" role="img" aria-label="${t.rating} of 5 stars">${"★".repeat(t.rating)}<i>${"★".repeat(5 - t.rating)}</i></span>` : ""}</div>
     ${t.note ? `<p class="tj-text" translate="no">${esc(t.note)}</p>` : ""}
+    ${talk}
     <div class="tj-btns"><button class="linkbtn" type="button" data-tour-notes>${t.note || t.decision || t.rating ? "Edit notes" : "Add notes"}</button><a class="linkbtn" href="#/my-tours">See all my tours</a><span class="muted">Private</span></div></section>`;
 }
 // After a change: whatever is on screen shows it.
@@ -4714,11 +4725,16 @@ function tourChanged() {
   const l = S.byId.get(location.hash.match(/^#\/home\/([\w-]+)/)?.[1]);
   if (l && $("#tourSlot")) $("#tourSlot").innerHTML = tourSlotHTML(l);
 }
+// Something said on a tour is still waiting on this phone to be written down (js/clips.js).
+function saidWaiting() {
+  try { if (S.user && localStorage.getItem("toured.clips") === S.user.id) setTimeout(() => loadToursUI().then((t) => t.sendWaiting()).catch(() => {}), 4000); } catch { /* blocked */ }
+}
 // The account's copy, once per page load (and after signing in).
 let toursSynced = false;
 function syncTours(again = false) {
   if (!S.user || (toursSynced && !again)) return;
   toursSynced = true;
+  saidWaiting();
   const before = JSON.stringify(store.getTours());
   store.syncTours().then(() => { if (JSON.stringify(store.getTours()) !== before || again) tourChanged(); });
 }

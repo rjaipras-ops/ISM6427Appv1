@@ -1,7 +1,10 @@
 // The tour journal's screens ("My tours"): the notes window, voice notes, the list and the side-by-side comparison.
+// Talking while walking through a home: js/livetour.js, with the recordings waiting in js/clips.js.
 // Loaded only when someone opens one of them (js/app.js), so it never slows the first page down.
 // The notes are private: js/store.js keeps them in this browser and on the account; rules in js/journal.js.
-import { DECISIONS, PASS_REASONS, NOTE_MAX, MAX_COMPARE, joinNotes, noteParts, reviewFrom, voiceWanted } from "./journal.js";
+import { DECISIONS, PASS_REASONS, NOTE_KEEP, MAX_COMPARE, joinNotes, noteParts, reviewFrom, voiceWanted, addSaid } from "./journal.js";
+import { recType, openMic, clipsOf, dropClip, clipSender, oneTab } from "./clips.js";
+import { setupLive } from "./livetour.js";
 import { sameHome } from "./homekey.js";
 
 const REC_MAX_MS = 2 * 60e3;
@@ -65,7 +68,11 @@ export function setup(app) {
     form.elements.note.value = t.note;
     $("#tourWhy").hidden = t.decision !== "passed";
     $("#tourRemove").hidden = !store.getTour(t.id, cur.who);
+    shareButton();
   }
+  // "Turn into a tour review": once there's something to share, for a home they can review and haven't yet.
+  const canShare = (home) => { const l = S.byId.get(home.id); return !reviewed(home) && !(l && app.reviewsOffFor(l.ListingId, l.MlsNumber, store.homeKeyOf(l))); };
+  function shareButton() { const b = $("#tourToReview"); if (b) b.hidden = !(form.elements.note.value.trim() || form.elements.myRating.value); }
 
   const canRecord = () => Boolean(S.features?.voice && store.isRemote() && window.MediaRecorder && navigator.mediaDevices?.getUserMedia && recType() != null);
   const MIC = `<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3" fill="currentColor"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>`;
@@ -85,11 +92,12 @@ export function setup(app) {
       <label class="quick-q quick-date"><b>Date you toured</b><input type="date" name="toured" max="${localDay()}"></label>
       <div class="tj-note"><label for="tourNote">My notes</label>
         <div id="tourVoice"></div>
-        <textarea id="tourNote" name="note" rows="5" maxlength="${NOTE_MAX}" placeholder="e.g. Loved the kitchen. The roof looks old. Traffic noise in the main bedroom."></textarea></div>
+        <textarea id="tourNote" name="note" rows="5" maxlength="${NOTE_KEEP}" placeholder="e.g. Loved the kitchen. The roof looks old. Traffic noise in the main bedroom."></textarea></div>
       <p class="tj-saved muted" id="tourSaved" role="status"></p>
       ${store.isRemote() && !S.user ? `<p class="tj-keep"><button class="linkbtn" type="button" id="tourSignIn">Sign in</button> <span>to keep your notes and see them on your other devices.</span></p>` : ""}
       <div class="modal-actions tj-actions">
         <button class="linkbtn danger" type="button" id="tourRemove" hidden>Remove</button>
+        ${canShare(home) ? `<button class="btn btn-ghost" type="button" id="tourToReview" hidden>Turn into a tour review</button>` : ""}
         <button class="btn" type="submit" id="tourDone">Done</button>
       </div>`;
     fill(t);
@@ -98,8 +106,15 @@ export function setup(app) {
       if (e.target.name === "decision") $("#tourWhy").hidden = e.target.value !== "passed";
       if (e.target.name === "note") saveSoon(); else save();
       $("#tourRemove").hidden = false;
+      shareButton();
     };
     form.onsubmit = (e) => { e.preventDefault(); save(); modal.close(); toast("Saved to My tours"); };
+    if ($("#tourToReview")) $("#tourToReview").onclick = () => {
+      save();
+      const t = store.getTour(home.id, cur.who);
+      modal.addEventListener("close", () => setTimeout(() => { if (t && !modal.open) openShare(t); }), { once: true });
+      modal.close();
+    };
     $("#tourRemove").onclick = () => {
       if (!confirm(app.tr("Remove this home and its notes from My tours?"))) return;
       clearTimeout(saveTimer); saveTimer = 0;
@@ -107,6 +122,7 @@ export function setup(app) {
       removedAt.set(home.id, Date.now());
       if (voice.failed?.home.id === home.id) voice.failed = null;
       store.putTour({ id: home.id, gone: true }, cur.who);
+      if (cur.who) live.forget(cur.who, home.id);
       cur.touched = true; cur.removed = true;
       modal.close(); toast("Removed from My tours");
     };
@@ -121,6 +137,7 @@ export function setup(app) {
     });
   }
   modal.addEventListener("close", () => {
+    if (live.closed()) { app.changed(); return; }
     if (!cur) return;
     if (saveTimer) save();
     clearTimeout(sendTimer); sendTimer = 0;
@@ -146,10 +163,6 @@ export function setup(app) {
   let working = null; // the recording being turned into text
   let rec = null; // { who, at, home, base, recorder, stream, chunks, started, timer, discard }
   let voice = { state: "idle", msg: "", failed: null }; // failed: { who, at, home, base, blob } to try again
-  function recType() {
-    for (const t of ["audio/webm;codecs=opus", "audio/mp4", "audio/webm", "audio/ogg;codecs=opus"]) if (window.MediaRecorder?.isTypeSupported?.(t)) return t;
-    return null;
-  }
   const clock = (ms) => `${Math.floor(ms / 60e3)}:${String(Math.floor(ms / 1000) % 60).padStart(2, "0")}`;
   function drawVoice() {
     const box = $("#tourVoice");
@@ -165,7 +178,11 @@ export function setup(app) {
         : `<button class="tj-mic" type="button" id="micBtn">${MIC}<span>Record a voice note</span></button>`}
       ${mine && voice.state === "idle" ? `<button class="linkbtn" type="button" id="micRetry">Try again with the same recording</button>` : ""}
       <p class="tj-hint${voice.bad ? " is-bad" : ""}" id="micMsg" role="status">${esc(voice.msg || "Record your own thoughts after the tour, not other people. Up to 2 minutes.")}</p>
-      <p class="tj-hint">Groq, an AI service, turns it into text. iToured doesn't keep the recording.</p>`;
+      <p class="tj-hint">Groq, an AI service, turns it into text. iToured doesn't keep the recording.</p>
+      ${voice.state === "idle" && matchMedia("(pointer: coarse)").matches ? `<p class="tj-keep"><span>Still in the home?</span> <button class="linkbtn" type="button" id="goLive">Talk as you walk</button></p>` : ""}
+      <p class="tj-hint" id="clipsLeft" hidden>Some of what you said is still on this phone. It's added here when it's written down.</p>`;
+    if ($("#goLive")) $("#goLive").onclick = () => { const { home } = cur; if (saveTimer) save(); modal.addEventListener("close", () => setTimeout(() => goLive(home)), { once: true }); modal.close(); };
+    showLeft();
     if ($("#micBtn")) $("#micBtn").onclick = () => (voice.state === "recording" ? stopRecording() : startRecording());
     if ($("#micRetry")) $("#micRetry").onclick = () => { const f = voice.failed; voice.failed = null; write(f); };
   }
@@ -175,16 +192,10 @@ export function setup(app) {
     if (!S.user) { if (saveTimer) save(); app.requireAuth(() => { $(".tj-keep", form)?.remove(); say("idle", "Signed in. Tap the button to record."); }, "Sign in to use voice notes. Your notes stay open behind this window."); return; }
     if (rec || !cur) return;
     const home = cur.home, who = S.user.id;
-    let stream;
-    try { stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } }); }
-    catch (e) {
-      say("idle", e.name === "NotFoundError" ? "No microphone found. Please type your note." : "The microphone is blocked. Allow it for itoured.com in your browser's settings, or type your note.", true);
-      return;
-    }
+    let mic;
+    try { mic = await openMic(); } catch (e) { say("idle", e.message, true); return; }
+    const { stream, recorder } = mic;
     if (cur?.home.id !== home.id || rec || S.user?.id !== who) { stream.getTracks().forEach((t) => t.stop()); return; } // closed while the phone was asking
-    let recorder;
-    try { recorder = new MediaRecorder(stream, { mimeType: recType(), audioBitsPerSecond: 32000 }); }
-    catch { stream.getTracks().forEach((t) => t.stop()); say("idle", "This browser can't record. Please type your note.", true); return; }
     const r = rec = { who, at: Date.now(), home, base: cur.base, recorder, stream, chunks: [], started: Date.now(), discard: false };
     recorder.ondataavailable = (e) => { if (e.data?.size) r.chunks.push(e.data); };
     recorder.onstop = () => {
@@ -221,22 +232,8 @@ export function setup(app) {
       const text = await store.voiceToText(blob);
       if (!stillWanted(job)) return say("idle");
       app.step("voiceNote");
-      const join = (note) => `${note.trimEnd()}${note.trim() ? "\n" : ""}${text}`.slice(0, NOTE_MAX);
-      if (cur?.home.id === home.id && cur.who === job.who) {
-        const box = form.elements.note;
-        box.value = join(box.value);
-        save();
-        $("#tourRemove").hidden = false;
-        say("idle", "Added. Check the words and fix anything that's wrong.");
-        box.scrollTop = box.scrollHeight;
-      } else {
-        const t = store.getTour(home.id, job.who) || base;
-        store.putTour({ ...t, note: join(t.note || "") }, job.who);
-        store.syncTours();
-        say("idle");
-        toast("Voice note added to My tours");
-        app.changed(home.id);
-      }
+      if (addWords(job, text, base)) say("idle", "Added. Check the words and fix anything that's wrong.");
+      else { say("idle"); toast("Voice note added to My tours"); }
     } catch (e) {
       if (!stillWanted(job)) return say("idle");
       if (![413, 415, 422].includes(e.status)) voice.failed = job;
@@ -245,9 +242,49 @@ export function setup(app) {
     }
   }
 
+  /** Puts what someone said into the home's notes: in the open window (true), or straight into My tours. */
+  function addWords({ who, home, room = "" }, text, base) {
+    if (cur?.home.id === home.id && cur.who === who) {
+      const box = form.elements.note;
+      box.value = addSaid(box.value, text, room);
+      save(); shareButton();
+      $("#tourRemove").hidden = false;
+      box.scrollTop = box.scrollHeight;
+      return true;
+    }
+    const t = store.getTour(home.id, who) || base;
+    store.putTour({ ...t, note: addSaid(t.note, text, room) }, who);
+    store.syncTours();
+    app.changed(home.id);
+    return false;
+  }
+
+  /* ---------- touring now: talk as you walk ---------- */
+  const writeDown = clipSender({
+    list: clipsOf, drop: dropClip, toText: (blob) => store.voiceToText(blob), alone: oneTab,
+    wanted: (c) => (c.who !== S.user?.id || c.who !== store.accountId() ? null : !store.tourGoneSince(c.home.id, c.at, c.who)),
+    add: (c, text) => { app.step("voiceNote"); addWords(c, text, { ...c.home, toured: localDay(c.at), decision: null, rating: null, why: [], note: "" }); },
+    changed: (c, problem) => { if (live.home()) live.refresh(problem, Boolean(problem)); else if (problem && cur?.home.id === c.home.id) say("idle", problem, true); showLeft(); },
+  });
+  const live = setupLive({ app, modal, form, MIC, clock, send: writeDown, finish: (home) => { openNotes(home, { onClose: app.changed }); writeDown(store.accountId()); } });
+  async function showLeft() {
+    const me = cur, el = $("#clipsLeft");
+    if (el && me?.who) el.hidden = !(await clipsOf(me.who)).some((c) => c.home.id === me.home.id);
+  }
+  function goLive(home) {
+    if (!canRecord()) { openNotes(home, { onClose: app.changed }); return; }
+    if (!S.user) { app.requireAuth(() => goLive(home), "Sign in once and your tour notes are kept on your account."); return; }
+    live.open(home); writeDown(S.user.id);
+  }
+  /** Clips left from before (no signal, a closed tab): written down now. */
+  const sendWaiting = () => { if (S.user) writeDown(S.user.id); };
+  addEventListener("online", sendWaiting);
+
   /** Before signing out: what was just said still gets written down, on this account (at most `ms`). */
   async function finishVoice(ms = 12000) {
     stopRecording();
+    if (live.home()) { await live.stop(); modal.close(); }
+    if (S.user) await Promise.race([writeDown(S.user.id), new Promise((r) => setTimeout(r, ms))]); // (what doesn't get through stays here for this account)
     await new Promise((r) => setTimeout(r, 50)); // the recorder hands over its last piece
     if (working) await Promise.race([working, new Promise((r) => setTimeout(r, ms))]);
   }
@@ -255,6 +292,8 @@ export function setup(app) {
   function accountChanged() {
     const id = store.accountId();
     if (rec && rec.who !== S.user?.id) stopRecording({ discard: true });
+    if (live.home() && live.who() !== id) modal.close();
+    sendWaiting();
     if (cur && cur.who !== id) {
       if (cur.who) { // someone else's notes are open: kept for them on this device, off the screen
         setTimeout(() => toast("Your notes were closed because the account changed. They're kept for the account you wrote them on."), 900); // (after "Signed in as…")
@@ -441,5 +480,5 @@ export function setup(app) {
   }
 
   function refresh() { if (page?.isConnected && location.hash === "#/my-tours") renderPage(page); }
-  return { openNotes, openShare, renderPage, refresh, redrawVoice: drawVoice, finishVoice, accountChanged };
+  return { openNotes, openShare, renderPage, refresh, redrawVoice: drawVoice, finishVoice, accountChanged, goLive, sendWaiting };
 }

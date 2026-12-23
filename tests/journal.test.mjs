@@ -14,6 +14,7 @@ const voice = await import("../netlify/lib/voice.mjs");
 const realFetch = globalThis.fetch;
 after(() => { globalThis.fetch = realFetch; });
 const now = Date.now();
+const { flDay, getJSON } = await import("../netlify/lib/store.mjs");
 const T = (id, at, more = {}) => ({ id, at, address: "1 Main St, Boca Raton, FL 33432", toured: "2026-12-20", note: "", ...more });
 
 test("an entry keeps only what the journal knows", () => {
@@ -120,4 +121,11 @@ test("the privacy page describes the journal and voice notes, and every message 
   const said = [...src.matchAll(/fail\(\d+, (?:over === "user" \? )?"([^"]+)"(?: : "([^"]+)")?/g)].flatMap((m) => [m[1], m[2]].filter(Boolean));
   assert.ok(said.length >= 7);
   for (const m of said) assert.ok(ES[m], m);
+});
+
+test("voice: when Groq is busy, nobody's day is used up", async () => {
+  groq({}, 429);
+  const day = `voice/usage-${flDay()}`, was = (await getJSON(day))?.by?.busy || 0;
+  assert.equal((await voice.transcribe("busy", webm)).status, 429);
+  assert.equal((await getJSON(day)).by.busy, was);
 });

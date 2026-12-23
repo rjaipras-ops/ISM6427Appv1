@@ -46,6 +46,11 @@ own phone before a batch goes live.
 - Saving fixed for when Netlify's storage answers something else than 412 to a refused save (owner's screenshot, Dec 23: Admin > Site
   health > Storage said "Couldn't save health"): netlify/lib/store.mjs setIf goes by the service's own status code
   (tests/storage-service.test.mjs). Check on the preview first: https://preview--toured.netlify.app/api/admin/health?storage=1
+- "Touring now? Talk as you walk" (owner, Dec 23: voice notes in the moment of the tour), on phones and tablets: tap, talk, tap, room by
+  room; each clip is kept on the phone at once and written down when there's a signal (js/livetour.js, js/clips.js; IndexedDB
+  "itoured-voice", 30 days at most, per account); "Finish tour" opens the notes, "Turn into a tour review" goes on to the review. Never
+  records between taps (Florida s. 934.03: everyone in a conversation must agree). Groq's published limits: 100 recordings and 2 hours of audio a
+  day for the whole site, 10 a minute: defaults now 100 a day in all and 40 per person. Privacy page updated. Tests: tests/clips.test.mjs.
 
 Not a site change (already active, no deploy needed): the daily site check on GitHub
 (.github/workflows/site-check.yml) runs the smoke test against itoured.com at 11:23 UTC, opens or updates a

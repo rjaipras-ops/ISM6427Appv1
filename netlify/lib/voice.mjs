@@ -2,7 +2,9 @@
 // passed on and forgotten: never stored, never logged, and neither are the words (they go back to the buyer's page).
 // Groq gets the audio only, with no name, email, account or address. Its terms say it doesn't train on API inputs.
 //
-// The free plan's audio limit is shared by the whole site, so there is a cap per person and one for the site.
+// The free plan's limits are shared by the whole site (Dec 23, 2026: 100 recordings and 2 hours of audio a day, 10
+// recordings a minute), so there is a cap per person and one for the site. A buyer talking their way through a tour uses
+// one per clip; clips that don't fit today wait on their phone (js/clips.js).
 // Environment (Netlify): GROQ_API_KEY (the one the AI search's second look uses), VOICE_MODEL, VOICE_DAILY_LIMIT and
 // VOICE_PER_USER (all but the key optional).
 import { getJSON, updateJSON, flDay } from "./store.mjs";
@@ -10,8 +12,8 @@ import { getJSON, updateJSON, flDay } from "./store.mjs";
 const key = () => (process.env.GROQ_API_KEY || "").trim();
 const API = () => process.env.GROQ_API_BASE || "https://api.groq.com";
 const MODEL = () => process.env.VOICE_MODEL || "whisper-large-v3-turbo";
-const DAILY = () => Number(process.env.VOICE_DAILY_LIMIT) || 200;
-const PER_USER = () => Number(process.env.VOICE_PER_USER) || 25;
+const DAILY = () => Number(process.env.VOICE_DAILY_LIMIT) || 100;
+const PER_USER = () => Number(process.env.VOICE_PER_USER) || 40;
 export const MAX_AUDIO = 4 * 1024 * 1024; // 2 minutes is about 0.5 MB on Android and 2 MB on an iPhone
 
 export const voiceEnabled = () => Boolean(key());
@@ -46,6 +48,12 @@ async function takeTurn(userId) {
   }).catch(() => {});
   return over;
 }
+/** Groq was too busy to take it: that doesn't use up anyone's day. */
+const giveBack = (userId) => updateJSON(usageKey(), (u) => {
+  if (!u?.by?.[userId]) return undefined;
+  u.total -= 1; u.by[userId] -= 1;
+  return u;
+}).catch(() => {});
 /** Today's tally for the admin page (counts and error codes only). */
 async function note(ok, code = null) {
   await updateJSON(`voice/results-${flDay()}`, (now) => {
@@ -79,6 +87,8 @@ export async function transcribe(userId, bytes, { timeoutMs = 20000 } = {}) {
     const res = await fetch(`${API()}/openai/v1/audio/transcriptions`, {
       method: "POST", headers: { Authorization: `Bearer ${key()}` }, body: form, signal: AbortSignal.timeout(timeoutMs),
     });
+    if (res.status === 429) { await Promise.all([note(false, 429), giveBack(userId)]); return fail(429, "Voice notes are busy right now. Try again in a minute."); }
+    if (res.status === 400) { await note(false, 400); return fail(415, "This browser's recording can't be read. Please type your note."); }
     if (!res.ok) { await note(false, res.status); return fail(502, "Couldn't turn that into text. Please try again."); }
     const text = spokenText(await res.json());
     await note(true);

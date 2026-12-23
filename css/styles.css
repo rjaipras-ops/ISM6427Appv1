@@ -1757,6 +1757,18 @@ mark.hl-m { background: var(--hl); color: inherit; border-radius: 3px; padding: 
 .tj-mic:disabled { cursor: default; opacity: .8; }
 .tj-mic.is-on { background: #b3261e; border-color: #b3261e; color: #fff; font-variant-numeric: tabular-nums; }
 .tj-dot { width: 12px; height: 12px; border-radius: 3px; background: #fff; }
+/* touring now (js/livetour.js) */
+.tj-addlink.tj-live { background: var(--brand-tint); border-color: var(--brand); margin-right: 8px; } .tj-addlink { vertical-align: top; }
+.lt-rooms .tag-pick { margin-top: 8px; }
+.lt-talk { text-align: center; margin: 18px 0 6px; }
+.lt-mic { display: inline-flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; width: 148px; height: 148px; border: 0; border-radius: 50%; background: var(--brand); color: #fff; font: inherit; font-weight: 700; font-size: 16px; line-height: 1.2; cursor: pointer; box-shadow: var(--shadow-lg); touch-action: manipulation; font-variant-numeric: tabular-nums; }
+.lt-mic svg { width: 40px; height: 40px; } .lt-mic .tj-dot { width: 28px; height: 28px; border-radius: 6px; }
+.lt-mic.is-on { background: #b3261e; box-shadow: 0 0 0 10px #b3261e2e; } .lt-mic:disabled { opacity: .5; cursor: default; }
+.lt-mic:focus-visible { outline: 3px solid var(--ink); outline-offset: 4px; }
+.lt-msg { margin: 16px 0 0; font-size: 15px; min-height: 23px; } .lt-msg.is-bad { color: #b3261e; font-weight: 500; }
+.lt-said:not(:empty) { margin-top: 12px; padding: 12px 14px; background: #fffaf0; border: 1px solid #f0dfb8; border-radius: var(--radius); font-size: 15px; }
+.lt-said p { margin: 8px 0 0; overflow-wrap: anywhere; } .lt-wait { display: flex; gap: 10px; justify-content: space-between; color: var(--ink-2); font-style: italic; } .lt-wait > :last-child { white-space: nowrap; }
+.lt-end { position: sticky; bottom: 0; margin-inline: -4px; padding: 10px 4px 14px; background: linear-gradient(#fff0, #fff 12px); }
 .tj-hint { margin: 6px 0 0; font-size: 12.5px; color: var(--ink-3); } .tj-hint.is-bad { color: #b3261e; font-weight: 500; }
 .tj-saved { min-height: 20px; margin-top: 6px; font-size: 13px; }
 .tj-keep { margin: 4px 0 0; font-size: 14px; } .tj-keep .linkbtn { padding: 8px 0; }
@@ -1788,6 +1800,8 @@ mark.hl-m { background: var(--hl); color: inherit; border-radius: 3px; padding: 
   .tj-table .tj-stars { font-size: 14px; letter-spacing: 0; }
   .tj-card { position: relative; } .tj-cmp { position: absolute; top: 10px; right: 10px; z-index: 2; margin: 0; padding: 0 12px; background: #fff; border-radius: 999px; box-shadow: var(--shadow); font-size: 14px; }
   #tourForm .tag-pick { gap: 8px 5px; } #tourForm .tag-pick label { padding: 7px 9px; }
+  #tourForm .rate-row { flex-wrap: wrap; }
+  .tj-actions { flex-wrap: wrap; } .tj-actions #tourToReview { order: -1; flex: 1 0 100%; } .tj-actions #tourDone { margin-left: auto; }
   .tj-tabs { display: flex; } .tj-tabs a { flex: 1; text-align: center; }
   .tj-bar { bottom: calc(var(--tabbar-h) + env(safe-area-inset-bottom) + 10px); }
 }
