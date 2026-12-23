@@ -43,28 +43,7 @@ own phone before a batch goes live.
 
 ## Pending for the next deploy
 
-Saved Dec 23, 2026 (site audit, items 1 to 7):
-1. Filters that need public records (school grades, flood zones, parks and roads, last sold) say how many homes were left
-   out because no record is on file, instead of a bare "0 homes" (js/filters.js unjudged, #dataNote, #emptyUnjudged).
-2. No "below area" badge on units listed as Single Family (a unit number at the end of the address: isUnitAddress), and
-   they no longer count when other homes are compared.
-3. Every /homes/ page has the listing's description: one small MLS request the first time, then saved as about/<key>
-   (netlify/lib/detail.mjs fetchRemarks). No index re-pull.
-4. The listing status filter is gone (the feed index only keeps Active homes); old links and saved searches still work.
-5. iToured's own "page not found" page (404.html).
-6. Accessibility: chat button name, darker grey text and price cut badge, brokerage tap size, map areas.
-7. No framing by other sites (netlify.toml and netlify/lib/page-headers.mjs), Spanish leftovers, "NW/NE/SW/SE/US" in
-   addresses (the first sync after the deploy corrects the saved ones once: state.streetCaps).
-Also: three regular expressions with a lookbehind (in the site since Dec 19 and 21) stop the page from starting on iPhones
-before iOS 16.4; rewritten, and tests/old-iphones.test.mjs keeps them out.
-8. Quick review form: tap how you toured, overall stars, compared with the photos, worth touring and what stood out, plus one
-   line (10+ characters); the detailed part is optional and folded. Certification unchanged. The answers are lists in
-   js/reviewer.js (MATCH, WORTH, STOOD_OUT: as many drawbacks as good points, never the people), and the server keeps only those.
-   "Toured this home?" on cards opens it, except where the seller said no to reviews. What's missing is said before sign-in.
-9. HOA fees that can't be right (19 homes on Dec 23): shown as listed with "Looks wrong", a "Check with the listing agent" note,
-   left out of the monthly cost and of HOA and payment searches (js/payment.js hoaOdd: fee against price and size together).
-After the deploy: check a /homes/ page nobody opened for "About this home", "NW" in addresses after the next sync, and the
-frame headers; run the AI test set (the status filter left the AI instructions).
+Nothing yet.
 
 Not a site change (already active, no deploy needed): the daily site check on GitHub
 (.github/workflows/site-check.yml) runs the smoke test against itoured.com at 11:23 UTC, opens or updates a
@@ -73,7 +52,16 @@ Not a site change (already active, no deploy needed): the daily site check on Gi
 Held back by the owner (Dec 10): the rental income filter (reported rent and gross yield; must now use index schema 12, since 11 is the description costs),
 commit 7569754, pending the owner's IDX research. See knowledge/idx-compliance-expert/open-questions.md.
 
-(Last deploy, Dec 23 2026, second: opened homes stay in the search (their details had wiped the sale date, park and road
+(Last deploy, Dec 23 2026, third: site audit fixes: filters that need public records say how many homes have no record on
+file (js/filters.js unjudged); no "below area" on units listed as Single Family (isUnitAddress); every /homes/ page has its
+description (netlify/lib/detail.mjs fetchRemarks, saved as about/<key>); listing status filter removed; 404.html;
+accessibility; no framing by other sites (netlify/lib/page-headers.mjs); "NW/NE/SW/SE/US" in addresses (state.streetCaps);
+no regex lookbehind, which stopped the page on iPhones before iOS 16.4 (tests/old-iphones.test.mjs).
+Quick review form: taps plus one line of 10+ characters, detailed part optional; answer lists in js/reviewer.js (MATCH, WORTH,
+STOOD_OUT: as many drawbacks as good points, never the people; the server keeps only those); "Toured this home?" on cards,
+except where the seller said no to reviews. HOA fees that can't be right are flagged and left out of the monthly cost and of
+HOA and payment searches (js/payment.js hoaOdd: fee against price and size together).
+Before that, Dec 23 2026, second: opened homes stay in the search (their details had wiped the sale date, park and road
 distances: js/app.js addDetails; smoke check "[search] opened homes stay..."); faster filtered searches (the server answers
 Last sold, flood zone, parks, busy roads and A-rated schools for the first homes; the page asks for everything a filter needs
 at once; description searches kept 5 minutes at the edge; local test 5.1 s to 1.0 s on desktop, 7.0 s to 1.4 s on a phone);
@@ -203,6 +191,7 @@ Deploy log (billing period from Dec 12, 2026):
 - Dec 22 2026, third (open house filter from the feed, no page jump on phones, addresses with no city)
 - Dec 23 2026 (listing descriptions and photos fix, robots.txt as a plain file, home and listing pages readable by Google)
 - Dec 23 2026, second (opened homes stay in the search, faster filtered searches, no overlapping MLS syncs, descriptions for Google)
+- Dec 23 2026, third (site audit fixes 1 to 7, older iPhone fix, quick review form, impossible HOA fees)
 
 Previous period (to Dec 11): Nov 25, Nov 26, Nov 27, Dec 3 (x2), Dec 9 (x2), Dec 10 (x3), Dec 11 (x2).
 
