@@ -43,16 +43,7 @@ own phone before a batch goes live.
 
 ## Pending for the next deploy
 
-- The 9 findings of the second outside audit (Dec 23), finished and tested; the owner wants to approve this deploy explicitly.
-  Tests: tests/audit2-server.test.mjs (scenarios A to I), tests/audit2-account.test.mjs.
-  - Accounts sharing a device are kept apart (js/store.js own(): notes, saves, searches, review drafts, recordings; open windows
-    close when the account changes). Notes say "Saved on this device" / "Saved to your account" / not on the account yet, and retry.
-  - Reviews: one rule for what's shown (netlify/lib/visibility.mjs), used by every page. Always taken; hidden while any listing
-    of the home says no, including under contract (owner, Dec 23), until the MLS says it ended. Saved in reviews/homes.
-  - Units after a comma etc. (js/homekey.js); condos with no unit given are never combined. Stricter address setting wins.
-  - Daily MLS check removes a listing only after two complete checks agree, and never on an odd answer.
-  - Saves are never blind (store.mjs); Admin > Site health > Storage checks it. Tour requests over the limit are cleaned up daily.
-  - After the deploy: press Admin > Site health > Storage; reviews show from the first sync on (within a minute).
+Nothing yet.
 
 Not a site change (already active, no deploy needed): the daily site check on GitHub
 (.github/workflows/site-check.yml) runs the smoke test against itoured.com at 11:23 UTC, opens or updates a
@@ -61,7 +52,16 @@ Not a site change (already active, no deploy needed): the daily site check on Gi
 Held back by the owner (Dec 10): the rental income filter (reported rent and gross yield; must now use index schema 12, since 11 is the description costs),
 commit 7569754, pending the owner's IDX research. See knowledge/idx-compliance-expert/open-questions.md.
 
-(Last deploy, Dec 23 2026, fourth: an X in the corner of the review, tour request and report pop-ups (.modal-x).
+(Last deploy, Dec 23 2026, fifth: the 9 findings of the second outside audit and 6 more found on the way
+(tests/audit2-server.test.mjs, scenarios A to I; tests/audit2-account.test.mjs).
+Accounts sharing a device are kept apart (js/store.js own(): notes, saves, searches, review drafts, recordings; open windows close
+when the account changes). Notes say "Saved on this device" / "Saved to your account" / not on the account yet, and retry.
+Reviews: one rule for what's shown (netlify/lib/visibility.mjs), used by every page: always taken, hidden while any listing of the
+home says no, including under contract (owner, Dec 23), until the MLS says it ended; kept in reviews/homes, updated by the sync.
+Units after a comma etc. (js/homekey.js); condos with no unit given are never combined. The stricter address setting wins.
+Large removals in the daily MLS check need each home missing from two complete checks; an odd answer removes nothing. Saves are never
+blind (store.mjs); Admin > Site health > Storage checks it. Tour requests over the limit are cleaned up daily.
+Before that, Dec 23 2026, fourth: an X in the corner of the review, tour request and report pop-ups (.modal-x).
 My tours, the private tour journal: "Toured it? Add private notes" on listing pages; decision (Shortlist / Revisit / Undecided /
 Passed), stars, date, notes, voice notes; the My tours page (#/my-tours, tabs Notes and Reviews), side-by-side compare, and "Help the
 next buyer?" (the buyer ticks what goes into the review form). Code: js/tours.js (screens, loaded when needed), js/journal.js (rules),
@@ -223,6 +223,7 @@ Deploy log (billing period from Dec 12, 2026):
 - Dec 23 2026, second (opened homes stay in the search, faster filtered searches, no overlapping MLS syncs, descriptions for Google)
 - Dec 23 2026, third (site audit fixes 1 to 7, older iPhone fix, quick review form, impossible HOA fees)
 - Dec 23 2026, fourth (X on pop-ups, My tours with voice notes, the 12 code audit fixes)
+- Dec 23 2026, fifth (second code audit: accounts kept apart, one review display rule, units, safer sync and saves, storage check)
 
 Previous period (to Dec 11): Nov 25, Nov 26, Nov 27, Dec 3 (x2), Dec 9 (x2), Dec 10 (x3), Dec 11 (x2).
 
