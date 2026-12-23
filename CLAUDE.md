@@ -61,6 +61,9 @@ home says no, including under contract (owner, Dec 23), until the MLS says it en
 Units after a comma etc. (js/homekey.js); condos with no unit given are never combined. The stricter address setting wins.
 Large removals in the daily MLS check need each home missing from two complete checks; an odd answer removes nothing. Saves are never
 blind (store.mjs); Admin > Site health > Storage checks it. Tour requests over the limit are cleaned up daily.
+Checked live: smoke test all passed on three screens, details open, the first sync on the new code finished without errors (21:11 UTC).
+A sync does work every 15 minutes (IDX_SYNC_INTERVAL_MINUTES), so a held review can take that long to appear after a listing ends.
+Not checked yet (needs the owner signed in): Admin > Site health > Storage, a real voice note.
 Before that, Dec 23 2026, fourth: an X in the corner of the review, tour request and report pop-ups (.modal-x).
 My tours, the private tour journal: "Toured it? Add private notes" on listing pages; decision (Shortlist / Revisit / Undecided /
 Passed), stars, date, notes, voice notes; the My tours page (#/my-tours, tabs Notes and Reviews), side-by-side compare, and "Help the
