@@ -2,6 +2,7 @@
 import { homeKey, reviewHomeKey } from "./homekey.js";
 import { decodeIndex } from "./decode.js";
 import { checkLot } from "./lotsize.js";
+import { PHRASE_FILTERS, MOTIVATED_PHRASES } from "./filters.js";
 import { withoutTracking } from "./visits.js";
 //
 // Everything the UI needs from a backend goes through this file, so swapping
@@ -725,12 +726,29 @@ export async function loadListingPlaces(listingId) {
 
 /** Server-side keyword search over listing descriptions. Returns a Set of ListingKeys, or null if unavailable. */
 /** Listing keys whose description contains any of the phrases (motivated-seller wording etc.). */
-export async function searchDescriptionsAny(phrases) {
-  try {
-    const res = await fetch(`/api/idx/search?any=1&q=${encodeURIComponent(phrases.join("|"))}`);
-    if (!res.ok || !(res.headers.get("content-type") || "").includes("json")) return null;
-    return new Set((await res.json()).keys || []);
-  } catch { return null; }
+/** With `not`: leaves out descriptions that have one of those ("assumable" but not "not assumable"). */
+const asking = new Map(); // the same question asked twice at once (warmSearch, then the page) is one request
+export function searchDescriptionsAny(phrases, not = []) {
+  const url = `/api/idx/search?any=1&q=${encodeURIComponent(phrases.join("|"))}${not.length ? `&not=${encodeURIComponent(not.join("|"))}` : ""}`;
+  if (!asking.has(url)) {
+    asking.set(url, (async () => {
+      try {
+        const res = await fetch(url);
+        if (!res.ok || !(res.headers.get("content-type") || "").includes("json")) return null;
+        return new Set((await res.json()).keys || []);
+      } catch { return null; } finally { setTimeout(() => asking.delete(url), 5000); }
+    })());
+  }
+  return asking.get(url);
+}
+/** Starts loading what a search's filters need, for a page that has to wait for the full listings file anyway. */
+export function warmSearch(f) {
+  if (f.schoolGrade) loadSchoolGrades();
+  if (f.noFloodZone) loadFloodZones();
+  if (f.parkMax != null || f.awayBusy) loadPlaces();
+  if (f.soldFrom != null || f.soldTo != null) loadLastSale();
+  for (const [name, set] of Object.entries(PHRASE_FILTERS)) if (f[name]) searchDescriptionsAny(set.yes, set.no);
+  if (f.motivated) searchDescriptionsAny(MOTIVATED_PHRASES);
 }
 
 export async function searchDescriptions(q) {

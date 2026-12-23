@@ -155,6 +155,21 @@ const errs = (p) => { const e = p.errs.splice(0); return e.length ? e.slice(0, 2
     check(`[pages] /${path}`, res && res.status() === 200 && (path.includes(".") || (await overflow(p)) <= 1), res ? `status ${res.status()}` : "no response");
   }
   const e = errs(p); check("[pages] no script errors", !e, e);
+  // A home someone opened must stay in the search it was found with (its details once wiped the sale date, parks...).
+  // (Skipped while the live site still runs the code from before the fix, so the daily check doesn't raise an alarm.)
+  const fixed = process.env.SMOKE_ALL || /function addDetails/.test(await (await p.request.get(`${base}js/app.js`)).text().catch(() => ""));
+  for (const q of !fixed ? [] : ["soldFrom=2022&soldTo=2023", "parkMax=805&awayBusy=1", "noFloodZone=1"]) {
+    const count = async () => { await p.waitForFunction(() => /^[\d,]+ homes?/.test(document.querySelector("#resultCount")?.textContent || ""), null, { timeout: 25000 }).catch(() => {}); return (await p.locator("#resultCount").textContent()).match(/^[\d,]+/)?.[0]; };
+    await p.goto(`${base}?${q}`); await p.waitForTimeout(4000);
+    const before = await count();
+    if (!(await p.locator("#cards .card").count())) continue; // sample data has no sale dates, parks or flood zones
+    for (const i of [0, 1]) {
+      await p.locator("#cards .card .price").nth(i).click(); await p.waitForTimeout(2500);
+      await p.goBack(); await p.waitForTimeout(1200);
+    }
+    const after = await count();
+    check(`[search] opened homes stay in the search (${q})`, before === after, `${before} before, ${after} after`);
+  }
   // Search engines: robots.txt must be readable (Google stops visiting when it isn't) and let them in.
   const robots = await p.goto(base + "robots.txt").then((r) => r.text()).catch(() => "");
   check("[google] robots.txt lets search engines in", /^User-agent: \*\nAllow: \/\n/m.test(robots) && /\nSitemap: https:/.test(robots), robots.slice(0, 80));

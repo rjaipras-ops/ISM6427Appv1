@@ -4,6 +4,7 @@ import {
   PRICE_STEPS, SQFT_STEPS, LOT_STEPS, LOT_LABELS, HOME_TYPES, SEGMENTS, DRAWER_KEYS,
   defaults, matches, sortListings, toQuery, fromQuery, chipsFor, shortMoney, cutPct, annotateArea, MOTIVATED_PHRASES,
   setCommuteArea, commuteArea, COMMUTE_MODES, setSchoolGrades, schoolGradesLoaded, SCHOOL_COUNTIES,
+  applyFlood, applyPlaces, applySales, setFemaZone,
   PHRASE_FILTERS, setPhraseKeys, phraseKeysLoaded, searchChecks, keywordTerms, OPT_KEYS, optKeys, optScore, floorInfo,
   parseLot, fmtLotInput, starterQuery, addrNorm,
 } from "./filters.js";
@@ -142,7 +143,11 @@ async function init() {
     S.starter = starter.filters ? { filters: starter.filters, matched: starter.matched, untouched: true } : null;
     if (S.starter) for (const ev of ["pointerdown", "wheel", "keydown"]) $("#map").addEventListener(ev, () => { S.starter.untouched = false; }, { passive: true, once: true });
     S.fullReady = new Promise((resolve) => { S.onFull = resolve; });
-  } else ({ feed, cached } = await loadFull());
+  } else {
+    // No first homes for this search: the other files its filters need come at the same time as the full file.
+    if (/^#?\/?$/.test(location.hash)) store.warmSearch(S.f);
+    ({ feed, cached } = await loadFull());
+  }
   const [, rate] = await Promise.all([backend, rates]);
   // Payment estimates use this week's average 30-year rate (Freddie Mac, via FRED) when available.
   if (rate) { PAY_DEFAULTS.rate = rate.rate30; S.rate = rate; }
@@ -174,8 +179,8 @@ async function init() {
   if (S.partial) requestAnimationFrame(() => setTimeout(async () => { // after the first homes are on screen
     let full;
     try { full = await loadFull(); } catch (e) { console.error(e); full = null; }
-    // A search on description words: have those too, so the homes on screen don't blink away while they load.
-    if (starterShown()) { keywordKeys(); motivatedKeys(); await Promise.all([ensurePhraseKeys(), kw.pending, motivated.pending]).catch(() => {}); }
+    // A search on description words, sale dates...: have those too, so the homes on screen don't blink away while they load.
+    if (starterShown()) { keywordKeys(); motivatedKeys(); await Promise.all([ensureSchoolGrades(), ensureFloodZones(), ensurePlaces(), ensureLastSale(), ensurePhraseKeys(), kw.pending, motivated.pending]).catch(() => {}); }
     applyFull(full);
   }, 0));
 }
@@ -761,10 +766,8 @@ async function countMatches(f) {
   let n = 0;
   if (f.motivated && !motivated.keys && S.feed.mode !== "demo") { motivatedKeys(f); await motivated.pending; }
   if (f.schoolGrade) await ensureSchoolGrades(f);
-  if (f.noFloodZone) await ensureFloodZones(f);
-  if (f.parkMax != null || f.awayBusy) await ensurePlaces(f);
-  await ensureLastSale(f); ensureLastSale(f); // the second call applies the dates to the listings
-  await ensurePhraseKeys(f);
+  await Promise.all([ensureFloodZones(f), ensurePlaces(f), ensureLastSale(f), ensurePhraseKeys(f)]);
+  ensureFloodZones(f); ensurePlaces(f); ensureLastSale(f); // the second call puts the facts on the listings
   const mk = motivatedKeys(f);
   for (const l of S.listings) if (matches(l, f, S.summaries[l.ListingId], keys, mk)) n++;
   return n;
@@ -1910,37 +1913,31 @@ function motivatedKeys(f = S.f) {
 
 // FEMA flood zones (/api/flood), loaded the first time "Not in a flood zone" is used. The feed has no
 // flood zone, so this fills in demo.FloodZone ("X" outside FEMA's special flood hazard areas).
-const flood = { pending: null, loaded: false };
-function setFemaZone(l, code) {
-  if (code == null || !l?.demo) return;
-  l.demo.FloodZoneFema = code || "none";
-  l.demo.FloodZone = code === "X" || code === "X0.2" ? "X" : code || null;
-}
+// Applied again whenever the listings file is replaced (as are parks, roads and sale dates below).
+const flood = { pending: null, loaded: false, zones: null, appliedTo: null };
 function ensureFloodZones(f = S.f) {
-  if (!f.noFloodZone || flood.loaded || S.feed.mode === "demo") return null;
-  flood.pending ||= store.loadFloodZones().then((d) => {
-    flood.loaded = true;
-    const z = d?.zones || {};
-    for (const l of S.listings) if (Object.prototype.hasOwnProperty.call(z, l.ListingId)) setFemaZone(l, z[l.ListingId]);
-    renderResults();
-  });
+  if (!f.noFloodZone || S.feed.mode === "demo") return null;
+  if (flood.loaded) {
+    if (flood.appliedTo !== S.listings) { applyFlood(S.listings, flood.zones); flood.appliedTo = S.listings; }
+    return null;
+  }
+  flood.pending ||= store.loadFloodZones().then((d) => { flood.loaded = true; flood.zones = d?.zones || {}; renderResults(); });
   return flood.pending;
 }
 
 // Parks and busy roads (/api/places), loaded the first time "Near a park" or "Away from busy roads" is
 // used. Fills in demo.ParkM / demo.BusyRoadM (meters; null = none nearby) and demo.PlacesKnown.
-const places = { pending: null, loaded: false, unavailable: false };
+const places = { pending: null, loaded: false, unavailable: false, near: null, appliedTo: null };
 function ensurePlaces(f = S.f) {
-  if ((f.parkMax == null && !f.awayBusy) || places.loaded || S.feed.mode === "demo") return null;
+  if ((f.parkMax == null && !f.awayBusy) || S.feed.mode === "demo") return null;
+  if (places.loaded) {
+    if (places.appliedTo !== S.listings) { applyPlaces(S.listings, places.near); places.appliedTo = S.listings; }
+    return null;
+  }
   places.pending ||= store.loadPlaces().then((d) => {
     places.loaded = true;
-    const near = d?.near || {};
-    places.unavailable = !Object.keys(near).length; // not loaded yet by the daily check, or the server is down
-    for (const l of S.listings) {
-      const v = near[l.ListingId];
-      if (!v) continue;
-      l.demo.PlacesKnown = true; l.demo.ParkM = v[0]; l.demo.BusyRoadM = v[1];
-    }
+    places.near = d?.near || {};
+    places.unavailable = !Object.keys(places.near).length; // not loaded yet by the daily check, or the server is down
     renderResults();
   });
   return places.pending;
@@ -1954,10 +1951,7 @@ const soldDataReady = () => !!lastSale.sales && Object.values(lastSale.sales).so
 function ensureLastSale(f = S.f) {
   if ((f.soldFrom == null && f.soldTo == null) || S.feed.mode === "demo") return null;
   if (lastSale.sales) {
-    if (lastSale.appliedTo !== S.listings) {
-      for (const l of S.listings) if (Object.prototype.hasOwnProperty.call(lastSale.sales, l.ListingId)) l.demo.LastSale = lastSale.sales[l.ListingId];
-      lastSale.appliedTo = S.listings;
-    }
+    if (lastSale.appliedTo !== S.listings) { applySales(S.listings, lastSale.sales); lastSale.appliedTo = S.listings; }
     return null;
   }
   lastSale.pending ||= store.loadLastSale().then((d) => {
@@ -1977,8 +1971,8 @@ function ensurePhraseKeys(f = S.f) {
   for (const [name, set] of Object.entries(PHRASE_FILTERS)) {
     if (!f[name] || phraseKeysLoaded(name)) continue;
     if (S.feed.mode === "demo") { setPhraseKeys(name, new Set()); continue; }
-    phrases[name] ||= Promise.all([store.searchDescriptionsAny(set.yes), store.searchDescriptionsAny(set.no)]).then(([yes, no]) => {
-      setPhraseKeys(name, new Set([...(yes || [])].filter((k) => !no?.has(k))));
+    phrases[name] ||= store.searchDescriptionsAny(set.yes, set.no).then((keys) => {
+      setPhraseKeys(name, keys || new Set());
       phrases[name] = null;
       renderResults();
     });
@@ -2076,7 +2070,9 @@ function renderResults({ fitMap = false } = {}) {
   S.summaries = store.getReviewSummaries(S.listings);
   const kwKeys = keywordKeys();
   const mk = motivatedKeys();
-  const schoolWait = [ensureSchoolGrades() || ensureFloodZones() || ensurePlaces() || ensureLastSale() || ensurePhraseKeys()].find((w) => w && !ready);
+  // Every file a filter needs is asked for at once, not one after another.
+  const waits = [ensureSchoolGrades(), ensureFloodZones(), ensurePlaces(), ensureLastSale(), ensurePhraseKeys()].filter(Boolean);
+  const schoolWait = waits.length > 0 && !ready;
   let rows = ready ? S.listings.slice() : sortListings(S.listings.filter((l) => matches(l, S.f, S.summaries[l.ListingId], kwKeys, mk) && (!S.group || S.group.has(l.ListingId))), S.f.sort, S.summaries);
   const sk = softKeys();
   if (sk?.size) rows = [...rows.filter((l) => sk.has(l.ListingId)), ...rows.filter((l) => !sk.has(l.ListingId))];
@@ -2397,10 +2393,8 @@ function markHomeOnMap() {
 function renderDetail(l) {
   const mls = isMls(l);
   const extra = mls ? S.details.get(l.ListingId) : null;
-  const openHouse = l.demo.OpenHouse; // (comes with the listings file, not with the details)
-  if (extra) Object.assign(l, extra.fields, { Parcel: extra.parcel ?? l.Parcel });
+  if (extra) addDetails(l, extra);
   const d = l.demo;
-  d.OpenHouse = openHouse;
   // All reviews of this home, including ones from earlier listings (marked as such).
   const reviews = store.getReviewsForHome(l).map((r) => (r.listingId !== l.ListingId ? { ...r, earlier: true } : r));
   const s = S.summaries[l.ListingId];
@@ -2647,6 +2641,14 @@ function idxAttributionHTML(l, { compact = false } = {}) {
     <div class="idx-meta">MLS #: <b>${esc(l.MlsNumber || "—")}</b> · Last updated ${esc(fmtDateTime(l.ModificationTimestamp))} · Feed refreshed <span class="feed-refreshed">${esc(fmtDateTime(S.feed.lastSyncTimestamp))}</span></div>
     ${compact ? `<div class="idx-disclaimer">${esc(SITE.mlsDisclaimer())}</div>` : ""}
   </div>`;
+}
+
+/** Puts a home's full details on it, keeping what the site itself added for the filters (sale date, open houses, flood
+    zone, parks and roads): without those an opened home dropped out of the search it was found with (Dec 23, 2026). */
+function addDetails(l, extra) {
+  const had = l.demo || {};
+  Object.assign(l, extra.fields, { Parcel: extra.parcel ?? l.Parcel });
+  if (extra.fields?.demo) l.demo = { ...had, ...extra.fields.demo, ...(had.FloodZoneFema ? { FloodZone: had.FloodZone, FloodZoneFema: had.FloodZoneFema } : {}) };
 }
 
 // Loads full details (all photos, remarks, office contact) and public records for an MLS listing.

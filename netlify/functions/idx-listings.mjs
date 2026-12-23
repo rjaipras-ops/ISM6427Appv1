@@ -11,8 +11,12 @@ import { INDEX_FIELDS, INDEX_FLAGS } from "../lib/index-format.mjs";
 import { searchRemarks, searchRemarksAny } from "../lib/remarks.mjs";
 import { savedOpenHouses } from "../lib/openhouses.mjs";
 import { mortgageRate } from "../lib/rates.mjs";
+import { loadFlood } from "../lib/flood.mjs";
+import { loadPlaces, compact } from "../lib/places.mjs";
+import { loadLastSale } from "../lib/lastsale.mjs";
+import { loadSchools, compactGrades } from "../lib/schools.mjs";
 import { decodeIndex } from "../../js/decode.js";
-import { defaults, fromQuery, matches, sortListings, starterQuery, setPhraseKeys, PHRASE_FILTERS, MOTIVATED_PHRASES } from "../../js/filters.js";
+import { defaults, fromQuery, matches, sortListings, starterQuery, setPhraseKeys, PHRASE_FILTERS, MOTIVATED_PHRASES, setSchoolGrades, applyFlood, applyPlaces, applySales } from "../../js/filters.js";
 
 const PHOTO_PREFIX = "https://cdn.photos.sparkplatform.com/";
 const PHOTO_COL = INDEX_FIELDS.indexOf("primaryPhotoUrl");
@@ -61,7 +65,7 @@ export function starterRows(rows, { reviewed = new Set(), id = null, n = STARTER
 // GET /api/idx/starter?q=Boca%20Raton&types=Condo — the first homes of a search that is in the page's address (an ad
 // link, a shared or saved search), with the exact count (`matched`), so it doesn't wait for the full 4 MB file. The
 // same matching and sorting rules as the page (js/filters.js); `filters` repeats the search it answered. Returns null
-// for a search that needs data this function doesn't have (school zones, commute, area prices...).
+// for a search that needs data this function doesn't have (commute, area prices, optional features...).
 let phraseMemo = { etag: null, sets: {} };
 export async function filteredStarter(m, search, { rate = mortgageRate, n = STARTER_N } = {}) {
   const f = fromQuery(search), filters = starterQuery(f);
@@ -75,14 +79,29 @@ export async function filteredStarter(m, search, { rate = mortgageRate, n = STAR
     f.payRate = (await rate().catch(() => null))?.rate30 || null;
     if (!f.payRate) return null; // the count would differ from the page's
   }
+  // Facts the page loads as files of their own: the same data, put on the homes the same way. None yet: the page
+  // waits for the full file and says what's missing.
+  const put = async (name, load, apply) => {
+    const data = await load().catch(() => null);
+    if (!data || !Object.keys(data).length) return false;
+    if ((m.facts ||= {})[name] !== data) { apply(listings, data); m.facts[name] = data; }
+    return true;
+  };
+  if (f.noFloodZone && !(await put("flood", async () => (await loadFlood()).zones, applyFlood))) return null;
+  if ((f.parkMax != null || f.awayBusy) && !(await put("places", async () => (await loadPlaces()).near, (ls, near) => applyPlaces(ls, compact({ near }))))) return null;
+  if ((f.soldFrom != null || f.soldTo != null) && !(await put("sales", async () => (await loadLastSale()).sales, applySales))) return null;
+  if (f.schoolGrade) {
+    const { grades } = compactGrades(await loadSchools());
+    if (!Object.keys(grades || {}).length) return null;
+    setSchoolGrades(grades);
+  }
   for (const [name, set] of Object.entries(PHRASE_FILTERS)) {
     if (!f[name]) continue;
     if (phraseMemo.etag !== m.etag) phraseMemo = { etag: m.etag, sets: {} };
     if (!phraseMemo.sets[name]) {
-      const [yes, no] = await Promise.all([searchRemarksAny(set.yes), searchRemarksAny(set.no)]);
-      if (!yes.searched) return null; // descriptions not available
-      const nos = new Set(no.keys);
-      phraseMemo.sets[name] = new Set(yes.keys.filter((k) => !nos.has(k)));
+      const found = await searchRemarksAny(set.yes, set.no);
+      if (!found.searched) return null; // descriptions not available
+      phraseMemo.sets[name] = new Set(found.keys);
     }
     setPhraseKeys(name, phraseMemo.sets[name]);
   }

@@ -49,9 +49,13 @@ export class RemarksWriter {
 /* ---------------- search ---------------- */
 let cache = { version: -1, at: 0, entries: null };
 
+let loading = null; // searches that arrive together share one load
 async function loadAll() {
   const state = await getState();
   if (cache.entries && cache.version === state.version && Date.now() - cache.at < 15 * 60e3) return cache.entries;
+  return (loading ||= readAll(state).finally(() => { loading = null; }));
+}
+async function readAll(state) {
   const names = (await getJSON(LIST_KEY)) || [];
   const entries = [];
   for (let i = 0; i < names.length; i += 24) {
@@ -73,13 +77,14 @@ export function parseQuery(q) {
   return terms.slice(0, 8);
 }
 
-/** Returns the ListingKeys whose description contains at least one of the phrases (one pass). */
-export async function searchRemarksAny(phrases) {
-  const terms = [...new Set(phrases.map((p) => normalizeText(p).trim()).filter(Boolean))].slice(0, 40).map((t) => ` ${t}`);
+/** Returns the ListingKeys whose description contains at least one of the phrases, and none of `not` (one pass). */
+export async function searchRemarksAny(phrases, not = []) {
+  const clean = (list) => [...new Set(list.map((p) => normalizeText(p).trim()).filter(Boolean))].slice(0, 40).map((t) => ` ${t}`);
+  const terms = clean(phrases), nots = clean(not);
   if (!terms.length) return { keys: [], terms: [] };
   const entries = await loadAll();
   const keys = [];
-  for (const [k, t] of entries) if (terms.some((term) => t.includes(term))) keys.push(k);
+  for (const [k, t] of entries) if (terms.some((term) => t.includes(term)) && !nots.some((term) => t.includes(term))) keys.push(k);
   return { keys, terms: terms.map((t) => t.trim()), searched: entries.length };
 }
 

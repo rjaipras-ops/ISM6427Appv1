@@ -127,3 +127,27 @@ test("a monthly payment search waits for the full file when this week's rate isn
   assert.equal(await filteredStarter(memo(), "payMax=2400", { rate: async () => null }), null);
   assert.ok(await filteredStarter(memo(), "payMax=2400&payRate=6", { rate: async () => null }));
 });
+
+test("sale dates, flood zones, parks and school grades: the same first homes and count as the page would show", async () => {
+  const { setJSON } = await import("../netlify/lib/store.mjs");
+  const { compact } = await import("../netlify/lib/places.mjs");
+  const ids = rows.map((r) => r[at("ListingId")]);
+  const sales = Object.fromEntries(ids.map((id, i) => [id, i % 4 ? `20${10 + (i % 15)}-05` : i % 8 ? "" : "~2022-11"]).slice(0, 390));
+  const zones = Object.fromEntries(ids.map((id, i) => [id, ["X", "AE", "X0.2", ""][i % 4]]).slice(0, 380));
+  const near = Object.fromEntries(ids.map((id, i) => [id, [i % 5 ? i * 9 : null, 0, i % 3 ? i * 4 : null, 12000]]).slice(0, 370));
+  await setJSON("lastsale/all", { date: "2026-12-22", source: "x", sales }); await setJSON("flood/zones", { date: "2026-12-22", zones }); await setJSON("places/near", { date: "2026-12-22", busyAadt: 10000, near, parkNames: ["Park"] });
+  await setJSON("schools/county/Palm-Beach", { date: "2026-12-22", schools: [["1", "One", "elementary", "A"], ["2", "Two", "elementary", "C"]], zones: [[0, -1, -1, ids.slice(0, 90)], [1, -1, -1, ids.slice(90, 200)]] });
+  // Past the copies this process kept from the tests above.
+  const now = Date.now; Date.now = () => now() + 3600e3;
+  try {
+    for (const q of ["soldFrom=2022&soldTo=2023&priceMax=900000", "soldFrom=2020&soldMode=hide", "noFloodZone=1&bedsMin=3", "parkMax=805", "awayBusy=1&bedsMin=3", "schoolGrade=A", "soldFrom=2015&noFloodZone=1&parkMax=1609"]) {
+      const m = memo(), r = await filteredStarter(m, q, { rate }), f = F.fromQuery(q);
+      const all = decodeIndex({ fields: m.head.fields, flags: m.head.flags, rows: rows.map((x) => x.slice()) });
+      F.applySales(all, sales); F.applyFlood(all, zones); F.applyPlaces(all, compact({ near }));
+      const want = F.sortListings(all.filter((l) => F.matches(l, f, null)), f.sort, { "20261004": { count: 1, avg: 0 } }).map((l) => l.ListingId);
+      assert.ok(want.length > 5 && want.length < 390, `${q} ${want.length}`);
+      assert.equal(r?.matched, want.length, q);
+      assert.deepEqual(r.rows.map((x) => x[at("ListingId")]), want.slice(0, 120), q);
+    }
+  } finally { Date.now = now; }
+});

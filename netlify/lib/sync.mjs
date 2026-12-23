@@ -25,6 +25,7 @@ import { refreshOpenHouses, OPEN_EVERY_MS, OPEN_KEY } from "./openhouses.mjs";
 
 const OVERLAP_MS = 5 * 60 * 1000;
 const INDEX_LAT = INDEX_FIELDS.indexOf("Latitude"), INDEX_LNG = INDEX_FIELDS.indexOf("Longitude");
+const RUN_MAX_MS = 32000;
 const SAFETY_MS = 7000; // leaves time to write the index and description shards
 
 const log = (...a) => console.log("[IDX]", ...a);
@@ -79,6 +80,9 @@ export async function runSync({ budgetMs, force = false, reason = "scheduled" } 
     state = freshState(mode);
   }
   if (!force && !isDue(state, cfg)) return { skipped: true, reason: "not due", state };
+  // Another run is still working (Netlify stops one after 30 s): two at once read the same pages twice and undo each
+  // other's progress (seen live on Dec 23, 2026).
+  if (!force && state.lastAttemptAt && state.lastAttemptAt !== state.lastRun?.startedAt && started - Date.parse(state.lastAttemptAt) < RUN_MAX_MS) return { skipped: true, reason: "already running", state };
 
   if (cfg.mock) {
     log("MOCK MODE: SPARK_API_BEARER_TOKEN is not set. Serving sample listings; no MLS data is being fetched.");
@@ -150,7 +154,7 @@ export async function runSync({ budgetMs, force = false, reason = "scheduled" } 
       const { records, next } = await fetchPage(url, { deadline: hardDeadline });
       stats.pages++;
       stats.fetched += records.length;
-      const syncedAt = new Date().toISOString();
+      const syncedAt = new Date().toISOString(), changed = [];
       for (const rec of records) {
         if (phase === "reconcile") { if (rec.ListingKey) seen.add(String(rec.ListingKey)); continue; }
         const key = String(rec.ListingKey);
@@ -161,11 +165,13 @@ export async function runSync({ budgetMs, force = false, reason = "scheduled" } 
           await remarks.set(key, searchText(rec));
           stats.upserted++;
           // Drop any cached detail so photos/price changes show on next open.
-          if (phase === "delta") await del(`listing/${key}`);
+          if (phase === "delta") changed.push(key);
         } else if (await removeListing(index, key, remarks)) {
           stats.removed++; // off-market (Pending/Closed/Withdrawn/…) or no longer displayable
         }
       }
+      // 25 at a time: one by one, a page of 200 changed listings took a whole 17-second run.
+      for (let i = 0; i < changed.length; i += 25) await Promise.all(changed.slice(i, i + 25).map((k) => del(`listing/${k}`)));
       url = next;
       state.next = next;
     }

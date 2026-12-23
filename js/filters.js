@@ -408,9 +408,25 @@ export function toQuery(f) {
   return p.toString();
 }
 
+/* ---------- facts that come in files of their own, put on the listings (by the page and by the server) ---------- */
+const has = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
+/** FEMA's flood zone ("" = none found; null = not known): demo.FloodZone is "X" outside the special flood hazard areas. */
+export function setFemaZone(l, code) {
+  if (code == null || !l?.demo) return;
+  l.demo.FloodZoneFema = code || "none";
+  l.demo.FloodZone = code === "X" || code === "X0.2" ? "X" : code || null;
+}
+export function applyFlood(listings, zones) { for (const l of listings) if (has(zones, l.ListingId)) setFemaZone(l, zones[l.ListingId]); }
+/** Meters to the nearest park and busy road (null = none nearby): { [ListingId]: [park, road] }. */
+export function applyPlaces(listings, near) {
+  for (const l of listings) { const v = near[l.ListingId]; if (v) { l.demo.PlacesKnown = true; l.demo.ParkM = v[0]; l.demo.BusyRoadM = v[1]; } }
+}
+/** Last sold dates: "YYYY-MM", "~YYYY-MM" or "" (no priced sale on record). */
+export function applySales(listings, sales) { for (const l of listings) if (has(sales, l.ListingId)) l.demo.LastSale = sales[l.ListingId]; }
+
 // Filters the server can't check for the first screen of a search link (netlify/functions/idx-listings.mjs): they need
-// data the page loads by itself, or rank homes instead of filtering them.
-const NEEDS_PAGE = ["softQ", "opt", "commuteQ", "schoolGrade", "noFloodZone", "parkMax", "awayBusy", "soldFrom", "soldTo", "belowArea", "hideOverpriced", "reviewedOnly", "minRating"];
+// data the page works out by itself, or rank homes instead of filtering them.
+const NEEDS_PAGE = ["softQ", "opt", "commuteQ", "belowArea", "hideOverpriced", "reviewedOnly", "minRating"];
 /** The search as the server is asked for it (its address query), or "" when it's the default search or needs the full file. */
 export function starterQuery(f) {
   const d = defaults();

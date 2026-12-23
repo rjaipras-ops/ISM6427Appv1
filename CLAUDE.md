@@ -46,6 +46,12 @@ own phone before a batch goes live.
 - Listing pages as Google reads them (/homes/) show the saved description: the two dates never matched ("…35.000Z" vs
   "…35Z"), so "About this home" was always left out (netlify/lib/listing-extras.mjs).
 - Listing details get a second try after one missed answer, before the page says "temporarily unavailable" (js/store.js).
+- Opened homes stay in the search: opening one wiped its sale date, park and road distances (js/app.js addDetails), so with
+  the Last sold, Near a park or Away from busy roads filter it dropped off the list and map. New smoke check.
+- Faster filtered searches: the server now answers Last sold, flood zone, parks, busy roads and A-rated schools for the first
+  homes (netlify/functions/idx-listings.mjs), the page asks for everything a filter needs at once, and description
+  searches are kept 5 minutes at the edge (less compute). Local test: 5.1 s to 1.0 s on desktop, 7.0 s to 1.4 s on a phone.
+- The MLS sync no longer runs twice at once, and drops changed listings' saved details 25 at a time (netlify/lib/sync.mjs).
 
 Not a site change (already active, no deploy needed): the daily site check on GitHub
 (.github/workflows/site-check.yml) runs the smoke test against itoured.com at 11:23 UTC, opens or updates a

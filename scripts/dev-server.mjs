@@ -53,6 +53,7 @@ import assistantFn from "../netlify/functions/assistant.mjs";
 import schoolsFn from "../netlify/functions/schools.mjs";
 import floodFn from "../netlify/functions/flood.mjs";
 import placesFn from "../netlify/functions/places.mjs";
+import lastSaleFn from "../netlify/functions/lastsale.mjs";
 import submissionCreated from "../netlify/functions/submission-created.mjs";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
@@ -100,6 +101,7 @@ const routes = [
   [/^\/api\/schools$/, schoolsFn],
   [/^\/api\/flood$/, floodFn],
   [/^\/api\/places$/, placesFn],
+  [/^\/api\/lastsale$/, lastSaleFn],
   [/^\/api\/records\/upload$/, recordsUpload],
   [/^\/api\/rates$/, ratesFn],
   [/^\/api\/elevation$/, elevationFn],
