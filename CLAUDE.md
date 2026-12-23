@@ -43,7 +43,9 @@ own phone before a batch goes live.
 
 ## Pending for the next deploy
 
-Nothing yet.
+- Saving fixed for when Netlify's storage answers something else than 412 to a refused save (owner's screenshot, Dec 23: Admin > Site
+  health > Storage said "Couldn't save health"): netlify/lib/store.mjs setIf goes by the service's own status code
+  (tests/storage-service.test.mjs). Check on the preview first: https://preview--toured.netlify.app/api/admin/health?storage=1
 
 Not a site change (already active, no deploy needed): the daily site check on GitHub
 (.github/workflows/site-check.yml) runs the smoke test against itoured.com at 11:23 UTC, opens or updates a

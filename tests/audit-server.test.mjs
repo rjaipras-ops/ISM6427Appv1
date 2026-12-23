@@ -64,7 +64,7 @@ test("the same with Netlify's own storage library, from separate functions", asy
     files.set(key, { text, tag }); res.writeHead(200, { etag: tag }).end();
   });
   await new Promise((r) => server.listen(0, r));
-  const s = () => getStore({ name: "idx", token: "t", siteID: "site", edgeURL: `http://localhost:${server.address().port}` });
+  const s = (fetch) => getStore({ name: "idx", token: "t", siteID: "site", edgeURL: `http://localhost:${server.address().port}`, fetch });
   const src = readFileSync(new URL("../netlify/lib/store.mjs", import.meta.url), "utf8"); // the very code used on Netlify
   const netlify = new Function("s", `return { ${src.slice(src.indexOf("get: (k) => s()"), src.indexOf("        };\n      }\n      const dir"))} }`), b = netlify(s);
   // The library calls a server error a success (no version tag comes back): the visitor mustn't be told "posted".

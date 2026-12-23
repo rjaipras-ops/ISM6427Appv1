@@ -3907,8 +3907,8 @@ document.addEventListener("click", async (e) => {
   if (e.target.id !== "storageCheck") return;
   const out = $("#storageResult"); e.target.disabled = true; out.textContent = "Checking…";
   try {
-    const c = await store.adminStorageCheck(), ok = !c.failed && c.together;
-    out.innerHTML = ok ? `<b class="ai-ok">Working</b>: ${c.tags && c.refusesOld && c.createsOnce ? "saves made at the same moment are all kept" : "saves are kept, one at a time (version check not available)"}` : `<b class="ai-bad">Not working</b>: ${esc(c.failed || "a save was lost in the test")}. Tell Claude.`;
+    const c = await store.adminStorageCheck(), ok = !c.failed && c.single && c.together, codes = c.codes?.length ? ` (codes ${c.codes.join(", ")})` : "";
+    out.innerHTML = ok ? `<b class="ai-ok">Working</b>: ${c.tags && c.refusesOld && c.createsOnce ? "saves made at the same moment are all kept" : "saves are kept, one at a time (version check not available)"}${esc(codes)}` : `<b class="ai-bad">Not working</b>: ${esc(c.failed || (c.single ? "single saves are kept, but one made at the same moment as others was lost" : "a save was lost in the test"))}${esc(c.error ? `: ${c.error}` : "")}${esc(codes)}. Tell Claude.`;
   } catch (err) { out.textContent = err.message; }
   e.target.disabled = false;
 });

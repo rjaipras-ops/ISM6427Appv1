@@ -31,21 +31,26 @@ async function backend() {
         }
         // Open the store on every call: Netlify passes a fresh, short-lived access token with each
         // invocation, and a store kept from an earlier invocation fails with "Token expired".
-        const s = () => getStore(opts);
+        const s = (fetch) => getStore(fetch ? { ...opts, fetch } : opts);
         return {
           kind: "netlify-blobs",
           get: (k) => s().get(k, { type: "json" }),
           set: (k, v) => s().setJSON(k, v),
           del: (k) => s().delete(k),
-          read: async (k) => { const r = await s().getWithMetadata(k, { type: "json" }); return r ? { value: r.data, etag: r.etag } : { value: null, etag: null }; },
-          // Saves only if nobody else saved since that read. True when it was saved, null when it can't be checked.
-          setIf: async (k, v, was) => {
+          // (A weak tag, W/"…", is only a mark the network adds on the way; the storage service knows it without.)
+          read: async (k) => { const r = await s().getWithMetadata(k, { type: "json" }); return r ? { value: r.data, etag: r.etag?.replace(/^W\//, "") } : { value: null, etag: null }; },
+          // Saves only if nobody else saved since that read. True when it was saved, false when it wasn't (read again and
+          // try again), null when this service can't check. Goes by the service's own answer: the library calls every
+          // answer but 412 a success, also "409: somebody else is saving right now" and errors.
+          setIf: async (k, v, was, note) => {
             if (!was.etag && was.value !== null) return null;
-            const r = await s().setJSON(k, v, was.etag ? { onlyIfMatch: was.etag } : { onlyIfNew: true });
-            if (!r.modified) return false;
-            // The library calls every answer but "somebody else saved" a success, a server error included: those have no etag.
-            if (r.etag || JSON.stringify(await s().get(k, { type: "json" })) === JSON.stringify(v)) return true;
-            throw new Error(`Couldn't save ${k.split("/")[0]}`);
+            let code = 0;
+            await s(async (...a) => { const r = await fetch(...a); code = r.status; return r; }).setJSON(k, v, was.etag ? { onlyIfMatch: was.etag } : { onlyIfNew: true });
+            note?.(code);
+            if (code >= 200 && code < 300) return true;
+            if (code === 412 || code === 409 || (code === 404 && was.etag)) return false;
+            if (JSON.stringify(await s().get(k, { type: "json" })) === JSON.stringify(v)) return true; // saved, then the answer got lost
+            return code === 429 || code >= 500 ? false : null;
           },
           list: async (prefix) => (await s().list({ prefix })).blobs.map((b) => b.key),
         };
@@ -97,8 +102,10 @@ async function changeLocked(b, key, change) {
   for (let i = 0; i < 40; i++) {
     const now = await holder();
     if (now && Date.now() - now.at > LOCK_MS) await b.del(lock); // left by a function that was cut off
-    else if (!now && (await b.setIf(lock, { by: mine, at: Date.now() }, { value: null, etag: null }).catch(() => false))) {
-      await pause(60 + Math.random() * 40); // (if two got through, the later one holds it)
+    else if (!now) {
+      const got = await b.setIf(lock, { by: mine, at: Date.now() }, { value: null, etag: null }).catch(() => false);
+      if (got === null) await b.set(lock, { by: mine, at: Date.now() }); // no "only if new" here either: the last one to write holds it
+      await pause((got === null ? 250 : 60) + Math.random() * 40); // (if two got through, the later one holds it)
       if ((await holder())?.by === mine) {
         try {
           const was = (await b.read(key)).value, next = await change(was);
@@ -136,21 +143,27 @@ export async function changeOnce(b, key, change, tries = 12) {
 
 /**
  * Admin > Site health: does the storage service here give version tags, and refuse a save based on an old one? Uses a
- * small entry of its own. { kind, tags, refusesOld, createsOnce, together }: `together` = eight saves at once all kept.
+ * small entry of its own. { kind, tags, refusesOld, createsOnce, single, together, codes }: `single` = one ordinary save is
+ * kept, `together` = eight at once all are; `codes` = the service's answers to: create, create again, replace, replace an old one.
  */
 export async function storageCheck() {
   const b = await backend(), key = "health/storage-check", out = { kind: b.kind, at: new Date().toISOString() };
   if (b.setIf) {
+    const none = { value: null, etag: null }, codes = (out.codes = []), note = (c) => codes.push(c);
+    const step = (v, was) => b.setIf(key, v, was, note).catch((e) => { note(String(e.message).slice(0, 80)); return "error"; });
     await b.del(key).catch(() => {});
-    out.createsOnce = (await b.setIf(key, { n: 0 }, { value: null, etag: null })) === true && (await b.setIf(key, { n: 9 }, { value: null, etag: null })) === false;
+    out.createsOnce = [await step({ n: 0 }, none), await step({ n: 9 }, none)].join() === "true,false";
     const was = await b.read(key);
     out.tags = Boolean(was.etag);
-    out.refusesOld = out.tags && (await b.setIf(key, { n: 1 }, was)) === true && (await b.setIf(key, { n: 2 }, was)) === false;
+    out.refusesOld = out.tags && [await step({ n: 1 }, was), await step({ n: 2 }, was)].join() === "true,false";
   }
   await b.set(key, { list: [] });
+  const add = (i) => changeOnce(b, key, (v) => ({ list: [...(v?.list || []), i] }), 40).catch((e) => { out.error = String(e.message).slice(0, 120); });
+  await add("one");
+  out.single = (await b.get(key))?.list?.length === 1;
   // (Straight to storage, not one after the other as updateJSON does within one function.)
-  await Promise.all(Array.from({ length: b.setIf ? 8 : 1 }, (_, i) => changeOnce(b, key, (v) => ({ list: [...(v?.list || []), i] }), 40)));
-  out.together = (await b.get(key)).list.length === (b.setIf ? 8 : 1);
+  await Promise.all(Array.from({ length: b.setIf ? 8 : 1 }, (_, i) => add(i)));
+  out.together = (await b.get(key))?.list?.length === (b.setIf ? 9 : 2);
   await b.del(key).catch(() => {});
   return out;
 }
