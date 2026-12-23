@@ -93,6 +93,10 @@ const errs = (p) => { const e = p.errs.splice(0); return e.length ? e.slice(0, 2
       const id = await p.locator(".card").first().getAttribute("data-id");
       await p.goto(base + "#/home/" + id); await p.waitForTimeout(3000);
       check(T("listing page: gallery, cost box, cash to close"), (await p.locator(".carousel-open, .gal-label").count()) > 0 && /Down payment/.test(await p.locator("#calc").innerText().catch(() => "")));
+      // The full details (description, all photos) come in a second request; the page says so when they fail.
+      await p.waitForFunction(() => { const t = document.querySelector("#remarks")?.textContent || ""; return t && !/^Loading/.test(t); }, null, { timeout: 12000 }).catch(() => {});
+      const about = await p.locator("#remarks").textContent().catch(() => "");
+      check(T("listing page: description loads"), about.trim().length > 0 && !/^Loading|temporarily unavailable/.test(about), `"${about.slice(0, 60)}"`);
       check(T("listing page: no sideways scroll"), (await overflow(p)) <= 1, `overflow ${await overflow(p)}px`);
       await p.evaluate(() => window.scrollTo(0, 900)); await p.waitForTimeout(300);
       const stick = await p.evaluate(() => { const c = document.querySelector("#view-detail .crumbs")?.getBoundingClientRect(); const t = document.querySelector(".topbar").getBoundingClientRect(); return c && Math.abs(c.top - t.bottom) <= 2; });

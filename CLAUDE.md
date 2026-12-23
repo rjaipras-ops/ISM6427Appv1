@@ -41,7 +41,9 @@ own phone before a batch goes live.
 
 ## Pending for the next deploy
 
-Nothing yet.
+- URGENT fix: listing pages show their description and all photos again (js/store.js was missing the checkLot import since
+  the Dec 22 second deploy, so every listing said "Listing details are temporarily unavailable" and showed 1 photo). New
+  unit test (tests/listing-detail.test.mjs) and smoke check "listing page: description loads".
 
 Not a site change (already active, no deploy needed): the daily site check on GitHub
 (.github/workflows/site-check.yml) runs the smoke test against itoured.com at 11:23 UTC, opens or updates a

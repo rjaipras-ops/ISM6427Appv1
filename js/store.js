@@ -1,6 +1,7 @@
 // Data access layer.
 import { homeKey, reviewHomeKey } from "./homekey.js";
 import { decodeIndex } from "./decode.js";
+import { checkLot } from "./lotsize.js";
 import { withoutTracking } from "./visits.js";
 //
 // Everything the UI needs from a backend goes through this file, so swapping
