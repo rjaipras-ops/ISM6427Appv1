@@ -17,7 +17,7 @@ import { homeKey, reviewHomeKey } from "../../js/homekey.js";
 import { cleanTaps, LINE_MIN } from "../../js/reviewer.js";
 import { addressOf } from "../../js/place.js";
 import { getSettings, screen } from "./moderation.mjs";
-import { commentsOff, addressHiddenIn, identify, rowHome, trackHome, heldBack, listedAs, savedHomes, HIDDEN_KEY } from "./visibility.mjs";
+import { commentsOff, addressHiddenIn, identify, rowHome, trackHome, heldBack, listedAs, homeOf, withoutAddress, savedHomes, HIDDEN_KEY } from "./visibility.mjs";
 
 const KEY = "reviews/all";
 const TOUR_TYPES = new Set(["open_house", "private_showing", "builder_tour"]);
@@ -42,12 +42,16 @@ export const statusOf = (r) => r.status || "published";
  *  the author's own badges) go only to the author: language can stand in for national origin (fair housing), and
  *  the MLS home type shouldn't follow a review around after the listing leaves the feed. */
 export const publicReview = (full, user = null, homes = null, off = null) => {
-  const { helpfulBy, reports, flags, moderation, lang, propertyType, postalCode, waitFor, mlsNumber, keyV, ...r } = full;
+  // (`home` never leaves the server. The address of a listing whose seller hides it goes only to the author, who typed it or saw it.)
+  const mine = Boolean(user && user.id === full.userId);
+  const { helpfulBy, reports, flags, moderation, lang, propertyType, postalCode, waitFor, mlsNumber, keyV, home, ...r } = mine ? full : withoutAddress(full, homes);
   const held = heldBack(full, homes), on = held ? [] : listedAs(full, homes);
+  // Written while the address was hidden, and listed again since: known by the listing it's on now, not the one before.
+  if (home && !mine && on.length && !on.includes(r.listingId)) r.listingId = on[0];
   return {
-    ...r, homeKey: reviewHomeKey(full), status: statusOf(r) === "published" && held ? "waiting" : statusOf(r), ...(on.length ? { onListings: on } : {}),
+    ...r, homeKey: reviewHomeKey({ ...r, postalCode, keyV }), status: statusOf(r) === "published" && held ? "waiting" : statusOf(r), ...(on.length ? { onListings: on } : {}),
     // (heldFor: "seller" = a seller said no to reviews, "check" = the home's listing is still being checked)
-    ...(user && user.id === r.userId ? { lang, propertyType, postalCode, ...(held ? { heldFor: held } : {}), ...(turnedOff(full, off) ? { turnedOff: true } : {}) } : {}),
+    ...(mine ? { lang, propertyType, postalCode, ...(held ? { heldFor: held } : {}), ...(turnedOff(full, off) ? { turnedOff: true } : {}) } : {}),
   };
 };
 
@@ -56,7 +60,7 @@ export const HELD_NOTES = {
   check: "Yours is saved. It will be published once we've checked that reviews can be shown for this home.",
 };
 
-const turnedOff = (r, off) => Boolean(off?.size && isOff(off, { listingId: r.listingId, mlsNumber: r.mlsNumber, hk: reviewHomeKey(r) }));
+const turnedOff = (r, off) => Boolean(off?.size && isOff(off, { listingId: r.listingId, mlsNumber: r.mlsNumber, hk: r.home || reviewHomeKey(r) }));
 /** Approved, not held back by one of the home's listings, and the home's reviews aren't turned off by the site. The one
  *  rule for everything public. `homes`: savedHomes() (visibility.mjs); without it nothing is shown. */
 export const isPublic = (r, homes, off = null) => statusOf(r) === "published" && !heldBack(r, homes) && !turnedOff(r, off);
@@ -92,7 +96,15 @@ export const isOff = (off, { listingId, mlsNumber, hk } = {}) => off.has(listing
 const COL = (f) => INDEX_FIELDS.indexOf(f);
 /** The home a new review is about: from the MLS index for listings (trusted), else from the address sent. */
 async function homeKeyFor(listingId, input, row) {
-  if (row) return rowHome(row, listingId, addressHiddenIn(row) ? await getJSON(HIDDEN_KEY).catch(() => null) : null);
+  if (row && addressHiddenIn(row)) {
+    // Noted by the sync; when that doesn't say which home it is for certain, the MLS is asked once. So the review stays with
+    // the home when it's listed again.
+    const known = (await getJSON(HIDDEN_KEY).catch(() => null))?.[listingId];
+    if (known && !/ listing \S+ \d{5}$/.test(known)) return known;
+    const { hiddenHome } = await import("./detail.mjs");
+    return (await hiddenHome(listingId).catch(() => null)) || known || null;
+  }
+  if (row) return rowHome(row, listingId, null);
   // From "Look up a home": P-16-<parcel>, or the address alone.
   return identify({ address: input.address, zip: input.postalCode, type: HOME_TYPE_SET.has(input.propertyType) ? input.propertyType : null,
     parcel: (/^P-\d+-(\w+)$/.exec(listingId) || [])[1], id: listingId });
@@ -185,7 +197,7 @@ export async function createReview(input, user) {
   errors.push(...tourErrors);
   const againErrors = (rows) => [
     // (The same house counts once, whether it was found as a listing, by county record or by address.)
-    rows.some((r) => r.userId === user.id && (r.listingId === listingId || (hk && reviewHomeKey(r) === hk))) && "You've already reviewed this home.",
+    rows.some((r) => r.userId === user.id && (r.listingId === listingId || (hk && homeOf(r) === hk))) && "You've already reviewed this home.",
     rows.filter((r) => r.userId === user.id && Date.parse(r.createdAt) > Date.now() - 864e5).length >= MAX_PER_DAY && "You've posted a lot of reviews today. Please try again tomorrow.",
   ].filter(Boolean);
   if (errors.length) return { errors: [...errors, ...againErrors(await allReviews())] };
@@ -197,9 +209,9 @@ export async function createReview(input, user) {
     id: randomUUID(),
     listingId,
     address: address || null,
-    // The house, not the listing: reviews follow it to later listings and stay after it sells. A listing whose address
-    // may not be shown: its home isn't noted on the review, which would give it away.
-    homeKey: row && addressHiddenIn(row) ? null : hk, keyV: 2,
+    // The house, not the listing: reviews follow it to later listings and stay after it sells. When its address may not be
+    // shown the home is noted in `home`, which never leaves the server (publicReview).
+    homeKey: row && addressHiddenIn(row) ? null : hk, ...(row && addressHiddenIn(row) && hk ? { home: hk } : {}), keyV: 3,
     userId: user.id,
     displayName: user.displayName,
     createdAt: now,

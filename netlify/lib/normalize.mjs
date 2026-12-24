@@ -7,7 +7,7 @@
 // filterable details from it. For MLS listings it holds real MLS values (Source: "mls").
 import { addressOf } from "../../js/place.js";
 import { hasBigUpfrontFee, lotRent, describedAsCondo } from "../../js/remarks.js";
-import { streetLine, homeParts, homeKey } from "../../js/homekey.js";
+import { streetLine, homeParts } from "../../js/homekey.js";
 
 const PHOTO_SIZES_LARGE = ["Uri1600", "Uri1280", "Uri2048", "Uri1024", "UriLarge"];
 const PHOTO_SIZES_MEDIUM = ["Uri800", "Uri640", "Uri1024"];
@@ -148,8 +148,6 @@ export function streetOf(rec, type = mapType(rec.PropertySubType, rec.PropertyTy
   if (!has || has.unit || bare === has.num || said.at(-1) === bare || said.slice(-2).join("") === bare) return line;
   return `${line} #${unit}`;
 }
-/** The home a feed record is about (js/homekey.js), also when its address may not be shown. For the server only. */
-export const recordHomeKey = (rec) => homeKey(`${streetOf(rec)}, ${rec.City || ""}, FL ${rec.PostalCode || ""}`, rec.PostalCode);
 
 /** Full listing (for the detail view). Returns null if the listing may not be displayed. */
 export function normalizeListing(rec, { syncedAt } = {}) {

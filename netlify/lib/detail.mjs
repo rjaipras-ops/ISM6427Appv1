@@ -8,9 +8,9 @@ import { sparkGet, RESO_SELECT, qs } from "./spark.mjs";
 import { normalizeListing } from "./normalize.mjs";
 import { getJSON, setJSON, updateJSON, del, readIndex } from "./store.mjs";
 import { lookupParcel } from "./parcels.mjs";
-import { INDEX_FIELDS, INDEX_FLAGS } from "./index-format.mjs";
+import { INDEX_FIELDS, INDEX_FLAGS, toRow } from "./index-format.mjs";
 import { savedChecks, isWrongPoint } from "./geocheck.mjs";
-import { HIDDEN_KEY, addressHiddenIn, noteOff } from "./visibility.mjs";
+import { HIDDEN_KEY, addressHiddenIn, restrict, clearPages, recordHome } from "./visibility.mjs";
 import { addressOf } from "../../js/place.js";
 
 const withTimeout = (p, ms) => Promise.race([p, new Promise((_, rej) => setTimeout(() => rej(new Error("timeout")), ms))]);
@@ -80,7 +80,8 @@ export async function fetchRemarks(key, modified, { deadline = Date.now() + 2200
   if (cfg.mock || cfg.flavor !== "reso" || Date.now() < aboutOffUntil) return null;
   try {
     const r = await sparkGet(`${cfg.baseUrl}/Property('${encodeURIComponent(key)}')?${qs({ $select: "ListingKey,PublicRemarks,ModificationTimestamp,StandardStatus,InternetEntireListingDisplayYN" })}`, { attempts: 1, deadline });
-    if (!r || r.StandardStatus !== ACTIVE || r.InternetEntireListingDisplayYN === false) return null;
+    if (r?.StandardStatus && (r.StandardStatus !== ACTIVE || r.InternetEntireListingDisplayYN === false)) { await purge(key).catch(() => {}); return null; } // heard of it before the sync
+    if (r?.StandardStatus !== ACTIVE) return null;
     const text = String(r.PublicRemarks || "").trim();
     await setJSON(`about/${key}`, { modified: r.ModificationTimestamp, text });
     return text;
@@ -90,10 +91,15 @@ export async function fetchRemarks(key, modified, { deadline = Date.now() + 2200
   }
 }
 
+const CITY = INDEX_FIELDS.indexOf("City"), NOPIN = 1 << INDEX_FLAGS.indexOf("NoPin");
+/** Netlify's copies of the pages go right away; what it doesn't take, the next sync run sends again (state.purgeDue). */
+const clearNow = () => clearPages().catch(() => {});
+
 /** Removes a listing that is no longer active/displayable from the index right away. */
 async function purge(key) {
-  if (!(await readIndex())[key]) return;
-  try { await noteOff([key]); } catch { return; } // pages made earlier must leave it out first (the sync takes it out otherwise)
+  const row = (await readIndex())[key];
+  if (!row) return;
+  try { await restrict({ off: [key], pages: [[key, row[CITY]]] }); } catch { return; } // pages made earlier must leave it out first (the sync takes it out otherwise)
   // (A sync may be saving at the same moment: only this home is taken out, whatever else changed.)
   let left = null;
   await updateJSON("index", (index) => {
@@ -104,8 +110,33 @@ async function purge(key) {
     return index;
   });
   if (left === null) return;
-  await updateJSON("state", (state) => (state ? { ...state, activeCount: left, version: (state.version || 0) + 1 } : undefined));
+  await updateJSON("state", (state) => (state ? { ...state, activeCount: left, version: (state.version || 0) + 1, purgeDue: true } : undefined));
   await Promise.all([del(`listing/${key}`), del(`parcel/${key}`), del(`about/${key}`)]);
+  await clearNow();
+}
+
+/** The seller stopped showing the address, and the page heard of it before the sync did: hidden everywhere right away. */
+async function hideAddress(key, rec, listing) {
+  const row = (await readIndex())[key];
+  await restrict({ hidden: { [key]: recordHome(rec, listing) }, pages: row ? [[key, row[CITY]]] : [] });
+  let changed = false;
+  if (row) await updateJSON("index", (index) => {
+    changed = false;
+    if (!index?.[key] || addressHiddenIn(index[key])) return undefined;
+    const now = toRow(listing);
+    now[now.length - 1] |= index[key][index[key].length - 1] & NOPIN;
+    index[key] = now;
+    return changed = index;
+  });
+  if (changed) await updateJSON("state", (state) => (state ? { ...state, version: (state.version || 0) + 1, purgeDue: true } : undefined));
+  await del(`parcel/${key}`);
+  await clearNow();
+}
+/** The home of a listing whose address is hidden, asked of the MLS. For the server only. */
+export async function hiddenHome(key) {
+  const rec = await fetchRecord(key), listing = rec?.ListingKey ? normalizeListing(rec) : null, home = listing && recordHome(rec, listing);
+  if (home) await updateJSON(HIDDEN_KEY, (was) => (was && key in was && was[key] !== home ? { ...was, [key]: home } : undefined));
+  return home || null;
 }
 
 /* ---------- public records (looked up separately; the county server can be slow) ---------- */
@@ -116,7 +147,10 @@ const QUEUE = "parcel-queue";
 // 3: uses the MLS parcel number (exact condo unit), so earlier wrong-unit matches are corrected.
 // 4: Monroe short parcel numbers, unit check, Indian River ".0" (redoes the Nov 25 results).
 // 5: buildings, condos with no unit given, and the street of an MLS parcel number (Dec 24).
-export const MATCH_VERSION = 5;
+// 6: the whole street (NW 10th Ave isn't NE 10th Ave or NW 10th St), and towers.
+export const MATCH_VERSION = 6;
+// Matches are kept; failures are tried again after a week, and anything from an older matcher is looked up again.
+const freshParcel = (c) => Boolean(c && c.v === MATCH_VERSION && (c.status === "matched" || Date.now() - Date.parse(c.at) < 7 * 864e5));
 
 async function listingFromIndex(key, { fetchDetail = true } = {}) {
   const row = (await readIndex())[key];
@@ -165,9 +199,7 @@ export async function getParcel(key) {
   const [cached, hidden] = await Promise.all([getJSON(`parcel/${key}`), addressHidden(key)]);
   // County records would give the address away, also ones saved before the seller chose to hide it.
   if (hidden) { if (cached) await del(`parcel/${key}`); return { status: "no_match", parcel: null }; }
-  // Keep matches; retry failures made by an older matcher or more than a week ago.
-  const fresh = cached && cached.v === MATCH_VERSION && (cached.status === "matched" || Date.now() - Date.parse(cached.at) < 7 * 864e5);
-  if (fresh) return given(cached);
+  if (freshParcel(cached)) return given(cached);
   const listing = await listingFromIndex(key);
   if (!listing) return { status: "gone", parcel: null };
   if (listing.AddressHidden) return { status: "no_match", parcel: null };
@@ -190,7 +222,7 @@ export async function warmParcels(deadline) {
     const key = q[0];
     const listing = await listingFromIndex(key, { fetchDetail: false });
     try {
-      if (listing && !listing.AddressHidden && !(await addressHidden(key)) && !(await getJSON(`parcel/${key}`))) await lookupAndCache(listing, Math.max(1000, deadline - Date.now() - 1000));
+      if (listing && !listing.AddressHidden && !(await addressHidden(key)) && !freshParcel(await getJSON(`parcel/${key}`))) await lookupAndCache(listing, Math.max(1000, deadline - Date.now() - 1000));
       q.shift();
       done++;
     } catch {
@@ -220,6 +252,10 @@ export async function getListingDetail(key) {
     if (!listing || listing.demo.StandardStatus !== ACTIVE) {
       await purge(key);
       return { gone: true };
+    }
+    if (listing.AddressHidden && !(key in ((await getJSON(HIDDEN_KEY).catch(() => null)) || {}))) {
+      // (Not saved here when that fails: the next one to open it tries again. This page hides the address either way.)
+      try { await hideAddress(key, rec, listing); } catch (e) { console.warn("[detail] a hidden address couldn't be noted:", e.message.slice(0, 120)); return { listing }; }
     }
     await setJSON(`listing/${key}`, { fetchedAt: new Date().toISOString(), listing });
   }

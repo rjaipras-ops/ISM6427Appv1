@@ -122,7 +122,6 @@ export function setup(app) {
       clearTimeout(saveTimer); saveTimer = 0;
       stopRecording({ discard: true });
       removedAt.set(home.id, Date.now());
-      if (voice.failed?.home.id === home.id) voice.failed = null;
       store.putTour({ id: home.id, gone: true }, cur.who);
       if (cur.who) live.forget(cur.who, home.id);
       cur.touched = true; cur.removed = true;
@@ -161,10 +160,9 @@ export function setup(app) {
   // One recording at a time. Its text goes to the home it was started for, even when the window is closed meanwhile.
   // It belongs to the account it was recorded on and to that entry: signed out, or the home removed meanwhile, it's dropped.
   const removedAt = new Map(); // home id -> when it was removed here
-  const stillWanted = (job) => voiceWanted(job, S.user?.id, removedAt.get(job.home.id)) && job.who === store.accountId() && !store.tourGoneSince(job.home.id, job.at, job.who);
   let working = null; // the recording being turned into text
-  let rec = null; // { who, at, home, base, recorder, stream, chunks, started, timer, discard }
-  let voice = { state: "idle", msg: "", failed: null }; // failed: { who, at, home, base, blob } to try again
+  let rec = null; // { who, at, home, recorder, stream, chunks, started, timer, discard }
+  let voice = { state: "idle", msg: "" }, lastSaid = null; // lastSaid: { id, problem } the last clip with nothing in it
   const clock = (ms) => `${Math.floor(ms / 60e3)}:${String(Math.floor(ms / 1000) % 60).padStart(2, "0")}`;
   const KEYBOARD = `<p class="tj-hint tj-kbd">Tip: tap the microphone on your keyboard to talk instead of typing.</p>`;
   function drawVoice() {
@@ -174,21 +172,19 @@ export function setup(app) {
       box.innerHTML = matchMedia("(pointer: coarse)").matches ? KEYBOARD : "";
       return;
     }
-    const mine = voice.failed && voice.failed.home.id === cur?.home.id && stillWanted(voice.failed);
     box.innerHTML = `
       ${voice.state === "recording" ? `<button class="tj-mic is-on" type="button" id="micBtn"><span class="tj-dot" aria-hidden="true"></span><span>Stop</span> <span id="micTime" translate="no">0:00</span></button>`
         : voice.state === "working" ? `<button class="tj-mic" type="button" disabled><span class="nl-spin" aria-hidden="true"></span><span>Writing down what you said…</span></button>`
         : `<button class="tj-mic" type="button" id="micBtn">${MIC}<span>Record a voice note</span></button>`}
-      ${mine && voice.state === "idle" ? `<button class="linkbtn" type="button" id="micRetry">Try again with the same recording</button>` : ""}
       <p class="tj-hint${voice.bad ? " is-bad" : ""}" id="micMsg" role="status">${esc(voice.msg || "Record your own thoughts after the tour, not other people. Up to 90 seconds.")}</p>
-      ${voice.busy || writeDown.busy ? KEYBOARD : ""}
+      <div class="tj-hint" id="clipsLeft" hidden></div>
+      ${writeDown.busy ? KEYBOARD : ""}
       <p class="tj-hint">Groq, an AI service, turns it into text. iToured doesn't keep the recording.</p>
       ${voice.state === "idle" && matchMedia("(pointer: coarse)").matches ? `<p class="tj-keep"><span>Still in the home?</span> <button class="linkbtn" type="button" id="goLive">Talk as you walk</button></p>` : ""}
-      <div class="tj-hint" id="clipsLeft" hidden></div>`;
+`;
     if ($("#goLive")) $("#goLive").onclick = () => { const { home } = cur; if (saveTimer) save(); modal.addEventListener("close", () => setTimeout(() => goLive(home)), { once: true }); modal.close(); };
     showLeft();
     if ($("#micBtn")) $("#micBtn").onclick = () => (voice.state === "recording" ? stopRecording() : startRecording());
-    if ($("#micRetry")) $("#micRetry").onclick = () => { const f = voice.failed; voice.failed = null; write(f); };
   }
   const say = (state, msg = "", bad = false) => { voice.state = state; voice.msg = msg; voice.bad = bad; drawVoice(); };
 
@@ -200,18 +196,17 @@ export function setup(app) {
     try { mic = await openMic(); } catch (e) { say("idle", e.message, true); return; }
     const { stream, recorder } = mic;
     if (cur?.home.id !== home.id || rec || S.user?.id !== who) { stream.getTracks().forEach((t) => t.stop()); return; } // closed while the phone was asking
-    const r = rec = { who, at: Date.now(), home, base: cur.base, recorder, stream, chunks: [], started: Date.now(), discard: false };
+    const r = rec = { who, at: Date.now(), home, recorder, stream, chunks: [], started: Date.now(), discard: false };
     recorder.ondataavailable = (e) => { if (e.data?.size) r.chunks.push(e.data); };
     recorder.onstop = () => {
       clearInterval(r.timer); r.stream.getTracks().forEach((t) => t.stop());
       if (rec === r) rec = null;
       if (r.discard) return say("idle");
       if (Date.now() - r.started < 700 || !r.chunks.length) return say("idle", "That was too short. Tap, talk, then tap Stop.", true);
-      write({ who, at: r.at, home, base: r.base, ms: Date.now() - r.started, blob: new Blob(r.chunks, { type: recorder.mimeType || recType() }) });
+      write({ who, at: r.at, home, ms: Date.now() - r.started, blob: new Blob(r.chunks, { type: recorder.mimeType || recType() }) });
     };
     stream.getAudioTracks()[0]?.addEventListener("ended", () => stopRecording()); // a phone call took the microphone
     recorder.start();
-    voice.failed = null;
     say("recording");
     r.timer = setInterval(() => {
       const ms = Date.now() - r.started;
@@ -228,31 +223,25 @@ export function setup(app) {
     const p = turnIntoText(job).finally(() => { if (working === p) working = null; });
     return (working = p);
   }
-  async function turnIntoText(job) {
-    const { home, base, blob } = job;
-    if (!stillWanted(job)) return say("idle");
-    voice.busy = false;
+  /** The recording is kept on this phone first, like a clip of "Touring now": a full quota, no signal or a closed tab loses nothing. */
+  async function turnIntoText({ who, at, home, ms, blob }) {
+    const id = `${at}-${Math.random().toString(36).slice(2, 8)}`, open = () => cur?.home.id === home.id && cur.who === who;
     say("working");
-    try {
-      const text = await store.voiceToText(blob, job.ms);
-      if (!stillWanted(job)) return say("idle");
-      app.step("voiceNote");
-      const id = job.id ||= `${job.at}-${Math.random().toString(36).slice(2, 8)}`;
-      const { here, kept } = await addWords(job, text, base);
-      if (kept) { // the words wait on this phone, like those of a clip
-        await keepClip({ id, who: job.who, home: { id: home.id, address: home.address }, room: "", at: job.at, ms: job.ms, type: blob.type, data: null, text, why: kept });
-        say("idle");
-        if (kept === "unsaved") writeDown(job.who);
-        else if (!here) toast("Your note for this home is full. What you said is waiting there.");
-      } else if (here) say("idle", "Added. Check the words and fix anything that's wrong.");
-      else { say("idle"); toast("Voice note added to My tours"); }
-    } catch (e) {
-      if (!stillWanted(job)) return say("idle");
-      if (![413, 415, 422].includes(e.status)) voice.failed = job;
-      voice.busy = e.status === 429 || e.status === 503;
-      say("idle", e.message, true);
-      if (cur?.home.id !== home.id) toast("Your voice note wasn't added. Open the home's notes to try again.");
-    }
+    const kept = await keepClip({ id, who, home: { id: home.id, address: home.address }, room: "", at, ms, type: blob.type, data: await blob.arrayBuffer() });
+    lastSaid = null;
+    if (who === store.accountId()) await writeDown(who);
+    const left = (await clipsOf(who)).find((c) => c.id === id);
+    if (who !== store.accountId()) return say("idle"); // (it waits here for the account it was recorded on)
+    if (lastSaid?.id === id) return say("idle", lastSaid.problem, true); // nothing in it to write down
+    if (left && !left.why) {
+      say("idle", kept ? writeDown.why : "This device can't keep recordings. Leave this page open until your words show up.", true);
+      if (!open()) toast(kept ? "Your voice note is kept on this device. We'll write it down when we can." : "This device can't keep recordings. Leave this page open until your words show up.");
+    } else if (left) {
+      say("idle");
+      if (left.why === "full" && !open()) toast("Your note for this home is full. What you said is waiting there.");
+    } else if (!saidAlready(id)) say("idle"); // the home was removed meanwhile
+    else if (open()) say("idle", "Added. Check the words and fix anything that's wrong.");
+    else { say("idle"); toast("Voice note added to My tours"); }
   }
 
   /** Puts what someone said into the home's notes. `here`: in the open window, otherwise straight into My tours. `kept`: null
@@ -281,9 +270,9 @@ export function setup(app) {
   let held = []; // clips of the home whose notes are open that are written down, but not in the notes: there's no room
   const writeDown = clipSender({
     list: clipsOf, drop: dropClip, hold: keepClip, toText: (blob, ms) => store.voiceToText(blob, ms), alone: oneTab, claim: claimClip, said: saidAlready,
-    wanted: (c) => (c.who !== S.user?.id || c.who !== store.accountId() ? null : !store.tourGoneSince(c.home.id, c.at, c.who)),
+    wanted: (c) => (c.who !== S.user?.id || c.who !== store.accountId() ? null : voiceWanted(c, S.user.id, removedAt.get(c.home.id)) && !store.tourGoneSince(c.home.id, c.at, c.who)),
     add: async (c, text) => { if (!c.text) app.step("voiceNote"); return (await addWords(c, text, { ...c.home, toured: localDay(c.at), decision: null, rating: null, why: [], note: "" })).kept; },
-    changed: (c, problem) => { if (live.home()) live.refresh(problem, Boolean(problem)); else if (problem && cur?.home.id === c.home.id) say("idle", problem, true); showLeft(); },
+    changed: (c, problem) => { if (problem) lastSaid = { id: c.id, problem }; if (live.home()) live.refresh(problem, Boolean(problem)); else if (problem && cur?.home.id === c.home.id) say("idle", problem, true); showLeft(); },
   });
   const live = setupLive({ app, modal, form, MIC, clock, send: writeDown, finish: (home, typing) => { openNotes(home, { onClose: app.changed }); if (typing) form.elements.note.focus(); writeDown(store.accountId()); } });
   async function showLeft() {
@@ -296,7 +285,16 @@ export function setup(app) {
     el.hidden = !held.length && !waiting;
     el.innerHTML = held.length ? `<p class="is-bad">There's no room left in this note. Shorten it, and this is added by itself:</p>
       ${held.map((c) => `<p class="tj-held"><span class="held-text" tabindex="0" translate="no">${esc(c.room ? `${c.room}: ${c.text}` : c.text)}</span> <button class="linkbtn" type="button" data-unhold="${esc(c.id)}">Don't keep it</button></p>`).join("")}`
-      : waiting ? "Some of what you said is still on this phone. It's added here when it's written down." : "";
+      : waiting ? `<p>Some of what you said is still on this device. It's added here when it's written down.</p>${voice.state === "idle" && !writeDown.now ? `<p class="tj-left"><button class="linkbtn" type="button" id="clipsNow">Try now</button><button class="linkbtn" type="button" id="clipsDrop">Delete it</button></p>` : ""}` : "";
+    if ($("#clipsNow")) $("#clipsNow").onclick = async () => {
+      say("working"); const ok = await writeDown(me.who);
+      say("idle", ok ? "Added. Check the words and fix anything that's wrong." : writeDown.why, !ok);
+    };
+    if ($("#clipsDrop")) $("#clipsDrop").onclick = async () => {
+      if (!confirm(app.tr("Delete what you recorded for this home and isn't written down yet?"))) return;
+      for (const c of mine) if (!c.why && writeDown.now !== c.id) await dropClip(c.id);
+      say("idle");
+    };
     for (const b of $$("[data-unhold]", el)) b.onclick = async () => { if (confirm(app.tr("Delete these words?"))) { await dropClip(b.dataset.unhold); showLeft(); } };
   }
   function goLive(home) {
@@ -331,7 +329,7 @@ export function setup(app) {
     const compare = $("#compareModal");
     if (compare.open && shareWho && shareWho !== id) { compare.close(); $("#compareBody").innerHTML = ""; }
     picked = new Set([...picked].filter((x) => store.getTour(x)));
-    if (voice.failed && voice.failed.who !== S.user?.id) { voice.failed = null; if (voice.state === "idle") say("idle"); }
+    if (voice.state === "idle") say("idle"); // (what it said was for the account before)
   }
 
   /* ---------- "Help the next buyer?": choose what goes into a public review ---------- */

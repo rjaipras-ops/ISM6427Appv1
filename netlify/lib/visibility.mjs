@@ -13,15 +13,17 @@
 //                   only homes with reviews. off = the seller said no; gone = since when it isn't on the site;
 //                   guess = the MLS hasn't been asked about it yet; maybe = the same building, unit not known.
 //   hidden-homes    { [listing id]: home key or null } listings whose address may not be shown. Never sent to browsers.
+//                   A review shown with such a listing leaves the address out too (withoutAddress). The review itself keeps it.
 //   off-pages       { homes: { [listing id]: until }, purge: { [tag]: since } } listings that left the site or hid their address
 //                   lately, and the pages Netlify still has to clear from its saved copies.
 // The sync (sync.mjs) keeps both up to date.
 
 import { getJSON, setJSON, updateJSON, readIndex, getState } from "./store.mjs";
 import { INDEX_FIELDS, INDEX_FLAGS } from "./index-format.mjs";
-import { homeKey, reviewHomeKey, unitUnknown } from "../../js/homekey.js";
+import { homeKey, homeParts, reviewHomeKey, unitUnknown } from "../../js/homekey.js";
+import { streetOf } from "./normalize.mjs";
 import { fetchStatuses } from "./spark.mjs";
-import { purgePages } from "./purge.mjs";
+import { purgePages, homeTag, cityTag } from "./purge.mjs";
 
 export const HOMES_KEY = "reviews/homes", HIDDEN_KEY = "hidden-homes", OFF_KEY = "off-pages";
 const COL = Object.fromEntries(INDEX_FIELDS.map((f, i) => [f, i])), FLAGS = INDEX_FIELDS.length;
@@ -59,8 +61,13 @@ export async function rowHome(row, id, hidden) {
   const parcel = unitUnknown(type, address) ? (await getJSON(`listing/${id}`).catch(() => null))?.listing?.ParcelNumber : null;
   return identify({ address, zip: row[COL.PostalCode], type, parcel, id });
 }
-/** What a review is filed under: its home, or the one listing it was written on when the home can't be told. */
-export const homeOf = (r) => reviewHomeKey(r) || `id:${r.listingId}`;
+/** The home of a feed record (`l`: the same, normalized), also when its address may not be shown. For the server only. */
+export const recordHome = (rec, l) => identify({ address: `${streetOf(rec, l.PropertyType)}, ${rec.City || ""}, FL ${rec.PostalCode || ""}`, zip: rec.PostalCode, type: l.PropertyType, parcel: l.ParcelNumber, id: l.ListingKey });
+/**
+ * What a review is filed under: its home, or the one listing it was written on when the home can't be told. `home` is on
+ * reviews written while the address was hidden: known on the server, never sent to browsers (reviews.mjs publicReview).
+ */
+export const homeOf = (r) => r.home || reviewHomeKey(r) || `id:${r.listingId}`;
 const isListing = (id) => Boolean(id) && !/^[PA]-/.test(id); // P-/A-: from "Look up a home"
 
 /* ---------- may it be shown ---------- */
@@ -71,13 +78,36 @@ export function heldBack(r, homes) {
   const e = homes?.[homeOf(r)];
   if (!e || e.unsure) return "check";
   const no = Object.values(e.listings).filter((x) => x.off);
-  if (!no.length) return null;
+  if (!no.length) return concealed(r, homes) && namesStreet(r) ? "check" : null;
   return no.some((x) => !x.hidden && !x.guess && !x.maybe) ? "seller" : "check";
 }
-/** The listings on the site that are certainly this home, without any whose address may not be shown. */
-export const listingsOf = (r, homes) => Object.entries(homes?.[homeOf(r)]?.listings || {}).filter(([, x]) => !x.gone && !x.maybe && !x.hidden).map(([id]) => id);
+/** Does the seller of the listing this review is shown with hide the address now? Then the review may not tell it either. */
+export const concealed = (r, homes) => { const on = homes?.[homeOf(r)]?.listings || {}; return Boolean(r.home ? Object.values(on).some((x) => x.hidden) : on[r.listingId]?.hidden); };
+/** Does the review's own text say the street address? */
+function namesStreet(r) {
+  const p = homeParts(r.home ? r.home.slice(0, -6) : r.address), street = p?.street.split(" ").find((w) => !/^[nsew]{1,2}$/.test(w));
+  if (!street) return false;
+  const said = [r.title, r.body, r.pros, r.cons, r.positivesNote, ...Object.values(r.observations || {}).map((o) => o?.note)].join(" ").toLowerCase().replace(/(\d)(?:st|nd|rd|th)\b/g, "$1").replace(/[^a-z0-9]+/g, " ");
+  return new RegExp(`\\b${p.num} (?:(?:[nsew]{1,2}|north|south|east|west|north ?east|north ?west|south ?east|south ?west) )?${street}\\b`).test(said);
+}
+/** The review as anyone but its author may see it: while the address is hidden, only the city and ZIP. */
+export function withoutAddress(r, homes) {
+  if (!concealed(r, homes)) return r;
+  const parts = r.home ? [] : String(r.address || "").split(",").map((x) => x.trim()), place = parts.filter((x, i) => i && i >= parts.length - 2 && (i === parts.length - 1 ? /^FL\b/.test(x) : !/\d|#|^(?:unit|apt|bldg|building|tower|ph)\b/i.test(x)));
+  const certification = r.certification && { ...r.certification, statement: `I certify that I personally toured this home${r.tour?.date ? ` on ${r.tour.date}` : ""}.` };
+  return { ...r, address: (r.home ? r.address : place.join(", ")) || null, homeKey: null, ...(certification ? { certification } : {}) };
+}
+/**
+ * The listings on the site that are certainly this home. One whose address is hidden is never mentioned together with one
+ * whose address is shown (or with a review that says it): that would give it away.
+ */
+export function listingsOf(r, homes) {
+  const all = Object.entries(homes?.[homeOf(r)]?.listings || {}).filter(([, x]) => !x.maybe), now = (list) => list.filter(([, x]) => !x.gone).map(([id]) => id);
+  if (!concealed(r, homes)) return now(all.filter(([, x]) => !x.hidden));
+  return now(all.filter(([id, x]) => (r.home ? x.hidden : id === r.listingId)));
+}
 /** The same, for homes whose address alone can't tell (for others the page finds them by address). */
-export const listedAs = (r, homes) => (MARKED.test(homeOf(r)) ? listingsOf(r, homes) : []);
+export const listedAs = (r, homes) => (r.home || MARKED.test(homeOf(r)) || concealed(r, homes) ? listingsOf(r, homes) : []);
 
 /* ---------- keeping track ---------- */
 
@@ -157,8 +187,10 @@ function settle(homes, asked, answers, now) {
 // hid its address. Every such listing is noted here BEFORE the new listings file is saved, and a page asks last of all,
 // right before it's sent. `until` is a little after the note, so it also covers whoever reads the old file while the new
 // one is being saved. From listings read later than that, the page shows a home that came back.
+export const REVIEWS_TAG = "reviews"; // the pages that show a review's address: /reviews/... and the sitemap
 const OFF_KEEP = 6 * 3600e3; // longer than the saved cities are used (seo-cities.mjs)
-const OFF_SLACK = 2 * 60e3, PURGE_FOR = 12 * 3600e3; // no copy lives longer than this (functions/seo-city.mjs, seo-listing.mjs)
+export const OFF_SLACK = 2 * 60e3;
+const PURGE_FOR = 12 * 3600e3; // no copy lives longer than this (functions/seo-city.mjs, seo-listing.mjs)
 /** Notes listings that pages may not show any more, and which copies Netlify has to clear. Throws when it can't be saved. */
 export const noteOff = (ids, tags = []) => updateJSON(OFF_KEY, (was) => {
   const now = Date.now(), keep = (o, ms) => Object.entries(o || {}).filter(([, at]) => now - at < ms);
@@ -173,7 +205,7 @@ export async function heldFromPages(from = 0) {
 export async function clearPages() {
   const due = Object.entries((await getJSON(OFF_KEY))?.purge || {}).filter(([, at]) => Date.now() - at < PURGE_FOR);
   if (!due.length) return 0;
-  if ((await purgePages(due.map(([t]) => t))) === false) return -1;
+  if ((await purgePages(due.map(([t]) => t))) !== true) return -1; // (also when it can't be asked: its token is missing)
   await updateJSON(OFF_KEY, (was) => { // (one noted again meanwhile stays)
     const purge = { ...was?.purge };
     for (const [t, at] of due) if (purge[t] === at) delete purge[t];
@@ -182,10 +214,33 @@ export async function clearPages() {
   return due.length;
 }
 
+/**
+ * A seller stopped showing an address, or a listing left the site. The one place for it, used by the sync and by the listing
+ * page when it hears of it first (detail.mjs), and always BEFORE the listings are saved, so nothing public can go on
+ * showing it: the reviews of the home, pages made earlier, and Netlify's copies of them. Throws when it can't be saved.
+ *   hidden: { [listing id]: home key }   off: [listing ids] that pages leave out   pages: [[listing id, city]] to clear
+ */
+export async function restrict({ hidden = {}, off = [], pages = [] }) {
+  const ids = Object.keys(hidden);
+  let reviewed = false;
+  if (ids.length) {
+    await updateJSON(HIDDEN_KEY, (was) => ({ ...was, ...hidden }));
+    await updateJSON(HOMES_KEY, (was) => {
+      let changed = false;
+      for (const e of Object.values(was?.homes || {})) for (const id of ids) if (e.listings[id] && !e.listings[id].hidden) { e.listings[id].hidden = 1; changed = true; }
+      reviewed ||= changed;
+      return changed ? was : undefined;
+    });
+  }
+  return noteOff([...new Set([...off, ...ids])], [...pages.flatMap(([id, city]) => [homeTag(id), cityTag(city)]), ...(reviewed ? [REVIEWS_TAG] : [])]);
+}
+
 /** Part of every sync run: which listings hide their address (`newHidden`: home keys seen in this run). */
 export async function saveHidden(index, newHidden = {}) {
   const was = await getJSON(HIDDEN_KEY), now = {};
-  for (const [id, row] of Object.entries(index)) if (addressHiddenIn(row)) now[id] = newHidden[id] ?? was?.[id] ?? null;
+  // (Noted before Dec 24, 2026: a condo with no unit given had the key of the whole building. It counts as a home of its own.)
+  const one = (key, row, id) => { const m = key && row[COL.PropertyType] === "Condo" && !MARKED.test(key) && key.match(/^(.+) (\d{5})$/); return m && unitUnknown("Condo", m[1]) ? marked(key, "listing", id) : key; };
+  for (const [id, row] of Object.entries(index)) if (addressHiddenIn(row)) now[id] = newHidden[id] ?? one(was?.[id], row, id) ?? null;
   if (JSON.stringify(was) !== JSON.stringify(now)) await setJSON(HIDDEN_KEY, now);
   return now;
 }
@@ -195,7 +250,10 @@ export async function saveHidden(index, newHidden = {}) {
  * date, asking the MLS about listings of reviewed homes that left the site. Returns when it wants to run again (ms), or null.
  */
 export async function syncHomes(index, state, { hidden, deadline, ask = fetchStatuses, parcelOf = null } = {}) {
-  const reviews = (await getJSON("reviews/all")) || [];
+  let reviews = (await getJSON("reviews/all")) || [];
+  // Written while the address was hidden, before the home could be told: noted now, on the server only.
+  const lost = (r) => !r.home && hidden?.[r.listingId] && !reviewHomeKey(r);
+  if (reviews.some(lost)) reviews = await updateJSON("reviews/all", (rows) => { for (const r of rows || []) if (lost(r)) r.home = hidden[r.listingId]; return rows; });
   const was = await getJSON(HOMES_KEY);
   if (!reviews.length && !was) return null;
   const now = Date.now(), ok = loaded(index, state), wanted = new Map();

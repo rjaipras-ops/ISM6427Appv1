@@ -241,6 +241,7 @@ function contactAgent(subject, message, home = "") {
   f.reset();
   contactBy = store.accountId();
   f.request_id.value = newRequestId();
+  f.querySelector("[type=submit]").disabled = false; // (an earlier request may still be on its way)
   $("#contactTitle").textContent = home ? "Request a tour" : "Contact us";
   $("#agentNote").hidden = true;
   f.subject.value = subject;
@@ -261,6 +262,7 @@ function reportProblem({ from = "footer", kind = "broken", what = "" } = {}) {
   f.kind.value = kind;
   f.what.value = what;
   f.dataset.from = from;
+  f.dataset.no = String((Number(f.dataset.no) || 0) + 1);
   const u = store.getUser?.();
   if (u?.email) f.email.value = u.email;
   $("#problemStatus").textContent = "";
@@ -275,17 +277,20 @@ async function submitReport(e) {
   if (f.email.value && !f.email.checkValidity()) { status.textContent = "That email address doesn't look right."; f.email.focus(); return; }
   btn.disabled = true;
   status.textContent = "Sending…";
+  const no = f.dataset.no, still = () => f.dataset.no === no; // (as with tour requests: the answer may come when another report is open)
   const m = (location.hash || "").match(/^#\/home\/([\w-]+)/);
   try {
     await store.sendReport({ kind: f.kind.value, what: f.what.value, email: f.email.value.trim(), company: f.company.value,
       page: location.href, listing: m ? m[1] : null, lang: isEs ? "es" : "en", from: f.dataset.from || "footer",
       screen: { w: innerWidth, h: innerHeight } });
-    $("#problemModal").close();
+    if (still()) $("#problemModal").close();
     step("report");
     toast("Thanks! Your report was sent to the site owner.");
   } catch (err) {
+    const why = err.message === "limit" ? "You've sent several reports today. Please try again tomorrow." : "Your report couldn't be sent. Please try again in a minute.";
+    if (!still()) { toast(why); return; }
     btn.disabled = false;
-    status.textContent = err.message === "limit" ? "You've sent several reports today. Please try again tomorrow." : "Your report couldn't be sent. Please try again in a minute.";
+    status.textContent = why;
   }
 }
 document.addEventListener("click", (e) => {
@@ -303,6 +308,8 @@ async function submitContact(e) {
   const f = e.target;
   f.request_id.value ||= newRequestId();
   if (!f.reportValidity()) return;
+  // The answer can come after this window was closed and opened for another home: then that form is left alone.
+  const id = f.request_id.value, home = f.home.value, still = () => f.request_id.value === id;
   const btn = f.querySelector("[type=submit]");
   btn.disabled = true;
   $("#contactStatus").textContent = "Sending…";
@@ -327,13 +334,14 @@ async function submitContact(e) {
       const res = await fetch("/api/lead", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(Object.fromEntries(fields)), signal: AbortSignal.timeout(15000) });
       if (!res.ok) throw new Error(res.status);
     }
-    $("#contactModal").close();
-    step(f.home.value ? "tourSent" : "contactSent");
+    if (still()) $("#contactModal").close();
+    step(home ? "tourSent" : "contactSent");
     toast("Thanks! A local agent will be in touch soon.");
   } catch {
-    if (f.home.value) signal("tourFail");
-    $("#contactStatus").innerHTML = `Sorry, that didn't send. Please try again in a moment${SITE.phone ? `, or call or text ${esc(SITE.agentName)} at <a href="tel:${esc(SITE.phone.replace(/[^0-9+]/g, ""))}">${esc(SITE.phone)}</a>` : ""}.`;
-  } finally { btn.disabled = false; }
+    if (home) signal("tourFail");
+    if (!still()) toast(home ? "Your earlier tour request didn't send. Please ask again from that home's page." : "Your earlier message didn't send. Please try again.");
+    else $("#contactStatus").innerHTML = `Sorry, that didn't send. Please try again in a moment${SITE.phone ? `, or call or text ${esc(SITE.agentName)} at <a href="tel:${esc(SITE.phone.replace(/[^0-9+]/g, ""))}">${esc(SITE.phone)}</a>` : ""}.`;
+  } finally { if (still()) btn.disabled = false; }
 }
 
 // BeachesMLS rule 20.2.5: the site must clearly identify the brokerage, visible on arrival.
@@ -2752,13 +2760,7 @@ function idxAttributionHTML(l, { compact = false } = {}) {
 
 /** Puts a home's full details on it, keeping what the site itself added for the filters (sale date, open houses, flood
     zone, parks and roads): without those an opened home dropped out of the search it was found with (Dec 23, 2026). */
-function addDetails(l, extra) {
-  const had = l.demo || {}, keep = {};
-  // Older than the listings file (the server had a saved copy): what's in the file counts.
-  if (store.detailsOutdated(extra.fields, l)) for (const k of ["ListPrice", "ModificationTimestamp", "AddressHidden", "CommentsOff", ...(l.AddressHidden ? ["StreetAddress", "UnparsedAddress", "UnitNumber"] : [])]) keep[k] = l[k];
-  Object.assign(l, extra.fields, keep, { Parcel: l.AddressHidden || extra.fields?.AddressHidden ? null : extra.parcel ?? l.Parcel });
-  if (extra.fields?.demo) l.demo = { ...had, ...extra.fields.demo, ...(had.FloodZoneFema ? { FloodZone: had.FloodZone, FloodZoneFema: had.FloodZoneFema } : {}) };
-}
+const addDetails = (l, extra) => store.mergeDetails(l, extra.fields, extra.parcel);
 
 // Loads full details (all photos, remarks, office contact) and public records for an MLS listing.
 const loading = new Set();

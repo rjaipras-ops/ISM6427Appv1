@@ -100,7 +100,8 @@ export async function clipsOf(who) {
  *   add(clip, text): puts the words in the notes. The recording goes only once they are really kept there: "full" (no room in
  *   the note) or "unsaved" (neither this browser nor the account has them yet) means they aren't, and hold(clip) keeps the
  *   words, without the sound, for the next time. changed(clip, problem): something to show.
- * `send.busy`: the service can't take more right now (the page offers the keyboard's microphone meanwhile).
+ * `send.busy`: the service can't take more right now (the page offers the keyboard's microphone meanwhile). `send.why`: what
+ * went wrong the last time, to show.
  * `send(who)` answers true when nothing is waiting any more. What fails is tried again by itself while the page is open.
  */
 export function clipSender({ list, drop, toText, wanted, add, hold, changed, claim = async (c) => c, said: written = () => false, wait = (f, ms) => setTimeout(f, ms), stop = clearTimeout, alone = (f) => f() }) {
@@ -127,14 +128,14 @@ export function clipSender({ list, drop, toText, wanted, add, hold, changed, cla
       catch (e) {
         send.now = null;
         if ([400, 413, 415, 422].includes(e.status)) { await away(c.id); changed(c, e.message); continue; } // nothing in it to write down
-        send.busy = e.status === 429 || e.status === 503;
+        send.busy = e.status === 429 || e.status === 503; send.why = e.message;
         // When the service says how long, that long; otherwise longer each time.
         const ms = e.wait ? Math.min(3600, Math.max(5, e.wait)) * 1e3 : e.status === 429 ? 15 * 60e3 : [20e3, 60e3, 300e3, 900e3, 3600e3][Math.min(fails++, 4)];
         stop(timer); timer = wait(() => send(who), ms);
         changed(c);
         return false;
       }
-      send.now = null; send.busy = false; fails = 0;
+      send.now = null; send.busy = false; send.why = ""; fails = 0;
       let why = null;
       if (wanted(c)) why = await add(c, text); // (they may have removed the home, or signed out, in the meantime)
       else if (wanted(c) === null) return false; // (someone else signed in: the words wait for their owner)
@@ -153,7 +154,7 @@ export function clipSender({ list, drop, toText, wanted, add, hold, changed, cla
     const p = Promise.resolve(alone(() => all(who))).catch(() => false).then((ok) => { going = null; return ok; });
     return (going = p);
   }
-  send.now = null; send.busy = false;
+  send.now = null; send.busy = false; send.why = "";
   return send;
 }
 /** One tab at a time, so that two open tabs never write the same clip down twice. */

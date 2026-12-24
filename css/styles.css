@@ -1780,7 +1780,7 @@ mark.hl-m { background: var(--hl); color: inherit; border-radius: 3px; padding: 
 .lt-said:not(:empty) { margin-top: 12px; padding: 12px 14px; background: #fffaf0; border: 1px solid #f0dfb8; border-radius: var(--radius); font-size: 15px; }
 .lt-said p { margin: 8px 0 0; overflow-wrap: anywhere; } .lt-wait { display: flex; gap: 10px; justify-content: space-between; color: var(--ink-2); font-style: italic; } .lt-wait > :last-child { white-space: nowrap; }
 .lt-end { position: sticky; bottom: 0; margin-inline: -4px; padding: 10px 4px 14px; background: linear-gradient(#fff0, #fff 12px); }
-.tj-hint { margin: 6px 0 0; font-size: 12.5px; color: var(--ink-3); } .tj-hint.is-bad, .tj-hint .is-bad { color: #b3261e; font-weight: 500; } .tj-hint > p { margin: 6px 0 0; } .tj-held { font-size: 14px; color: var(--ink-2); overflow-wrap: anywhere; } .tj-held .linkbtn { padding: 8px 0; } .held-text { display: block; max-height: 4.6em; overflow-y: auto; }
+.tj-hint { margin: 6px 0 0; font-size: 12.5px; color: var(--ink-3); } .tj-hint.is-bad, .tj-hint .is-bad { color: #b3261e; font-weight: 500; } .tj-hint > p { margin: 6px 0 0; } .tj-held { font-size: 14px; color: var(--ink-2); overflow-wrap: anywhere; } .tj-held .linkbtn { padding: 8px 0; } .held-text { display: block; max-height: 4.6em; overflow-y: auto; } .tj-left { display: flex; gap: 24px; } .tj-hint > .tj-left { margin: 0; } .tj-left .linkbtn { padding: 8px 0; margin: 0; }
 .tj-saved { min-height: 20px; margin-top: 6px; font-size: 13px; }
 .tj-keep { margin: 4px 0 0; font-size: 14px; } .tj-keep .linkbtn { padding: 8px 0; }
 .tj-actions { justify-content: space-between; margin-top: 12px; } .tj-actions .btn { min-width: 120px; margin-left: auto; }
@@ -1820,3 +1820,4 @@ mark.hl-m { background: var(--hl); color: inherit; border-radius: 3px; padding: 
   .tj-bar { bottom: calc(var(--tabbar-h) + env(safe-area-inset-bottom) + 10px); }
 }
 @media (min-width: 641px) and (max-width: 860px) { .tj-bar { bottom: calc(var(--tabbar-h) + env(safe-area-inset-bottom) + 10px); } }
+.rv-explain + .not-mls { margin-top: 10px; }

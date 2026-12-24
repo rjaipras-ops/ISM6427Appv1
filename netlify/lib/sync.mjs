@@ -17,17 +17,16 @@
 
 import { idxConfig, ACTIVE } from "./config.mjs";
 import { firstPageUrl, fetchPage } from "./spark.mjs";
-import { normalizeListing, capDirections, recordHomeKey } from "./normalize.mjs";
+import { normalizeListing, capDirections } from "./normalize.mjs";
 import { INDEX_SCHEMA } from "./index-format.mjs";
 import { RemarksWriter } from "./remarks.mjs";
 import { getState, setState, getIndex, setIndex, getJSON, setJSON, del, flDay } from "./store.mjs";
 import { toRow, INDEX_FIELDS, INDEX_FLAGS } from "./index-format.mjs";
 const NOPIN_BIT = 1 << INDEX_FLAGS.indexOf("NoPin"), HIDDEN_BIT = 1 << INDEX_FLAGS.indexOf("AddressHidden");
 import { warmParcels, fetchParcelNumber } from "./detail.mjs";
-import { saveHidden, syncHomes, noteOff, clearPages, OFF_KEY } from "./visibility.mjs";
+import { saveHidden, syncHomes, restrict, recordHome, clearPages, OFF_KEY, OFF_SLACK } from "./visibility.mjs";
 import { cleanLeads } from "./leads.mjs";
 import { isWrongPoint, CHECKS_KEY } from "./geocheck.mjs";
-import { cityTag, homeTag } from "./purge.mjs";
 import { refreshOpenHouses, OPEN_EVERY_MS, OPEN_KEY } from "./openhouses.mjs";
 
 const OVERLAP_MS = 5 * 60 * 1000;
@@ -163,9 +162,9 @@ export async function runSync({ budgetMs, force = false, reason = "scheduled" } 
   const geoChecks = (await getJSON(CHECKS_KEY)) || {}; // MLS map points found to be wrong (geocheck.mjs)
   const remarks = new RemarksWriter(); // searchable descriptions (see remarks.mjs)
   const stats = { fetched: 0, upserted: 0, removed: 0, pages: 0 }, hiddenKeys = {};
-  // Pages made earlier must leave these out (visibility.mjs noteOff): `off` every listing that hid its address or left the
-  // site, `withheld` [listing, city] the ones whose seller asked for it, so Netlify's saved copies are cleared too.
-  const withheld = [], off = new Set();
+  // Told to visibility.mjs restrict() before anything is saved: `off` every listing that left the site, `nowHidden` the ones
+  // that hid their address, `withheld` [listing, city] the ones whose seller asked for it (Netlify's saved copies are cleared).
+  const withheld = [], off = new Set(), nowHidden = {};
   // Listings whose MLS map point was found to be wrong (idx-geocheck-scheduled.mjs) stay on the site without a map pin
   // (NoPin flag): found by searching the address, never on the map. The next sync with a fixed point clears it.
   for (const [key, row] of Object.entries(index)) {
@@ -206,8 +205,8 @@ export async function runSync({ budgetMs, force = false, reason = "scheduled" } 
         if (l && l.demo.StandardStatus === ACTIVE) {
           if (isWrongPoint(geoChecks, key, l.Latitude, l.Longitude)) l.NoPin = true;
           // The seller stopped showing the address: the county record saved for it would still give it away.
-          if (l.AddressHidden && index[key] && !((index[key][index[key].length - 1] || 0) & HIDDEN_BIT)) { withheld.push([key, index[key][INDEX_CITY]]); off.add(key); await del(`parcel/${key}`); }
-          if (l.AddressHidden) hiddenKeys[key] = recordHomeKey(rec); // kept on the server only (visibility.mjs)
+          if (l.AddressHidden && index[key] && !((index[key][index[key].length - 1] || 0) & HIDDEN_BIT)) { withheld.push([key, index[key][INDEX_CITY]]); nowHidden[key] = recordHome(rec, l); await del(`parcel/${key}`); }
+          if (l.AddressHidden) hiddenKeys[key] = recordHome(rec, l); // kept on the server only (visibility.mjs)
           index[key] = toRow(l);
           await remarks.set(key, searchText(rec));
           stats.upserted++;
@@ -251,6 +250,8 @@ export async function runSync({ budgetMs, force = false, reason = "scheduled" } 
         const last = new Set(before && before.run !== state.runStartedAt && Array.isArray(before.keys) ? before.keys : []);
         const sure = many(gone.length) ? gone.filter((key) => last.has(key)) : gone, unsure = gone.length - sure.length;
         const remove = many(unsure) || !many(gone.length) ? sure : gone;
+        // (A few at a time may be sellers who took the listing off the internet: it just isn't in the feed any more.)
+        if (!many(remove.length)) for (const key of remove) withheld.push([key, index[key][INDEX_CITY]]);
         for (const key of remove) if (await removeListing(index, key, remarks)) { stats.removed++; off.add(key); }
         if (remove.length < gone.length) {
           error = `The daily check would remove ${unsure} of ${keys.length} homes; checking again before removing ${sure.length ? "those" : "any"}`;
@@ -295,11 +296,20 @@ export async function runSync({ budgetMs, force = false, reason = "scheduled" } 
     completedPhase: finished, ...stats, ms: Date.now() - started, error,
   };
   if (await takenOver()) return giveWay();
-  state.version = Math.max(state.version || 0, (latest.version || 0) > baseVersion ? latest.version + 1 : 0); // (a home taken out meanwhile: detail.mjs purge)
+  if ((latest.version || 0) > baseVersion) state.version = Math.max(state.version || 0, latest.version + 1);
+  // Meanwhile a listing page heard of a home that left the site or hid its address (detail.mjs): that stays so.
+  try {
+    const noted = Object.entries((await getJSON(OFF_KEY))?.homes || {}).filter(([key, until]) => until > started + OFF_SLACK && index[key]).map(([key]) => key);
+    if (noted.length) {
+      const now = await getIndex();
+      for (const key of noted) if (now[key]) index[key] = now[key]; else delete index[key];
+      state.activeCount = Object.keys(index).length;
+    }
+  } catch (e) { log("nothing saved, what changed meanwhile couldn't be read:", e.message); return { ok: false, finished: false, state: latest }; }
   try { await remarks.flush(); } catch (e) { log("description index write failed:", e.message); }
   // First of all, so no page can go on showing them. Without that note nothing is saved, and the next run does it all again.
   let notes;
-  try { notes = off.size ? await noteOff([...off], withheld.flatMap(([key, city]) => [homeTag(key), cityTag(city)])) : await getJSON(OFF_KEY).catch(() => ({ purge: { "?": 0 } })); } catch (e) {
+  try { notes = off.size || withheld.length ? await restrict({ hidden: nowHidden, off: [...off], pages: withheld }) : await getJSON(OFF_KEY).catch(() => ({ purge: { "?": 0 } })); } catch (e) {
     log("nothing saved, the listings that left the site couldn't be noted:", e.message);
     return { ok: false, finished: false, state: latest };
   }

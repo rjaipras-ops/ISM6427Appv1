@@ -20,12 +20,17 @@ const DIRS = new Set(Object.values(DIRECTION));
 // (The ZIP is looked for after the house number: "33139 Ocean Dr" has none.)
 const zipIn = (text, zip) => String(zip || "").match(/\b(\d{5})\b/)?.[1] || zipOf(String(text).replace(/^\s*\d+/, ""));
 const zipOf = (text) => (text.match(/\b(\d{5})(?:-\d{4})?\s*$/) || text.match(/\b(3[2-4]\d{3})\b/) || [])[1];
-const MARKED = /^(?:#|(?:unit|apt|apartment|ste|suite|bldg|building|ph|penthouse)\b)/i, BARE = /^(?:[a-z]-?)?\d{1,4}(?:-?[a-z])?$/i;
+// Towers count as buildings: "Tower 2", "Tower B", "North Tower" (but not the street in "4090 Tower Pointe Way").
+const HOUSES = new Set(["bldg", "building", "tower", "twr"]);
+const NUMBER = { one: "1", two: "2", three: "3", four: "4", five: "5", six: "6", ii: "2", iii: "3", iv: "4" };
+const TOWER_ID = String.raw`(?:[a-z]?\d+[a-z]?|[a-z]|ii|iii|iv|one|two|three|four|five|six|north|south|east|west)`;
+const PART = String.raw`(?:phase|wing|cluster|block|section|villa)`;
+const MARKED = new RegExp(String.raw`^(?:#|(?:unit|apt|apartment|ste|suite|bldg|building|ph|penthouse)\b|(?:tower|twr) ${TOWER_ID}\b|(?:north|south|east|west|[nsew]) (?:tower|twr|bldg|building)\b|${PART} ${TOWER_ID}$)`, "i"), BARE = /^(?:[a-z]-?)?\d{1,4}(?:-?[a-z])?$/i;
 
 /** The street line with its unit, also when the unit comes after a comma ("100 Ocean Dr, Bldg 2, Unit 4B, Miami") or first. */
 export function streetLine(text) {
-  // ("Bldg #2", "Building No. 2": the building's number, not a unit)
-  const seg = String(text || "").replace(/\b(bldg|building)\b\.?\s*(?:#|no\.?(?=\s*\d))\s*/gi, "$1 ").split(",").map((x) => x.trim());
+  // ("Bldg #2", "Building No. 2", "BLDG-2", "Building: 2", "Tower2": the building's number, not a unit)
+  const seg = String(text || "").replace(/\b(bldg|building|tower|twr)(?=\d)/gi, "$1 ").replace(/(\b(?:north|south|east|west|[nsew]) )?\b(bldg|building|tower|twr)\b(?:[\s.:#-]+|$)(?:no\b\.?\s*(?=\d))?/gi, (m, dir = "", b) => `${dir}${b}${dir && /#/.test(m) ? " #" : " "}`).split(",").map((x) => x.trim());
   if (MARKED.test(seg[0]) && /^\d/.test(seg[1] || "")) seg.splice(0, 2, `${seg[1]} ${seg[0]}`);
   let line = seg[0];
   for (const x of seg.slice(1)) { if (MARKED.test(x)) line += ` ${x}`; else if (BARE.test(x)) line += ` #${x}`; else break; }
@@ -40,26 +45,38 @@ const tight = (words) => words.map((w) => (w === "penthouse" ? "ph" : w.replace(
 }, []);
 const looksUnit = (w) => /\d/.test(w) || w === "ph" || w === "penthouse" || /^[a-z]$/.test(w);
 
-// "100 Ocean Dr Bldg 2" says which building, not which unit.
-const onlyBuilding = (line) => /\b(?:bldg|building)\b\.?\s*\w+\s*$/i.test(line) && !/#|\b(?:unit|apt|apartment|ste|suite|ph|penthouse)\b/i.test(line);
+// "100 Ocean Dr Bldg 2" and "100 Ocean Dr North Tower" say which building, not which unit.
+const onlyBuilding = (line) => /\b(?:(?:bldg|building|tower|twr)\s*\w+|(?:north|south|east|west|[nsew]) (?:bldg|building|tower|twr))\s*$/i.test(line) && !/#|\b(?:unit|apt|apartment|ste|suite|ph|penthouse)\b/i.test(line);
+const isStreetEnd = (x) => Boolean(SUFFIX[x]) || ENDS.has(x) || x === "a1a";
 
 /**
  * The parts of a home's address: { num, street, unit, zip, street and unit normalized }. `open`: the street line ends
  * like a street, so nothing in it says which unit ("878 Crystal Lake Drive", unlike "318 Mansfield H"). `bldg`: it only
- * says which building. Null when there
- * is no house number.
+ * says which building; `building`: which one ("2", "b", "north"), or "". Null when there is no house number.
  */
 export function homeParts(address, zip) {
   const text = String(address || "");
   let w = streetLine(text).toLowerCase().replace(/\bu\.\s?s\.?(?=\s|$)/g, "us").replace(/#/g, " # ").replace(/([a-z])-(?=\d)/g, "$1").replace(/(\d)-([a-z])\b/g, "$1$2")
     .replace(/[^a-z0-9# ]/g, " ").split(/\s+/).filter(Boolean);
   if (!w.length || !/^\d+[a-z]?$/.test(w[0]) || /^0+$/.test(w[0])) return null;
-  // Said outright: "#4B", "Unit 4B", "Bldg 2 Apt 4".
-  const at = w.findIndex((x, i) => i > 1 && (MARK.has(x) || (x === "no" && i > 2 && /^\d/.test(w[i + 1] || ""))));
-  let unit = [];
+  // "Ocean Dr North Tower" is "Ocean Dr Tower North". ("Main St E Building 4" is building 4 of Main St E.)
+  const towerId = (x) => new RegExp(`^${TOWER_ID}$`).test(x || ""), isTower = (x) => x === "tower" || x === "twr";
+  for (let i = 3; i < w.length; i++) {
+    const dir = w[i - 1], full = Boolean(DIRECTION[dir]);
+    if (HOUSES.has(w[i]) && (full || DIRS.has(dir)) && w.slice(1, i - 1).some(isStreetEnd) && ((full && isTower(w[i])) || !towerId(w[i + 1]))) [w[i - 1], w[i]] = [w[i], dir];
+  }
+  const tower = (x, i) => isTower(x) && w.slice(1, i).some(isStreetEnd) && towerId(w[i + 1]);
+  // Said outright: "#4B", "Unit 4B", "Bldg 2 Apt 4", "Tower 2 #4B".
+  const marks = w.map((x, i) => i > 1 && (MARK.has(x) || tower(x, i) || (x === "no" && i > 2 && /^\d/.test(w[i + 1] || "")))), at = marks.indexOf(true);
+  let unit = [], building = "";
   if (at > 0) {
     const groups = [[]];
-    for (const x of w.slice(at)) if (MARK.has(x) || x === "no") groups.push([]); else groups[groups.length - 1].push(x);
+    for (let i = at; i < w.length; i++) {
+      if (marks[i]) { groups.push([]); continue; }
+      const named = marks[i - 1] && HOUSES.has(w[i - 1]) ? NUMBER[w[i]] || w[i] : w[i];
+      if (marks[i - 1] && HOUSES.has(w[i - 1])) building ||= named.replace(/^0+(?=\d)/, "");
+      groups[groups.length - 1].push(named);
+    }
     unit = groups.map(tight).filter((g) => g.length).reduce((out, g) => (/^[a-z]$/.test(out[out.length - 1] || "") && /^\d/.test(g[0]) ? [...out.slice(0, -1), out[out.length - 1] + g[0], ...g.slice(1)] : [...out, ...g]), []);
     w = w.slice(0, at);
   }
@@ -83,7 +100,8 @@ export function homeParts(address, zip) {
       w = w.slice(0, j); open = true; break;
     }
   }
-  return { num: w[0], street: w.slice(1).join(" "), unit: unit.join(" "), zip: zipIn(text, zip) || null, open: open && !unit.length, bldg: at > 0 && unit.length === 1 && onlyBuilding(streetLine(text)) };
+  if (!unit.length && new RegExp(`(?:phase|wing|cluster|block|section) ${TOWER_ID}$`).test(w.join(" ")) && w.slice(1, -2).some(isStreetEnd)) open = true; // "Ocean Dr Phase 2": which unit?
+  return { num: w[0], street: w.slice(1).join(" "), unit: unit.join(" "), zip: zipIn(text, zip) || null, open: open && !unit.length, building, bldg: at > 0 && unit.length === 1 && onlyBuilding(streetLine(text)) };
 }
 
 /** Normalized key, or null when the address has no house number or no ZIP (not specific enough). */
@@ -110,7 +128,11 @@ export const homeSlug = (key) => (key ? key.replace(/\s+/g, "-") : null);
  * Dec 23, 2026 (no keyV) left out a unit written after a comma: read again from the address, never rewritten in storage.
  */
 export function reviewHomeKey(r) {
-  if (r.homeKey && r.keyV >= 2) return r.homeKey;
+  if (r.homeKey && r.keyV >= 2) {
+    // (keyV 2, before Dec 24, 2026: "100 ocean dr tower 2 4b 33101" is "100 ocean dr 2 4b 33101" now)
+    if (r.keyV > 2 || !/ (?:tower|twr) /.test(r.homeKey)) return r.homeKey;
+    return homeKey(r.homeKey.slice(0, -6), r.homeKey.slice(-5)) || r.homeKey;
+  }
   const fromAddress = homeKey(r.address, r.postalCode), m = String(r.homeKey || "").match(/^(\d+[a-z]? .+) (\d{5})$/);
   if (!m) return r.homeKey || fromAddress;
   const old = homeKey(m[1], m[2]) || r.homeKey, stem = old.slice(0, -5);

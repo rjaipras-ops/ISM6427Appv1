@@ -9,12 +9,29 @@ const money = (s) => { const m = String(s).match(/\$\s?(\d{1,3}(?:,\d{3})+|\d+)(
 // Fees paid once, at purchase, on top of the price: club joining / initiation / equity membership fees and
 // association capital contributions.
 const FEE = /\b(joining|initiation|initiations|equity|membership|entrance|capital improvement|capital reserve|working capital|transfer)\s+(fee|fees|deposit|contribution|assessment)s?\b|\bcapital contributions?\b|\bmandatory (club |golf |social )?membership\b|\bequity membership\b/i;
-const NO_FEE = /\bno\s+(\w+\s+){0,2}(joining|initiation|equity|membership|entrance|capital contribution|transfer)\b|\b(joining|initiation|membership|entrance) fee (has been |is )?waived\b|\bnon[- ]?mandatory\b/i;
+const NO_FEE = /\bno\s+(\w+\s+){0,2}(joining|initiation|equity|membership|entrance|capital contribution|transfer)\b|\b(joining|initiation|membership|entrance|transfer) fee (has been |is )?waived\b/i, OPTIONAL = /\bnon[- ]?mandatory\b/i;
+/**
+ * The parts of a sentence that say there is no such fee: "No membership fee, but a mandatory $10,000 capital contribution"
+ * says so only up to the comma. "No joining, initiation or transfer fee" goes on: nothing new is said after the comma.
+ */
+function without(s) {
+  const out = [], ends = [...s.matchAll(/[,;](?!\d{3}\b)|\b(?:but|however|although|though|yet|plus)\b|\band\b(?=[^,;]*\$)/gi)].map((m) => ({ at: m.index, word: m[0] }));
+  let from = 0, no = false;
+  for (const { at, word } of [...ends, { at: s.length, word: "" }]) {
+    const part = s.slice(from, at);
+    no = NO_FEE.test(part) || (no && !/\$|\b(?:mandatory|required?|is|are|due|must|will|applies)\b/i.test(part));
+    if (no) out.push([from, at]);
+    if (word && !/^[,;]$/.test(word)) no = false; // "but" starts over
+    from = at + word.length;
+  }
+  return (i) => out.some(([a, b]) => i >= a && i < b);
+}
 // The ones that make the price a poor guide to the cost (club communities): left out of "below area".
 const BIG_FEE = /\b(joining|initiation|equity|entrance)\s+(fee|fees|deposit)\b|\bmandatory (club |golf |social )?membership\b|\bequity membership\b/i;
 
-// "$500 per month", "$12,000/yr", "$1,015 MONTHLY": how many months one payment covers (null: nothing about a period follows).
-const EVERY = /^\s*(?:\/|\(?\s*(?:per|a|each|every|paid|billed|due)\s+)?\s*(semi[- ]?annual(?:ly)?|bi[- ]?annual(?:ly)?|annual(?:ly)?|year(?:ly)?|yr|annum|quarter(?:ly)?|qtr|mo(?:nth(?:ly)?|ntly)?|month(?:s)?)\b/i;
+// "$500 per month", "$12,000/yr", "$1,015 MONTHLY", "$1,250.00, paid quarterly": how many months one payment covers (null:
+// nothing about a period follows). After a comma only words that are about the payment: "$650, annual taxes $2,000" isn't.
+const EVERY = /^\s*(?:,\s*(?=(?:per|paid|payable|billed|due|charged)\b|(?:semi[- ]?annually|bi[- ]?annually|annually|yearly|quarterly|monthly)\s*(?:[.,;)]|$)))?(?:\/|\(?\s*(?:(?:paid|payable|billed|due|charged)\s+)?(?:(?:per|a|each|every)\s+)?)?\s*(semi[- ]?annual(?:ly)?|bi[- ]?annual(?:ly)?|annual(?:ly)?|year(?:ly)?|yr|annum|quarter(?:ly)?|qtr|mo(?:nth(?:ly)?|ntly)?|month(?:s)?)\b/i;
 const months = (w) => (/^(?:semi|bi)/i.test(w) ? 6 : /^(?:annu|y)/i.test(w) ? 12 : /^q/i.test(w) ? 3 : 1);
 const perHowMany = (after) => { const m = String(after).match(EVERY); return m ? { months: months(m[1]), length: m[0].length } : null; };
 // An amount that is something else: the HOA fee, the price, a credit...
@@ -29,9 +46,10 @@ const feeKind = (w) => (/transfer/i.test(w) ? "transfer" : /capital/i.test(w) ? 
 export function upfrontFees(text) {
   const found = [];
   for (const s of sentences(text)) {
-    if (!FEE.test(s) || NO_FEE.test(s)) continue;
-    const terms = [...s.matchAll(new RegExp(FEE.source, "gi"))].map((m) => ({ from: m.index, to: m.index + m[0].length, name: m[0].toLowerCase().replace(/^mandatory /, "").replace(/ (?:fee|deposit|contribution|assessment)s?$/, "") }));
-    const sums = [...s.matchAll(/\$\s?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?\s?(?:k|m)?\b/gi)].map((m) => {
+    if (!FEE.test(s) || OPTIONAL.test(s)) continue;
+    const none = without(s);
+    const terms = [...s.matchAll(new RegExp(FEE.source, "gi"))].filter((m) => !none(m.index)).map((m) => ({ from: m.index, to: m.index + m[0].length, name: m[0].toLowerCase().replace(/^mandatory /, "").replace(/ (?:fee|deposit|contribution|assessment)s?$/, "") }));
+    const sums = [...s.matchAll(/\$\s?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?\s?(?:k|m)?\b/gi)].filter((m) => !none(m.index)).map((m) => {
       const to = m.index + m[0].length, every = perHowMany(s.slice(to));
       return { from: m.index, to: to + (every?.length || 0), amount: money(m[0]), every, other: OTHER_MONEY.test(s.slice(0, m.index).split(/ and |;|, /i).pop()) };
     });
@@ -62,7 +80,7 @@ export function upfrontFees(text) {
   return out.slice(0, 3).map(({ text: t, amount }) => ({ text: t, amount }));
 }
 /** A club joining / initiation / equity fee or mandatory membership (index flag demo.UpfrontFee). */
-export const hasBigUpfrontFee = (text) => sentences(text).some((s) => BIG_FEE.test(s) && !NO_FEE.test(s));
+export const hasBigUpfrontFee = (text) => sentences(text).some((s) => !OPTIONAL.test(s) && [...s.matchAll(new RegExp(BIG_FEE.source, "gi"))].some((m) => !without(s)(m.index)));
 
 // Lot rent: a manufactured home in a rented-lot park, or a home on leased land (land lease condos and houses).
 const LOT = /\b(lot|space|site|park|land|ground)\s+(rent|rental|lease)s?\b|\bland[- ]lease\b|\bleased land\b/i;

@@ -3,7 +3,7 @@ import { refreshCities } from "../lib/seo-cities.mjs";
 
 export default async () => {
   const t = Date.now(), { head, saved } = await refreshCities();
-  console.log(`[cities] ${head.cities.length} cities, ${Date.now() - t} ms${saved ? "" : " (not saved here: another server did, or there were no listings)"}`);
+  console.log(`[cities] ${head ? `${head.cities.length} cities, ` : ""}${Date.now() - t} ms${saved ? "" : " (not saved here: another server did, or there were no listings)"}`);
 };
 
 export const config = { schedule: "37 */3 * * *" };

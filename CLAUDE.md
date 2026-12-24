@@ -43,7 +43,19 @@ own phone before a batch goes live.
 
 ## Pending for the next deploy
 
-Nothing yet.
+The 15 findings of the fifth outside audit (Codex, Dec 24, on 25375ca); tests/audit6-server.test.mjs, tests/audit6.test.mjs:
+- Reviews of a home whose seller hides the address stay on the listing, but the street, unit and address are left out everywhere (API, /reviews/, city pages; visibility.mjs
+  withoutAddress); one written while it's hidden keeps its home privately (`home`, never sent out), so it comes back with the next listing.
+- Buildings and towers ("BLDG-2", "Building: 2", "Tower 1") are kept apart (js/homekey.js). Listing details that find a hidden address or a listing taken off tell every
+  other page at once (visibility.mjs restrict); a page is off the "to clear" list only when Netlify really cleared it.
+- County records: another direction, street type or name with the same number needs the right place on the map (parcels.mjs compareStreets; MATCH_VERSION 6 looks them all up again).
+- Costs: "No membership fee, but a mandatory $10,000 capital contribution" counts the 10,000; "$1,250.00, paid quarterly" is $417 a month. Older details never replace a newer HOA fee (store.js mergeDetails).
+- A late answer to one home's tour request leaves another home's form alone. My tour notes: a voice note that can't be written down yet stays on the device, also after a reload, with "Try now" and "Delete it".
+- Reviews: "I felt unsafe walking home at night, but the pool was great" and "muchos atracos" are held; "door safety sensors" and "break-in resistant windows" aren't.
+- Searches: "no HOA or pool" means neither, "no condos or townhouses", "máximo 2 habitaciones", "2 to 3 bedrooms", "HOA hasta $300 y precio hasta $250k".
+- City and filter pages count without homes just taken off, and close under the minimum. Saved cities have a new part (tally: 19 to 22 MB in all). Tests never reach the network, and run on Node 24.
+- The two small notes under the reviews no longer touch.
+After the deploy: open one city page right away (the saved cities change), then check the smoke test, a refused and a real voice note (the owner), and "[purge]" in the function logs.
 
 Not a site change (already active, no deploy needed): the daily site check on GitHub
 (.github/workflows/site-check.yml) runs the smoke test against itoured.com at 11:23 UTC, opens or updates a

@@ -6,7 +6,7 @@
 // occupant's name. `toParcel(..., { includeOwner: false })` leaves the owner out;
 // the county property-appraiser link (Links.appraiser) shows it on the county's site.
 
-import { homeParts, streetLine } from "../../js/homekey.js";
+import { homeParts } from "../../js/homekey.js";
 
 export const PARCEL_LAYER =
   "https://services9.arcgis.com/Gh9awoU677aKree0/arcgis/rest/services/Florida_Statewide_Cadastral/FeatureServer/0/query";
@@ -163,8 +163,7 @@ const ordinal = (w) => w.replace(/^(\d+)(ST|ND|RD|TH)$/, "$1");
 
 /** Which building an address or a county record names ("BLDG 2", or the 2 of "100 OCEAN DR 2 4B"), or "". */
 function buildingOf(text) {
-  const said = String(text || "").match(/\b(?:bldg|building)\b\.?\s*(?:#|no\.?(?=\s*\d))?\s*([\w-]+)/i)?.[1];
-  const parts = said ? null : (homeParts(text)?.unit || "").split(" ");
+  const home = homeParts(text), said = home?.building, parts = said ? null : (home?.unit || "").split(" ");
   return norm(said || (parts.length > 1 ? parts.slice(0, -1).join("") : "")).replace(/\s/g, "").replace(/^0+/, "");
 }
 const hasUnit = (row) => Boolean(homeParts(fullSitus(row))?.unit);
@@ -188,19 +187,47 @@ export function addressKey(l) {
   }
   const words = street.split(" ");
   const num = /^\d+$/.test(words[0]) ? words.shift() : "";
-  const core = words.map(ordinal).filter((w) => !DIRS.has(w) && !SUFFIX.has(w));
+  const house = words.findIndex((w, i) => i > 0 && /^(?:BLDG|BUILDING|TOWER|TWR)$/.test(w) && words.slice(0, i).some((x) => SUFFIX.has(x))); // "MAIN ST TOWER 2": the street ends there
+  const core = (house > 0 ? words.slice(0, house) : words).map(ordinal).filter((w) => !DIRS.has(w) && !SUFFIX.has(w));
   const kw = core.sort((a, b) => b.length - a.length)[0] || "";
   const unitRaw = (l.UnitNumber || (String(l.StreetAddress).match(/\s(?:#|Unit |Apt |Lot )\s?([\w-]+)$/i) || [])[1] || trailingUnit || "");
   const unit = norm(unitRaw).replace(/\s/g, "").replace(/^#/, "");
   return { num, kw, unit };
 }
 
+// County records shorten street types their own way: "10 AV", "OCEAN BL", "PALM CI".
+const TYPES = { av: "ave", bl: "blvd", bv: "blvd", blv: "blvd", ci: "cir", cr: "cir", crcl: "cir", te: "ter", la: "ln", wy: "way", pky: "pkwy", pkw: "pkwy", pw: "pkwy", hw: "hwy", hy: "hwy", lp: "loop", trce: "trace" };
+const TYPE = new Set(["st", "ave", "dr", "rd", "blvd", "ct", "ln", "pl", "ter", "cir", "pkwy", "hwy", "trl", "sq", "cv", "mnr", "xing", "pt", "plz", "is", "lndg", "rdg", "way", "loop", "run", "path", "pass", "walk", "row", "trace", "bend", "glen", "mews", "causeway"]);
+/** The parts of a street that make it another street: { dirs, name, type } of "100 NW 10th Avenue #4B" are "nw", "10" and "ave". */
+function streetOf(text) {
+  const w = homeParts(text)?.street.split(" ").filter(Boolean) || [], isDir = (x) => DIRS.has(x.toUpperCase());
+  if (!w.length) return null;
+  const dirs = [];
+  while (w.length > 1 && isDir(w[0])) dirs.push(w.shift());
+  while (w.length > 1 && isDir(w.at(-1))) dirs.push(w.pop());
+  const last = TYPES[w.at(-1)] || w.at(-1), type = w.length > 1 && TYPE.has(last) ? last : "";
+  if (type) w.pop();
+  return { dirs: dirs.sort().join(" "), name: w.join("").replace(/^(?:saint|st)(?=[a-z])/, "st"), type };
+}
+/** Two addresses' streets: "same", "partly" (one leaves something out: "10th Ave" and "NW 10th Ave"), "other", or "" when one can't be read. */
+export function compareStreets(one, two) {
+  const a = streetOf(one), b = streetOf(two);
+  if (!a || !b) return "";
+  const other = (k) => a[k] && b[k] && a[k] !== b[k];
+  if (a.name !== b.name || other("dirs") || other("type")) return "other";
+  return a.dirs === b.dirs && a.type === b.type ? "same" : "partly";
+}
+
 export function pickParcel(l, rows) {
-  const { num, kw, unit } = addressKey(l);
-  const cands = rows.filter((r) => {
+  const { num, kw, unit } = addressKey(l), mine = streetOf(l.StreetAddress);
+  const near = rows.filter((r) => {
     const a = norm(r.PHY_ADDR1);
-    return a.startsWith(num + " ") && (!kw || a.split(" ").map(ordinal).includes(kw)) && Number(r.PHY_ZIPCD) === Number(l.PostalCode);
+    if (!a.startsWith(num + " ") || (kw && !a.split(" ").map(ordinal).includes(kw)) || Number(r.PHY_ZIPCD) !== Number(l.PostalCode)) return false;
+    // On a corner, 1000 NW 10th Ave and 1000 NW 10th St are neighbors.
+    const its = streetOf(r.PHY_ADDR1);
+    return !mine || !its || !["dirs", "type"].some((k) => mine[k] && its[k] && mine[k] !== its[k]);
   });
+  const exact = near.filter((r) => compareStreets(l.StreetAddress, r.PHY_ADDR1) === "same"), cands = exact.length ? exact : near;
   if (!cands.length) return { status: "no_match" };
   if (unit) {
     const u = unit.replace(/^0+/, "");
@@ -316,13 +343,16 @@ function sameHouse(listing, row) {
   const b = (norm(row.PHY_ADDR1).match(/^(\d+)/) || [])[1];
   return listing.AddressHidden || !a || !b || a === b;
 }
-/** ...and so does the street. Roads have several names ("Federal Hwy", "US 1"), so when the names differ the parcel must be where the listing is. */
+/**
+ * ...and so does the street: the whole of it, NW 10th Avenue isn't NE 10th Avenue or NW 10th Street. Roads have several
+ * names ("Federal Hwy", "US 1"), so when the streets differ the parcel must be where the listing is. When one of them only
+ * leaves a part out, it must not be somewhere else.
+ */
 async function sameStreet(listing, row, shape) {
-  const street = (t) => new Set(norm(streetLine(String(t || "").replace(/\s(?:#|unit |apt ).*$/i, ""))).split(" ").slice(1).map(ordinal).filter((w) => w && !DIRS.has(w) && !SUFFIX.has(w)));
-  const a = street(listing.StreetAddress), b = street(row.PHY_ADDR1);
-  if (listing.AddressHidden || !a.size || !b.size || [...a].some((w) => b.has(w))) return true;
+  const how = listing.AddressHidden ? "" : compareStreets(listing.StreetAddress, row.PHY_ADDR1);
+  if (!how || how === "same") return true;
   const rings = await shape();
-  return Boolean(rings && shapeFits(rings, listing.Longitude, listing.Latitude));
+  return rings ? shapeFits(rings, listing.Longitude, listing.Latitude) : how === "partly";
 }
 
 /** Where the record shows a unit, it agrees with the listing's (an MLS number can belong to another unit). */

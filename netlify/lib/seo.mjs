@@ -14,7 +14,7 @@ import { addressOf, hasCity } from "../../js/place.js";
 import { slotDay, slotTime } from "../../js/openhouse.js";
 import { readIndex, indexTag, indexReadAt } from "./store.mjs";
 import { reviewsNow, isPublic, reviewHomeKey } from "./reviews.mjs";
-import { listedAs } from "./visibility.mjs";
+import { listedAs, withoutAddress } from "./visibility.mjs";
 import { homeKey, homeSlug, unitUnknown } from "../../js/homekey.js";
 import { tapAnswers } from "../../js/reviewer.js";
 import { hoaOdd } from "../../js/payment.js";
@@ -52,9 +52,10 @@ export async function publishedReviews() {
   const { rows, homes, off } = await reviewsNow();
   const byListing = new Map(), byHome = new Map();
   const push = (m, k, r) => (m.get(k) || m.set(k, []).get(k)).push(r);
-  for (const r of rows) {
-    if (!isPublic(r, homes, off)) continue;
-    const hk = reviewHomeKey(r), on = new Set([r.listingId, ...listedAs(r, homes)]);
+  for (const full of rows) {
+    if (!isPublic(full, homes, off)) continue;
+    const r = withoutAddress(full, homes); // (its home's page is gone too while the seller hides the address)
+    const hk = reviewHomeKey(r), on = new Set([r.listingId, ...listedAs(full, homes)]);
     for (const id of on) push(byListing, id, { ...r, on });
     if (hk) push(byHome, hk, { ...r, on });
   }
@@ -65,7 +66,8 @@ export async function publishedReviews() {
 export function reviewsForListing(l, { byListing, byHome }) {
   if (l.CommentsOff) return []; // the seller said no to reviews on this listing
   const hk = homeOfListing(l);
-  return (hk && byHome.get(hk)) || byListing.get(l.ListingKey) || [];
+  const home = (hk && byHome.get(hk)) || [], own = byListing.get(l.ListingKey) || [], more = own.filter((r) => !home.some((x) => x.id === r.id));
+  return more.length ? [...home, ...more].sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt))) : home;
 }
 /** The home of a listing, when its address is shown and says which home it is (js/homekey.js). */
 const homeOfListing = (l) => (l.AddressHidden || unitUnknown(l.PropertyType, l.Address) ? null : homeKey(l.Address, l.PostalCode));

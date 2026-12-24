@@ -14,7 +14,7 @@ export default async (req) => {
     const { rows, homes, off } = await reviewsNow();
     const emails = {};
     await Promise.all([...new Set(rows.map((r) => r.userId))].map(async (id) => { emails[id] = (await getJSON(`users/${id}`))?.email || null; }));
-    const out = rows.map(({ helpfulBy, ...r }) => ({
+    const out = rows.map(({ helpfulBy, home, ...r }) => ({
       ...r, status: statusOf(r), shown: isPublic(r, homes, off), heldFor: heldBack(r, homes), reviewerEmail: emails[r.userId] || null,
       reports: (r.reports || []).map((x) => ({ reason: REPORT_REASONS[x.reason] || x.reason, note: x.note, at: x.at })),
     })).sort((a, b) => b.createdAt.localeCompare(a.createdAt));

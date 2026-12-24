@@ -8,7 +8,8 @@ const dir = process.env.IDX_CACHE_DIR = mkdtempSync(join(tmpdir(), "audit3-"));
 for (const k of ["GROQ_API_BASE", "GEMINI_API_BASE", "GEMINI_MODEL", "REASONER_GEMINI_KEY", "GEMINI_API_KEY_2", "REASONER_GROQ_REQUESTS"]) delete process.env[k];
 Object.assign(process.env, { GEMINI_API_KEY: "g", GROQ_API_KEY: "k", URL: "https://itoured.com", VOICE_DAILY_LIMIT: "1" });
 const S = await import("../netlify/lib/store.mjs");
-const { recordHomeKey, streetOf, normalizeListing } = await import("../netlify/lib/normalize.mjs");
+const { streetOf, normalizeListing } = await import("../netlify/lib/normalize.mjs");
+const { homeKey } = await import("../js/homekey.js");
 const { unitUnknown } = await import("../js/homekey.js");
 const { parseSearch } = await import("../js/nlsearch.js");
 const { setCities, placeMatches } = await import("../js/filters.js");
@@ -19,12 +20,13 @@ const { reasonWithTools } = await import("../netlify/lib/reasoner.mjs");
 const { transcribe } = await import("../netlify/lib/voice.mjs");
 const { takePlace } = await import("../netlify/lib/limits.mjs");
 const { purgePages } = await import("../netlify/lib/purge.mjs");
+const page = (await import("../netlify/functions/seo-city.mjs")).default;
 const realFetch = globalThis.fetch;
 after(() => { globalThis.fetch = realFetch; });
 const gemini = (out) => new Response(JSON.stringify({ candidates: [{ finishReason: "STOP", content: { parts: [{ text: JSON.stringify(out) }] } }] }));
 
 test("1. building in the address, unit in its own field: every unit is a home of its own", () => {
-  const rec = (UnparsedAddress, UnitNumber) => ({ UnparsedAddress, UnitNumber, PropertySubType: "Condominium", City: "Miami", PostalCode: "33101" }), key = (...a) => recordHomeKey(rec(...a));
+  const rec = (UnparsedAddress, UnitNumber) => ({ UnparsedAddress, UnitNumber, PropertySubType: "Condominium", City: "Miami", PostalCode: "33101" }), key = (...a) => homeKey(`${streetOf(rec(...a))}, Miami, FL 33101`, "33101");
   assert.equal(key("100 Ocean Drive, Bldg 2, Miami, FL 33101", "4B"), "100 ocean dr 2 4b 33101");
   assert.equal(key("100 Ocean Drive, Bldg 2, Miami, FL 33101", "5B"), "100 ocean dr 2 5b 33101");
   for (const [a, u] of [["100 Ocean Dr Building 2", "Unit 4B"], ["100 Ocean Dr Bldg 2", "2-4B"], ["100 Ocean Dr Bldg 2 Unit 4B", "4B"], ["100 Ocean Dr, Bldg 2, Apt 4-B", "4B"], ["100 Ocean Dr 2 4B", "4B"]]) assert.equal(key(a, u), "100 ocean dr 2 4b 33101", a);
@@ -35,7 +37,6 @@ test("1. building in the address, unit in its own field: every unit is a home of
   assert.equal(unitUnknown("Condo", "100 Ocean Dr Bldg 2 #4B, Miami, FL 33101"), false);
 });
 
-const page = (await import("../netlify/functions/seo-city.mjs")).default;
 const city = async (p) => { const r = await page(new Request(`https://itoured.com${p}`)); return { status: r.status, tag: r.headers.get("Netlify-Cache-Tag"), html: await r.text() }; };
 const home = (k, o = {}) => toRow(normalizeListing({ ListingKey: k, ListingId: k, City: "Stuart", CountyOrParish: "Martin", PostalCode: "34994", StateOrProvince: "FL", UnparsedAddress: `${k} Main St, Stuart, FL 34994`, Latitude: 27.2, Longitude: -80.25,
   PropertyType: "Residential", PropertySubType: "Single Family Residence", StandardStatus: "Active", ListPrice: 300000, OriginalListPrice: 340000, BedroomsTotal: 3, BathroomsTotalInteger: 2, LivingArea: 1500, ListOfficeName: "Office", ModificationTimestamp: "2026-12-01T00:00:00Z", ...o }));

@@ -1,6 +1,6 @@
 // The fourth outside audit (Dec 24, 2026): the findings about money, matching, notes, searches and counts. (Pages and the
 // sync: tests/audit5-pages.test.mjs.) A stand-in answers for the county map layer, Groq and the email service.
-import { test, after } from "node:test";
+import { test, afterEach } from "node:test";
 import assert from "node:assert/strict";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -15,7 +15,13 @@ const { toRow } = await import("../netlify/lib/index-format.mjs");
 const { parseSearch, routeSearch } = await import("../js/nlsearch.js");
 const { aboutPeople, suggest } = await import("../js/noteideas.js");
 const { screen } = await import("../netlify/lib/moderation.mjs");
-const real = globalThis.fetch, now = Date.now; after(() => { globalThis.fetch = real; Date.now = now; });
+const P = await import("../netlify/lib/parcels.mjs");
+const { clipSender } = await import("../js/clips.js");
+// Everything is imported before the first test: Node may start the tests while a file is still waiting for an import, and end
+// them (after) in between. Each test gets its own stand-in, and nothing here may reach the network.
+const now = Date.now, offline = async (u) => { throw new Error(`no network in tests: ${u}`); };
+globalThis.fetch = offline;
+afterEach(() => { globalThis.fetch = offline; Date.now = now; });
 
 /* ---------- 5 and 7: buildings, units and parcels ---------- */
 test("5. the same unit number in one building is one home, however the building is written", () => {
@@ -26,7 +32,6 @@ test("5. the same unit number in one building is one home, however the building 
     assert.notEqual(homeKey(l("4B"), "33139"), homeKey(l("5B"), "33139"), b); assert.equal(homeKey(l("4B"), "33139"), homeKey(at("4B")), b);
   }
 });
-const P = await import("../netlify/lib/parcels.mjs");
 const row = (id, addr, unit = "", o = {}) => ({ CO_NO: 23, PARCEL_ID: id, PHY_ADDR1: addr, PHY_ADDR2: unit, PHY_CITY: "MIAMI", PHY_ZIPCD: 33139, ...o });
 const place = { County: "Miami-Dade", PostalCode: "33139", Longitude: -80.1, Latitude: 25.7, StreetAddress: "100 Ocean Dr" };
 test("7. a parcel is the listing's own, or there is none", () => {
@@ -81,7 +86,6 @@ test("12. the middle price of an even number of homes is between the two in the 
 });
 
 /* ---------- 13, 14 and 17: voice notes ---------- */
-const { clipSender } = await import("../js/clips.js");
 test("13, 14. the same words in two rooms are both kept; and one recording is written down and added once, whatever happens", async () => {
   const mk = (id, room) => ({ id, who: "ann", home: { id: "H" }, room, at: 1, ms: 1000, type: "audio/webm", data: new ArrayBuffer(4) });
   const world = (clips, o = {}) => { const w = { clips, note: [], calls: 0, said: new Set(), me: "ann", stuck: false, taken: new Set(), ...o };

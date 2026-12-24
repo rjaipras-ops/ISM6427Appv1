@@ -120,6 +120,7 @@ const SHARDS = 64, CITIES_MAX_AGE = 3.9 * 3600e3; // (and 8 hours at the edge, s
 const shardOf = (slug) => { let h = 0; for (const c of slug) h = (h * 31 + c.charCodeAt(0)) % 9973; return h % SHARDS; };
 const byChange = (a, b) => String(b.ModificationTimestamp || "").localeCompare(String(a.ModificationTimestamp || ""));
 
+const pageBit = (s) => 1 << Object.keys(FILTER_PAGES).indexOf(s);
 /** Works out every city: { head, shards }, as saved. */
 async function buildCities() {
   const [cities, index, reviews, st] = [await cityData(), await readIndex(), await publishedReviews(), await getState().catch(() => null)];
@@ -134,10 +135,13 @@ async function buildCities() {
     const pages = Object.fromEntries(Object.entries(c.pages).map(([s, found]) => [s, { n: found.length, mid: median(found.map((l) => l.ListPrice)),
       list: keep((FILTER_PAGES[s].sort ? found : [...found].sort(byChange)).slice(0, CITY_PAGE_LISTINGS)) }]));
     // Every open house's times and price, so a page can count the ones still to come when it's made.
-    const opens = c.homes.filter((l) => l.demo.OpenHouse).map((l) => [l.demo.OpenHouse, l.ListPrice, l.NoPin ? 1 : 0]);
+    const opens = c.homes.filter((l) => l.demo.OpenHouse).map((l) => [l.demo.OpenHouse, l.ListPrice, l.NoPin ? 1 : 0, l.ListingKey]);
+    // Every home of the city, small: [price, type, the pages it's on, cut]. One that leaves the site is taken off the counts too.
+    const tally = Object.fromEntries(c.all.map((l) => [l.ListingKey, [l.ListPrice, l.PropertyType || "", 0, l.PropertyType !== "Land" && l.demo.PriceReduced ? 1 : 0]]));
+    for (const [s, found] of Object.entries(c.pages)) for (const l of found) tally[l.ListingKey][2] |= pageBit(s);
     const about = { slug: c.slug, name: c.name, county: c.county, homes: c.homes.length };
     head.cities.push({ ...about, pages: Object.keys(pages) });
-    shards[shardOf(c.slug)].cities[c.slug] = { ...about, all: c.all.length, types, stats: c.stats, opens, pages, reviewed: keep(reviewed),
+    shards[shardOf(c.slug)].cities[c.slug] = { ...about, all: c.all.length, types, stats: c.stats, opens, tally, pages, reviewed: keep(reviewed),
       newest: keep(c.all.filter((l) => !has.has(l)).sort(byChange).slice(0, CITY_PAGE_LISTINGS)), rows: homes };
   }
   return { head, shards };
@@ -165,10 +169,7 @@ async function refreshOnce() {
     for (const stop = Date.now() + WAIT_MS; Date.now() < stop;) {
       await new Promise((r) => setTimeout(r, 400));
       const now = await pointer();
-      if (now && now.at > before && recent(now)) {
-        const [head, ...shards] = await Promise.all(["index", ...Array(SHARDS).keys()].map((k) => getJSON(`cities/${now.slot}/${k}`)));
-        if ([head, ...shards].every((d) => d?.at === now.at)) return { head, shards, saved: false };
-      }
+      if (now && now.at > before && recent(now)) return { saved: false }; // (saved by the other one: the caller reads the one part it needs)
     }
     return { ...(await buildCities()), saved: false }; // the other one didn't finish: for this page only
   }
@@ -184,26 +185,44 @@ async function refreshOnce() {
   } finally { if (lease) await updateJSON(LEASE, (l) => (l?.by === mine ? { by: null, until: 0 } : undefined)).catch(() => {}); }
 }
 let building = null;
-/** Works out and saves every city. Returns { head, shards, saved }. */
+/** Works out and saves every city. Returns { head, shards, saved }, or only { saved: false } when another server just did it. */
 export const refreshCities = () => (building ||= refreshOnce().finally(() => { building = null; }));
-const cityHead = async () => (await savedPart("index")) || (await refreshCities()).head;
+async function cityPart(part) {
+  const saved = await savedPart(part);
+  if (saved) return saved;
+  const pick = (b) => (part === "index" ? b.head : b.shards[part]), b = await refreshCities();
+  return b.head ? pick(b) : (await savedPart(part)) || pick(await buildCities());
+}
+const cityHead = () => cityPart("index");
 /** One city, ready to show, or null (unknown, or too few homes). */
 async function cityOf(slug) {
-  const i = shardOf(slug), shard = (await savedPart(i)) || (await refreshCities()).shards[i];
+  const shard = await cityPart(shardOf(slug));
   const c = Object.hasOwn(shard.cities, slug) ? shard.cities[slug] : null;
   if (!c) return null;
+  // A home that has left the site since then, or whose seller stopped showing its address, isn't shown or counted. Asked last
+  // of all, after everything else was read, so what happened meanwhile counts too.
+  const held = await heldFromPages(shard.from), tally = Object.entries(c.tally || {}), left = tally.filter(([id]) => !held.has(id)).map(([, x]) => x);
+  let now = c;
+  if (left.length < tally.length) {
+    if (left.length < MIN_CITY_LISTINGS) return null;
+    const homes = left.filter(([, type]) => type !== "Land"), types = {}, prices = homes.map(([price]) => price);
+    if (!homes.length) return null;
+    for (const [, type] of homes) types[type] = (types[type] || 0) + 1;
+    now = { ...c, all: left.length, homes: homes.length, types, pages: {}, stats: { ...c.stats, median: median(prices), min: Math.min(...prices), max: Math.max(...prices), cuts: homes.filter((x) => x[3]).length } };
+    for (const [s, p] of Object.entries(c.pages)) {
+      const on = left.filter((x) => x[2] & pageBit(s));
+      if (on.length >= MIN_FILTER_LISTINGS) now.pages[s] = { ...p, n: on.length, mid: median(on.map(([price]) => price)) };
+    }
+  }
   // Open houses end: the ones still to come are counted now, and with fewer than 10 there is no page of them.
-  const opens = c.opens.filter(([oh]) => openThisWeek(oh)), onMap = opens.filter(([, , noPin]) => !noPin), pages = { ...c.pages };
+  const opens = (c.opens || []).filter(([oh, , , id]) => openThisWeek(oh) && !held.has(id)), onMap = opens.filter(([, , noPin]) => !noPin), pages = { ...now.pages };
   if (onMap.length < MIN_FILTER_LISTINGS) delete pages["open-houses"];
   else if (pages["open-houses"]) pages["open-houses"] = { ...pages["open-houses"], n: onMap.length, mid: median(onMap.map(([, price]) => price)) };
-  // Nor is a home that has left the site since then, or whose seller stopped showing its address. Asked last of all, after
-  // everything else was read, so what happened meanwhile counts too.
-  const held = await heldFromPages(shard.from);
   const made = new Map(), list = (keys) => keys.filter((k) => !held.has(k)).map((k) => {
     if (!made.has(k)) { const [row, open] = c.rows[k], l = rowToListing(k, row); l.ListingId ||= l.ListingKey; l.demo.OpenHouse = open || null; made.set(k, l); }
     return made.get(k);
   });
-  return { ...c, pages, stats: { ...c.stats, open: opens.length }, asOf: shard.asOf, reviewed: list(c.reviewed), newest: () => list(c.newest), listOf: (f) => list(c.pages[f].list) };
+  return { ...now, pages, stats: { ...now.stats, open: opens.length }, asOf: shard.asOf, reviewed: list(c.reviewed), newest: () => list(c.newest), listOf: (f) => list(c.pages[f].list) };
 }
 
 /** Every address of these pages, for the sitemap. */

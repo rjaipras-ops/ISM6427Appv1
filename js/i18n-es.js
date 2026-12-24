@@ -84,7 +84,8 @@ export const ES = {
   "Finish tour": "Terminar la visita",
   "Still in the home?": "¿Sigue en la casa?",
   "Talk as you walk": "Hable mientras recorre",
-  "Some of what you said is still on this phone. It's added here when it's written down.": "Parte de lo que dijo sigue en este teléfono. Se agregará aquí cuando esté escrito.",
+  "This device can't keep recordings. Leave this page open until your words show up.": "Este dispositivo no puede guardar grabaciones. Deje esta página abierta hasta que aparezcan sus palabras.",
+  "Some of what you said is still on this device. It's added here when it's written down.": "Parte de lo que dijo sigue en este dispositivo. Se agregará aquí cuando esté escrito.",
   "Turn into a tour review": "Convertir en reseña de visita",
   "Sign in once and your tour notes are kept on your account.": "Entre una vez y las notas de su visita se guardan en su cuenta.",
   "Voice notes are busy right now. Try again in a minute.": "Las notas de voz están ocupadas ahora. Reintente en un minuto.",
@@ -92,7 +93,9 @@ export const ES = {
   "Record a voice note": "Grabar una nota de voz",
   "Stop": "Detener",
   "Writing down what you said…": "Escribiendo lo que dijo…",
-  "Try again with the same recording": "Reintentar con la misma grabación",
+  "Try now": "Intentar ahora",
+  "Delete it": "Borrarla",
+  "Delete what you recorded for this home and isn't written down yet?": "¿Borrar lo que grabó para esta casa y todavía no está escrito?",
   "Record your own thoughts after the tour, not other people. Up to 90 seconds.": "Grabe sus propias impresiones después de la visita, no a otras personas. Hasta 90 segundos.",
   "Groq, an AI service, turns it into text. iToured doesn't keep the recording.": "Groq, un servicio de IA, la convierte en texto. iToured no guarda la grabación.",
   "Tip: tap the microphone on your keyboard to talk instead of typing.": "Consejo: toque el micrófono de su teclado para hablar en vez de escribir.",
@@ -104,7 +107,7 @@ export const ES = {
   "That was too short. Tap, talk, then tap Stop.": "Fue muy corto. Toque, hable y luego toque Detener.",
   "Added. Check the words and fix anything that's wrong.": "Agregado. Revise el texto y corrija lo que esté mal.",
   "Voice note added to My tours": "Nota de voz agregada a Mis visitas",
-  "Your voice note wasn't added. Open the home's notes to try again.": "Su nota de voz no se agregó. Abra las notas de la casa para reintentar.",
+  "Your voice note is kept on this device. We'll write it down when we can.": "Su nota de voz está guardada en este dispositivo. La escribiremos cuando podamos.",
   "No connection. Your recording is still here: try again when you're back online.": "Sin conexión. Su grabación sigue aquí: reintente cuando vuelva la conexión.",
   "Couldn't turn that into text. Please try again.": "No se pudo convertir en texto. Inténtelo de nuevo.",
   "We didn't hear any words. Hold the phone closer and try again.": "No se oyeron palabras. Acerque el teléfono e inténtelo de nuevo.",
@@ -492,6 +495,8 @@ export const ES = {
   "If you're referred to another agent, LoKation may receive a referral fee. It doesn't change what you pay.":
     "Si se le refiere a otro agente, LoKation puede recibir una comisión por referido. Eso no cambia lo que usted paga.",
   "Thanks! A local agent will be in touch soon.": "¡Gracias! Un agente local se comunicará con usted pronto.",
+  "Your earlier tour request didn't send. Please ask again from that home's page.": "Su solicitud de visita anterior no se envió. Pídala otra vez desde la página de esa casa.",
+  "Your earlier message didn't send. Please try again.": "Su mensaje anterior no se envió. Inténtelo de nuevo.",
 
   // Look up, saved, misc
   "Look up any home": "Busque cualquier casa", "Find a home": "Buscar una casa", "e.g. 523 Jackson Ave, Greenacres": "p. ej. 523 Jackson Ave, Greenacres",

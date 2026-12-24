@@ -450,7 +450,7 @@ export function getReviewsByUser(userId) {
 // so a listing also counts reviews of the same home from earlier listings / "Look up a home".
 export function getReviewSummaries(listings = []) {
   const out = {};
-  const byHome = {};
+  const byHome = {}, homeRows = {}, own = new Map(); // own: listing id -> its reviews
   const add = (s, r) => {
     s.count += 1;
     for (const [k, o] of Object.entries(r.observations || {})) if (o.level === "some" || o.level === "significant") s.concerns[k] = (s.concerns[k] || 0) + 1;
@@ -461,21 +461,23 @@ export function getReviewSummaries(listings = []) {
       const c = (s.cats[key] ||= { sum: 0, n: 0 });
       c.sum += r.ratings[key]; c.n += 1;
     }
+    return s;
   };
   const blank = () => ({ count: 0, sum: 0, cats: {}, concerns: {}, positives: {} });
   for (const r of allReviews()) {
     if (!isPublic(r)) continue;
-    for (const id of new Set([r.listingId, ...(r.onListings || [])])) add((out[id] ||= blank()), r); // (onListings: the same home listed again, known by its parcel)
+    for (const id of new Set([r.listingId, ...(r.onListings || [])])) { add((out[id] ||= blank()), r); (own.get(id) || own.set(id, []).get(id)).push(r); } // (onListings: the same home listed again, known by its parcel)
     const hk = reviewHomeKey(r);
-    if (hk) add((byHome[hk] ||= blank()), r);
+    if (hk) { add((byHome[hk] ||= blank()), r); (homeRows[hk] ||= []).push(r); }
   }
   // Give each current listing the summary for its whole home (only ZIPs with reviews are checked).
   const zips = new Set(Object.keys(byHome).map((k) => k.slice(-5)));
   if (zips.size) {
     for (const l of listings) {
       if (l.CommentsOff || !zips.has(String(l.PostalCode || "").slice(0, 5))) continue;
-      const home = byHome[homeKeyOf(l)];
-      if (home && home.count > (out[l.ListingId]?.count || 0)) out[l.ListingId] = home;
+      const home = byHome[homeKeyOf(l)], more = own.get(l.ListingId)?.filter((r) => reviewHomeKey(r) !== homeKeyOf(l));
+      if (!home) continue;
+      out[l.ListingId] = more?.length ? more.reduce((s, r) => add(s, r), homeRows[homeKeyOf(l)].reduce((s, r) => add(s, r), blank())) : home; // (some reviews are known only by listing)
     }
   }
   // The seller said no to reviews on these listings (MLS opt-out): no rating anywhere for them.
@@ -988,6 +990,26 @@ export function detailsOutdated(details, row) {
   const differ = (k) => Boolean(details[k]) !== Boolean(row[k]);
   return now > was || (row.AddressHidden && !details.AddressHidden) || (row.CommentsOff && !details.CommentsOff)
     || (now === was && (details.ListPrice !== row.ListPrice || differ("AddressHidden") || differ("CommentsOff")));
+}
+
+/**
+ * Puts a home's full details (and county record) on its row, keeping what the site itself added for the filters. When the
+ * details are the older of the two (the server had a saved copy), everything the row says stays: price, HOA fee, lot rent,
+ * hidden address. The details only add what the row doesn't have.
+ */
+export function mergeDetails(l, fields, parcel) {
+  const had = l.demo || {}, row = {};
+  if (detailsOutdated(fields, l)) {
+    for (const [k, v] of Object.entries(l)) if (v !== undefined && k !== "demo") row[k] = v;
+    if (l.AddressHidden) for (const k of ["UnparsedAddress", "UnitNumber"]) row[k] = l[k];
+    row.demo = had;
+  }
+  Object.assign(l, fields, row, { Parcel: l.AddressHidden || fields?.AddressHidden ? null : parcel ?? l.Parcel });
+  if (fields?.demo) {
+    l.demo = { ...had, ...fields.demo, ...(had.FloodZoneFema ? { FloodZone: had.FloodZone, FloodZoneFema: had.FloodZoneFema } : {}) };
+    if (row.demo) for (const [k, v] of Object.entries(had)) if (v !== undefined && !(v === null && k === "PublicRemarks")) l.demo[k] = v; // (the row never has the description)
+  }
+  return l;
 }
 
 /** Public parcel records for an MLS listing: { status, parcel }. */
