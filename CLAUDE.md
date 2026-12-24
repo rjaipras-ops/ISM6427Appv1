@@ -43,6 +43,16 @@ own phone before a batch goes live.
 
 ## Pending for the next deploy
 
+Nothing yet.
+
+Not a site change (already active, no deploy needed): the daily site check on GitHub
+(.github/workflows/site-check.yml) runs the smoke test against itoured.com at 11:23 UTC, opens or updates a
+"Site check failed" issue (mentioning the owner) when anything fails and closes it when the site passes again.
+
+Held back by the owner (Dec 10): the rental income filter (reported rent and gross yield; must now use index schema 12, since 11 is the description costs),
+commit 7569754, pending the owner's IDX research. See knowledge/idx-compliance-expert/open-questions.md.
+
+(Last deploy, Dec 24 2026, fifth:
 1. Near me (owner, Dec 24: "Build Near me and batch it"; then "it seems to rely on the user knowing to type near me"): a "Near me" button always in sight in the
    search box (hidden while typing), "Use my location" first in the search box's list, and "near me" / "within 2 miles of me" / "cerca de mí"
    typed in the box (js/nlsearch.js nearMe; never sent to the AI). Homes within 5 miles (1, 2, 5, 10, 25), nearest first, distance on each card, blue dot and circle on
@@ -58,15 +68,7 @@ own phone before a batch goes live.
      names a place. "Days on market under 7" was read as a $7,000 price; "5 miles from Boca Raton" as a street address; "half a million" is read without AI.
    - Condos and townhouses with more than 6 garage spaces (56, one says 909) are left out of garage searches and get a "Check with the listing agent" note (js/filters.js garageOdd).
    - The address is the main heading (h1) of listing pages inside the app, for screen readers. Looks the same.
-
-Not a site change (already active, no deploy needed): the daily site check on GitHub
-(.github/workflows/site-check.yml) runs the smoke test against itoured.com at 11:23 UTC, opens or updates a
-"Site check failed" issue (mentioning the owner) when anything fails and closes it when the site passes again.
-
-Held back by the owner (Dec 10): the rental income filter (reported rent and gross yield; must now use index schema 12, since 11 is the description costs),
-commit 7569754, pending the owner's IDX research. See knowledge/idx-compliance-expert/open-questions.md.
-
-(Last deploy, Dec 24 2026, fourth:
+Before that, Dec 24 2026, fourth:
 The 15 findings of the fifth outside audit (Codex, Dec 24, on 25375ca); tests/audit6-server.test.mjs, tests/audit6.test.mjs:
 - Reviews of a home whose seller hides the address stay on the listing, but the street, unit and address are left out everywhere (API, /reviews/, city pages; visibility.mjs
   withoutAddress); one written while it's hidden keeps its home privately (`home`, never sent out), so it comes back with the next listing.
@@ -356,6 +358,7 @@ Deploy log (billing period from Dec 12, 2026):
 - Dec 24 2026, second (city pages fast on a cold server, the 16 findings of the third code audit)
 - Dec 24 2026, third (own audit, the 24 findings of the fourth code audit)
 - Dec 24 2026, fourth (the 15 findings of the fifth code audit)
+- Dec 24 2026, fifth (Near me, map pins that match the search, searches made while the page loads, own audit)
 
 Previous period (to Dec 11): Nov 25, Nov 26, Nov 27, Dec 3 (x2), Dec 9 (x2), Dec 10 (x3), Dec 11 (x2).
 
