@@ -4,9 +4,9 @@ import { renderCityIndex, renderCityPage, renderCityFilterPage } from "../lib/se
 
 export default async (req) => {
   const u = new URL(req.url);
-  // Kept 6 hours, and at most 6 more while a new one is made: MLS data on a page may be 12 hours old at most, and
-  // search engines read hundreds of these a day.
-  const headers = { ...PAGE_HEADERS, "Cache-Control": "public, max-age=1800", "Netlify-CDN-Cache-Control": "public, durable, s-maxage=21600, stale-while-revalidate=21600" };
+  // Kept 4 hours, and at most 4 more while a new one is made; the cities are worked out every 3 hours: MLS data on a
+  // page may be 12 hours old at most, and search engines read hundreds of these a day.
+  const headers = { ...PAGE_HEADERS, "Cache-Control": "public, max-age=1800", "Netlify-CDN-Cache-Control": "public, durable, s-maxage=14400, stale-while-revalidate=14400" };
   const m = u.pathname.match(/^(\/es)?\/fl(?:\/([a-z0-9-]+)(?:\/([a-z0-9-]+))?)?\/?$/);
   if (!m) return new Response("Not found", { status: 404 });
   if (u.pathname.endsWith("/")) return Response.redirect(new URL(u.pathname.replace(/\/+$/, ""), u.origin).toString(), 301);

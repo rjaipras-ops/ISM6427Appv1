@@ -3,8 +3,8 @@
 // Every number is counted from the listings and the public data the site already has. A filter page exists only where
 // the city has enough matching homes and, for flood zones and busy roads, where most of its homes have been checked.
 // Not translated, as on the rest of the site: listing text, office names, addresses and the BeachesMLS notice.
-import { indexTag, getState } from "./store.mjs";
-import { esc, money, slugify, siteUrl, listingPath, contentPage, publishedReviews, reviewsForListing, avgRating, cityGroups } from "./seo.mjs";
+import { indexTag, getState, readIndex, getJSON, setJSON } from "./store.mjs";
+import { esc, money, slugify, siteUrl, listingPath, contentPage, publishedReviews, reviewsForListing, avgRating, cityGroups, rowToListing } from "./seo.mjs";
 import { defaults, matches, cutPct, applyFlood, applyPlaces, setPhraseKeys, PHRASE_FILTERS } from "../../js/filters.js";
 import { openHouseFrom, openThisWeek, slotDay, slotTime } from "../../js/openhouse.js";
 import { savedOpenHouses } from "./openhouses.mjs";
@@ -107,12 +107,61 @@ async function cityData() {
   memo = { tag, at: Date.now(), cities };
   return cities;
 }
-const listed = (c) => c && c.all.length >= MIN_CITY_LISTINGS && c.homes.length > 0;
+
+/* ---------------- worked out every 3 hours, and saved small ---------------- */
+// Working out every city takes a new server copy about 12 seconds (the whole listings file, 24 MB). So the scheduled
+// function (cities-scheduled.mjs) does it every 3 hours and saves what the pages show: "cities/index" (names and counts)
+// and "cities/<0-63>" (each city's numbers and the listings on its pages, as rows of the listings file). A page reads one
+// of those. Without them, or when they're too old, the page works it out itself and saves it for the next one.
+const SHARDS = 64, CITIES_MAX_AGE = 3.9 * 3600e3; // (and 8 hours at the edge, seo-city.mjs: MLS data at most 12 hours old)
+const shardOf = (slug) => { let h = 0; for (const c of slug) h = (h * 31 + c.charCodeAt(0)) % 9973; return h % SHARDS; };
+const byChange = (a, b) => String(b.ModificationTimestamp || "").localeCompare(String(a.ModificationTimestamp || ""));
+
+/** Works out every city: { head, shards }, as saved. */
+async function buildCities() {
+  const [cities, index, reviews, st] = [await cityData(), await readIndex(), await publishedReviews(), await getState().catch(() => null)];
+  const head = { at: Date.now(), asOf: st?.lastSyncTimestamp || null, cities: [] }, shards = Array.from({ length: SHARDS }, () => ({ at: head.at, asOf: head.asOf, cities: {} }));
+  for (const c of cities.values()) {
+    if (c.all.length < MIN_CITY_LISTINGS || !c.homes.length) continue;
+    const homes = {}, keep = (list) => list.filter((l) => index[l.ListingKey]).map((l) => { homes[l.ListingKey] ||= l.demo.OpenHouse ? [index[l.ListingKey], l.demo.OpenHouse] : [index[l.ListingKey]]; return l.ListingKey; });
+    const reviewed = c.all.filter((l) => reviewsForListing(l, reviews).length), has = new Set(reviewed), types = {};
+    for (const l of c.homes) types[l.PropertyType || ""] = (types[l.PropertyType || ""] || 0) + 1;
+    const pages = Object.fromEntries(Object.entries(c.pages).map(([s, found]) => [s, { n: found.length, mid: median(found.map((l) => l.ListPrice)),
+      list: keep((FILTER_PAGES[s].sort ? found : [...found].sort(byChange)).slice(0, CITY_PAGE_LISTINGS)) }]));
+    const about = { slug: c.slug, name: c.name, county: c.county, homes: c.homes.length };
+    head.cities.push({ ...about, pages: Object.keys(pages) });
+    shards[shardOf(c.slug)].cities[c.slug] = { ...about, all: c.all.length, types, stats: c.stats, pages, reviewed: keep(reviewed),
+      newest: keep(c.all.filter((l) => !has.has(l)).sort(byChange).slice(0, CITY_PAGE_LISTINGS)), rows: homes };
+  }
+  return { head, shards };
+}
+let building = null;
+/** Works out and saves every city. Returns { head, shards }. */
+export const refreshCities = () => (building ||= (async () => {
+  const b = await buildCities();
+  if (!b.head.cities.length) return b; // the listings can't be read: keep what's saved
+  await Promise.all(b.shards.map((s, i) => setJSON(`cities/${i}`, s)));
+  await setJSON("cities/index", b.head);
+  return b;
+})().finally(() => { building = null; }));
+const recent = (d) => (d && Date.now() - d.at < CITIES_MAX_AGE ? d : null);
+const cityHead = async () => recent(await getJSON("cities/index").catch(() => null)) || (await refreshCities()).head;
+/** One city, ready to show, or null (unknown, or too few homes). */
+async function cityOf(slug) {
+  const i = shardOf(slug), shard = recent(await getJSON(`cities/${i}`).catch(() => null)) || (await refreshCities()).shards[i];
+  const c = Object.hasOwn(shard.cities, slug) ? shard.cities[slug] : null;
+  if (!c) return null;
+  const made = new Map(), list = (keys) => keys.map((k) => {
+    if (!made.has(k)) { const [row, open] = c.rows[k], l = rowToListing(k, row); l.ListingId ||= l.ListingKey; l.demo.OpenHouse = open || null; made.set(k, l); }
+    return made.get(k);
+  });
+  return { ...c, asOf: shard.asOf, reviewed: list(c.reviewed), newest: () => list(c.newest), listOf: (f) => list(c.pages[f].list) };
+}
 
 /** Every address of these pages, for the sitemap. */
 export async function cityUrls() {
   const out = ["/fl", "/es/fl"];
-  for (const c of (await cityData()).values()) if (listed(c)) for (const p of ["", ...Object.keys(c.pages).map((s) => `/${s}`)]) out.push(`/fl/${c.slug}${p}`, `/es/fl/${c.slug}${p}`);
+  for (const c of (await cityHead()).cities) for (const p of ["", ...c.pages.map((s) => `/${s}`)]) out.push(`/fl/${c.slug}${p}`, `/es/fl/${c.slug}${p}`);
   return out;
 }
 
@@ -136,24 +185,23 @@ const searchLink = (c, lang, filter) => `/?${new URLSearchParams({ q: `${c.name}
 const base = (lang) => (es(lang) ? "/es/fl" : "/fl");
 
 function filterLinks(c, lang, now) {
-  const items = Object.entries(c.pages).filter(([s]) => s !== now).map(([s, homes]) => `<li><a href="${base(lang)}/${c.slug}/${s}">${esc(FILTER_PAGES[s][lang].link)}</a> <span class="muted">${n(homes.length)}</span></li>`);
+  const items = Object.entries(c.pages).filter(([s]) => s !== now).map(([s, p]) => `<li><a href="${base(lang)}/${c.slug}/${s}">${esc(FILTER_PAGES[s][lang].link)}</a> <span class="muted">${n(p.n)}</span></li>`);
   return items.length ? `<ul class="city-list">${items.join("")}</ul>` : "";
 }
-async function asOf(lang) {
-  const t = (await getState().catch(() => null))?.lastSyncTimestamp;
+function asOf(t, lang) {
   return t ? new Date(t).toLocaleDateString(es(lang) ? "es-US" : "en-US", { timeZone: "America/New_York", month: "long", day: "numeric", year: "numeric" }) : "";
 }
 
 /** /fl and /es/fl — every city with homes for sale. */
 export async function renderCityIndex(lang = "en") {
-  const S = es(lang), cities = [...(await cityData()).values()].filter(listed).sort((a, b) => b.homes.length - a.homes.length);
-  const total = cities.reduce((a, c) => a + c.homes.length, 0), bySlug = new Map(cities.map((c) => [c.slug, c]));
+  const S = es(lang), cities = [...(await cityHead()).cities].sort((a, b) => b.homes - a.homes);
+  const total = cities.reduce((a, c) => a + c.homes, 0), bySlug = new Map(cities.map((c) => [c.slug, c]));
   const featured = FEATURED_CITIES.map((x) => bySlug.get(slugify(x))).filter(Boolean);
   const byCounty = new Map();
   for (const c of cities) { const k = c.county || ""; if (!byCounty.has(k)) byCounty.set(k, []); byCounty.get(k).push(c); }
   const order = ["Miami-Dade", "Broward", "Palm Beach"];
   const counties = [...byCounty.keys()].sort((a, b) => ((order.indexOf(a) + 1) || 99) - ((order.indexOf(b) + 1) || 99) || byCounty.get(b).length - byCounty.get(a).length);
-  const li = (c) => `<li><a href="${base(lang)}/${c.slug}">${esc(c.name)}</a> <span class="muted">${n(c.homes.length)} ${S ? "casas" : "homes"}</span></li>`;
+  const li = (c) => `<li><a href="${base(lang)}/${c.slug}">${esc(c.name)}</a> <span class="muted">${n(c.homes)} ${S ? "casas" : "homes"}</span></li>`;
   const county = (k) => (k ? (S ? `Condado de ${k}` : `${k} County`) : S ? "Otras" : "Other");
   const body = `    <p class="lede">${S ? `iToured muestra ${n(total)} casas en venta en el sur de Florida y otras zonas del estado, con zonas de inundación, rebajas, casas abiertas y reseñas de compradores que las visitaron.` : `iToured lists ${n(total)} homes for sale across South Florida and beyond, with flood zones, price cuts, open houses and reviews from buyers who toured them in person.`} ${S ? "Elija una ciudad." : "Choose a city."}</p>
     ${featured.length ? `<h2>${S ? "Ciudades más buscadas" : "Popular South Florida cities"}</h2><ul class="city-list">${featured.map(li).join("")}</ul>` : ""}
@@ -168,23 +216,23 @@ export async function renderCityIndex(lang = "en") {
 
 /** /fl/<city> — the city's numbers, its filter pages and its homes, reviewed ones first. Null for unknown cities. */
 export async function renderCityPage(slug, lang = "en") {
-  const c = (await cityData()).get(slug);
-  if (!listed(c)) return null;
+  const c = await cityOf(slug);
+  if (!c) return null;
   const S = es(lang), s = c.stats, reviews = await publishedReviews(), rv = (l) => reviewsForListing(l, reviews).length, where = `${c.name}, FL`;
-  const reviewed = c.all.filter(rv), newest = c.all.filter((l) => !rv(l)).sort((a, b) => String(b.ModificationTimestamp || "").localeCompare(String(a.ModificationTimestamp || ""))).slice(0, CITY_PAGE_LISTINGS);
-  const lots = c.all.length - c.homes.length, types = {};
-  for (const l of c.homes) types[l.PropertyType || ""] = (types[l.PropertyType || ""] || 0) + 1;
-  const typeText = Object.entries(types).filter(([t]) => t).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([t, k]) => `${n(k)} ${typeName(t, k, lang)}`).join(", ");
-  const day = await asOf(lang), row = (l) => homeRow(l, { lang, reviews });
+  // Reviews are asked again now: one can have been taken down or held since the city was worked out.
+  const reviewed = c.reviewed.filter(rv), newest = c.newest();
+  const lots = c.all - c.homes;
+  const typeText = Object.entries(c.types).filter(([t]) => t).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([t, k]) => `${n(k)} ${typeName(t, k, lang)}`).join(", ");
+  const day = asOf(c.asOf, lang), row = (l) => homeRow(l, { lang, reviews });
   const fact = (big, label) => (big ? `<div><dt>${label}</dt><dd>${big}</dd></div>` : "");
   const facts = [fact(money(s.median), S ? "precio mediano" : "median asking price"), s.ppsf && fact(money(s.ppsf), S ? "precio mediano por pie²" : "median price per sq ft"),
     s.fresh && fact(n(s.fresh), S ? "nuevas en los últimos 7 días" : "new in the last 7 days"), s.cuts && fact(n(s.cuts), S ? "con rebaja de precio" : "with a price cut"),
     s.open && fact(n(s.open), S ? "con casa abierta esta semana" : "with an open house this week"), s.dry != null && fact(`${s.dry}%`, S ? "fuera de zonas de alto riesgo de inundación" : "outside high-risk flood zones")].filter(Boolean).join("");
   const links = filterLinks(c, lang);
-  const count = S ? `${n(c.homes.length)} ${c.homes.length === 1 ? "casa" : "casas"}` : `${n(c.homes.length)} home${c.homes.length === 1 ? "" : "s"}`;
+  const count = S ? `${n(c.homes)} ${c.homes === 1 ? "casa" : "casas"}` : `${n(c.homes)} home${c.homes === 1 ? "" : "s"}`;
   const body = `    <p class="lede">${S
     ? `Hay ${count} en venta en ${esc(where)}${c.county ? ` (condado de ${esc(c.county)})` : ""}, de ${money(s.min)} a ${money(s.max)}${typeText ? `: ${typeText}` : ""}.${lots ? ` También ${n(lots)} ${lots === 1 ? "terreno" : "terrenos"}.` : ""}`
-    : `There ${c.homes.length === 1 ? "is" : "are"} ${count} for sale in ${esc(where)}${c.county ? ` (${esc(c.county)} County)` : ""}, from ${money(s.min)} to ${money(s.max)}${typeText ? `: ${typeText}` : ""}.${lots ? ` Plus ${n(lots)} ${lots === 1 ? "lot" : "lots"}.` : ""}`}</p>
+    : `There ${c.homes === 1 ? "is" : "are"} ${count} for sale in ${esc(where)}${c.county ? ` (${esc(c.county)} County)` : ""}, from ${money(s.min)} to ${money(s.max)}${typeText ? `: ${typeText}` : ""}.${lots ? ` Plus ${n(lots)} ${lots === 1 ? "lot" : "lots"}.` : ""}`}</p>
     <dl class="facts">${facts}</dl>
     ${day ? `<p class="muted">${S ? `Datos del ${esc(day)}.` : `As of ${esc(day)}.`}${s.dry != null ? ` ${S ? "Zonas de inundación: FEMA." : "Flood zones: FEMA."}` : ""}</p>` : ""}
     ${links ? `<h2>${S ? `Busque en ${esc(c.name)}` : `Narrow down ${esc(c.name)} homes`}</h2>${links}` : ""}
@@ -194,7 +242,7 @@ export async function renderCityPage(slug, lang = "en") {
     ${reviewed.length ? `<h2>${S ? `Casas en ${esc(c.name)} con reseñas de visitas` : `${esc(c.name)} homes with tour reviews`}</h2><ul class="home-list">${reviewed.map(row).join("")}</ul>` : ""}
     <h2>${S ? `Últimos anuncios actualizados en ${esc(c.name)}` : `Latest updated listings in ${esc(c.name)}`}</h2>
     <ul class="home-list">${newest.map(row).join("")}</ul>
-    ${showing(reviewed.length + newest.length, c.all.length, lang)}
+    ${showing(reviewed.length + newest.length, c.all, lang)}
     <p class="cta"><a class="cta-btn" href="${esc(searchLink(c, lang))}">${S ? `Ver ${esc(c.name)} en el mapa` : `Search all ${esc(c.name)} homes on the map`}</a></p>
     <p><a href="${base(lang)}">${S ? "Otras ciudades" : "Other cities"}</a>${S ? "" : ` · <a href="/about">About iToured</a> · <a href="/faq">FAQ</a>`}</p>`;
   const extra = [s.cuts && (S ? `${n(s.cuts)} con rebaja` : `${n(s.cuts)} with price cuts`), s.open && (S ? `${n(s.open)} con casa abierta (open house) esta semana` : `${n(s.open)} open houses this week`),
@@ -212,17 +260,18 @@ const showing = (shown, all, lang) => (all > shown ? `<p class="muted">${es(lang
 
 /** /fl/<city>/<filter>. Null when the city has too few of them or its homes haven't been checked for it. */
 export async function renderCityFilterPage(slug, filter, lang = "en") {
-  const c = (await cityData()).get(slug), found = Object.hasOwn(FILTER_PAGES, filter) && listed(c) ? c.pages[filter] : null;
+  const c = Object.hasOwn(FILTER_PAGES, filter) ? await cityOf(slug) : null, found = c?.pages[filter];
   if (!found) return null;
   const S = es(lang), T = FILTER_PAGES[filter][lang], reviews = await publishedReviews();
-  const count = S ? `${n(found.length)} casas` : `${n(found.length)} homes`, mid = median(found.map((l) => l.ListPrice)), links = filterLinks(c, lang, filter), day = await asOf(lang);
-  const shown = (FILTER_PAGES[filter].sort ? found : [...found].sort((a, b) => String(b.ModificationTimestamp || "").localeCompare(String(a.ModificationTimestamp || "")))).slice(0, CITY_PAGE_LISTINGS);
+  const count = S ? `${n(found.n)} casas` : `${n(found.n)} homes`, mid = found.mid, links = filterLinks(c, lang, filter), day = asOf(c.asOf, lang), open = filter === "open-houses";
+  // (an open house that ended since the city was worked out is left out)
+  const shown = c.listOf(filter).filter((l) => !open || openThisWeek(l.demo.OpenHouse));
   const lede = T.lede(count, c.name), path = `/fl/${slug}/${filter}`;
   const body = `    <p class="lede">${esc(lede)} ${S ? `Precio mediano: ${money(mid)}.` : `Median asking price: ${money(mid)}.`}</p>
     <p class="muted">${esc(T.note)}${day ? ` ${S ? `Datos del ${esc(day)}.` : `As of ${esc(day)}.`}` : ""}</p>
     <p class="cta cta-top"><a class="cta-btn" href="${esc(searchLink(c, lang, filter))}">${S ? "Verlas en el mapa" : "See them on the map"}</a><br><small class="muted">${S ? "El mapa también incluye terrenos." : "The map also includes lots."}</small></p>
     <ul class="home-list">${shown.map((l) => homeRow(l, { lang, reviews, filter })).join("")}</ul>
-    ${showing(shown.length, found.length, lang)}
+    ${showing(shown.length, found.n, lang)}
     <h2>${S ? `Más en ${esc(c.name)}` : `More in ${esc(c.name)}`}</h2>${links}
     <p><a href="${base(lang)}/${slug}">${S ? `Todas las casas en ${esc(c.name)}` : `All ${esc(c.name)} homes for sale`}</a> · <a href="${base(lang)}">${S ? "Otras ciudades" : "Other cities"}</a></p>`;
   return contentPage({ lang, alternates: alternates(path), path: `${es(lang) ? "/es" : ""}${path}`, title: `${T.title(c.name)} | iToured`, desc: `${lede} ${S ? `Precio mediano ${money(mid)}.` : `Median asking price ${money(mid)}.`}`, h1: T.h1(c.name), body,

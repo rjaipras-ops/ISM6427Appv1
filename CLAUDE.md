@@ -43,7 +43,9 @@ own phone before a batch goes live.
 
 ## Pending for the next deploy
 
-Nothing yet.
+- City pages open at once on a fresh server copy (found right after the Dec 24 deploy: 12 s for the first one, and each time costs compute). The cities are
+  worked out every 3 hours (netlify/functions/cities-scheduled.mjs) and saved small as cities/<0-63>; same content on all 902 pages. When timing server
+  pages, start a fresh process each time: a warm one hid this before the deploy.
 
 Not a site change (already active, no deploy needed): the daily site check on GitHub
 (.github/workflows/site-check.yml) runs the smoke test against itoured.com at 11:23 UTC, opens or updates a
