@@ -43,9 +43,19 @@ own phone before a batch goes live.
 
 ## Pending for the next deploy
 
+Nothing yet.
+
+Not a site change (already active, no deploy needed): the daily site check on GitHub
+(.github/workflows/site-check.yml) runs the smoke test against itoured.com at 11:23 UTC, opens or updates a
+"Site check failed" issue (mentioning the owner) when anything fails and closes it when the site passes again.
+
+Held back by the owner (Dec 10): the rental income filter (reported rent and gross yield; must now use index schema 12, since 11 is the description costs),
+commit 7569754, pending the owner's IDX research. See knowledge/idx-compliance-expert/open-questions.md.
+
+(Last deploy, Dec 24 2026:
 - Saving fixed for when Netlify's storage answers something else than 412 to a refused save (owner's screenshot, Dec 23: Admin > Site
   health > Storage said "Couldn't save health"): netlify/lib/store.mjs setIf goes by the service's own status code
-  (tests/storage-service.test.mjs). Check on the preview first: https://preview--toured.netlify.app/api/admin/health?storage=1
+  (tests/storage-service.test.mjs).
 - "Touring now? Talk as you walk" (owner, Dec 23: voice notes in the moment of the tour), on phones and tablets: tap, talk, tap, room by
   room; each clip is kept on the phone at once and written down when there's a signal (js/livetour.js, js/clips.js; IndexedDB
   "itoured-voice", 30 days at most, per account); "Finish tour" opens the notes, "Turn into a tour review" goes on to the review. Never
@@ -77,16 +87,8 @@ own phone before a batch goes live.
     email service, choose the postal address, and whether IDX rules allow more than counts. Don't turn it on without that.
   - Admin > Search insights counts by Florida day, like the AI table.
   - "Miami, FL" in the search box means the city itself; "Miami" alone still finds Miami Beach and all of Miami-Dade (js/filters.js setCities).
-  After the deploy: Netlify's build log should say "build-site: scripts and styles ..."; open a Spanish and a filter page; watch the first minute.
-
-Not a site change (already active, no deploy needed): the daily site check on GitHub
-(.github/workflows/site-check.yml) runs the smoke test against itoured.com at 11:23 UTC, opens or updates a
-"Site check failed" issue (mentioning the owner) when anything fails and closes it when the site passes again.
-
-Held back by the owner (Dec 10): the rental income filter (reported rent and gross yield; must now use index schema 12, since 11 is the description costs),
-commit 7569754, pending the owner's IDX research. See knowledge/idx-compliance-expert/open-questions.md.
-
-(Last deploy, Dec 23 2026, fifth: the 9 findings of the second outside audit and 6 more found on the way
+Not checked yet (needs the owner signed in): Admin > Site health > Storage, a real voice note. Run the AI test set (cases 6 and 32 too).
+Before that, Dec 23 2026, fifth: the 9 findings of the second outside audit and 6 more found on the way
 (tests/audit2-server.test.mjs, scenarios A to I; tests/audit2-account.test.mjs).
 Accounts sharing a device are kept apart (js/store.js own(): notes, saves, searches, review drafts, recordings; open windows close
 when the account changes). Notes say "Saved on this device" / "Saved to your account" / not on the account yet, and retry.
@@ -261,6 +263,7 @@ Deploy log (billing period from Dec 12, 2026):
 - Dec 23 2026, third (site audit fixes 1 to 7, older iPhone fix, quick review form, impossible HOA fees)
 - Dec 23 2026, fourth (X on pop-ups, My tours with voice notes, the 12 code audit fixes)
 - Dec 23 2026, fifth (second code audit: accounts kept apart, one review display rule, units, safer sync and saves, storage check)
+- Dec 24 2026 (Touring now voice notes, less AI use, storage save fix, city, filter and Spanish pages, smaller files, news on saved homes, email alerts off)
 
 Previous period (to Dec 11): Nov 25, Nov 26, Nov 27, Dec 3 (x2), Dec 9 (x2), Dec 10 (x3), Dec 11 (x2).
 
