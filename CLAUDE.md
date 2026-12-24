@@ -43,7 +43,17 @@ own phone before a batch goes live.
 
 ## Pending for the next deploy
 
-Our own audit (Dec 24, on 77bcc54); tests/audit4.test.mjs, tests/session-storage.test.mjs. HELD: deploy only when the owner says so.
+Nothing yet.
+
+Not a site change (already active, no deploy needed): the daily site check on GitHub
+(.github/workflows/site-check.yml) runs the smoke test against itoured.com at 11:23 UTC, opens or updates a
+"Site check failed" issue (mentioning the owner) when anything fails and closes it when the site passes again.
+
+Held back by the owner (Dec 10): the rental income filter (reported rent and gross yield; must now use index schema 12, since 11 is the description costs),
+commit 7569754, pending the owner's IDX research. See knowledge/idx-compliance-expert/open-questions.md.
+
+(Last deploy, Dec 24 2026, third:
+Our own audit (Dec 24, on 77bcc54); tests/audit4.test.mjs, tests/session-storage.test.mjs.
 - MLS text (street address, home type, county, status) goes into the page as text, not as page code (js/art.js, js/app.js). Nothing in the feed used it.
 - Reviews in Spanish are screened like English ones; wording about safety or who lives there is held for approval in both (never rejected;
   moderation.mjs, same rules as js/nlsearch.js BLOCKED). The address shown with a review comes from the MLS; for homes not for sale it's screened too.
@@ -76,16 +86,8 @@ The 24 findings of the fourth outside audit (Codex, Dec 24, on 77bcc54); tests/a
 - Searches: "sin subastas", "pies cuadrados", "HOA > $300" (says it can only set a maximum), "land between 32000 and 34000", "sin vecinos arriba". Found on the way:
   "no condos" showed only condos; "sin apartamentos" meant no HOA.
 - Email alerts (still off) search with the page's own fields. Recent searches stay open for the keyboard. Box hints in Spanish.
-After the deploy: open one city page right away (the saved cities are in a new place, so the first page works them out). AI test set on a day it hasn't run yet.
-
-Not a site change (already active, no deploy needed): the daily site check on GitHub
-(.github/workflows/site-check.yml) runs the smoke test against itoured.com at 11:23 UTC, opens or updates a
-"Site check failed" issue (mentioning the owner) when anything fails and closes it when the site passes again.
-
-Held back by the owner (Dec 10): the rental income filter (reported rent and gross yield; must now use index schema 12, since 11 is the description costs),
-commit 7569754, pending the owner's IDX research. See knowledge/idx-compliance-expert/open-questions.md.
-
-(Last deploy, Dec 24 2026, second:
+Open one city page right away after deploying it (the saved cities are in a new place, so the first page works them out). AI test set on a day it hasn't run yet.
+Before that, Dec 24 2026, second:
 - City pages open at once on a fresh server copy (found right after the Dec 24 deploy: 12 s for the first one, and each time costs compute). The cities are
   worked out every 3 hours (netlify/functions/cities-scheduled.mjs) and saved small as cities/<0-63>; same content on all 902 pages. When timing server
   pages, start a fresh process each time: a warm one hid this before the deploy.
@@ -320,6 +322,7 @@ Deploy log (billing period from Dec 12, 2026):
 - Dec 23 2026, fifth (second code audit: accounts kept apart, one review display rule, units, safer sync and saves, storage check)
 - Dec 24 2026 (Touring now voice notes, less AI use, storage save fix, city, filter and Spanish pages, smaller files, news on saved homes, email alerts off)
 - Dec 24 2026, second (city pages fast on a cold server, the 16 findings of the third code audit)
+- Dec 24 2026, third (own audit, the 24 findings of the fourth code audit)
 
 Previous period (to Dec 11): Nov 25, Nov 26, Nov 27, Dec 3 (x2), Dec 9 (x2), Dec 10 (x3), Dec 11 (x2).
 
