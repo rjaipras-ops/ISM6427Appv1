@@ -288,12 +288,15 @@ export function matches(l, f, summary, kwKeys, motivatedKeys) {
   if (f.bathsMin != null && (l.PropertyType === "Land" || (l.BathroomsTotalInteger != null && l.BathroomsTotalInteger < f.bathsMin))) return false;
   if (f.types.length && !f.types.includes(l.PropertyType)) return false;
   if (f.counties.length && !f.counties.includes(l.County)) return false;
+  // Land has no size or year built, and a home that doesn't give one can't be said to fit: left out, whichever end is set.
+  if ((f.sqftMin != null || f.sqftMax != null) && !l.LivingArea) return false;
   if (f.sqftMin != null && l.LivingArea < f.sqftMin) return false;
   if (f.sqftMax != null && l.LivingArea > f.sqftMax) return false;
   // A condo's or townhouse's "lot" in the MLS is usually the whole community's land, so a minimum
   // lot size only makes sense for homes that own their lot.
   // Unknown or impossible lot sizes (see js/lotsize.js) don't match a lot-size filter.
   if (!lotOk(l, f.lotMin, f.lotMax)) return false;
+  if ((f.yearMin != null || f.yearMax != null) && !d.YearBuilt) return false;
   if (f.yearMin != null && d.YearBuilt < f.yearMin) return false;
   if (f.yearMax != null && d.YearBuilt > f.yearMax) return false;
   // HOA not given in the listing, or a figure that can't be right: unknown, so left out of HOA and monthly cost searches (it would look cheaper than it is).
@@ -374,6 +377,8 @@ export function matches(l, f, summary, kwKeys, motivatedKeys) {
   return true;
 }
 
+/** A size that can't be right (a $72,000 mobile home of "60,000 sq ft"): shown as given, but it doesn't lead a sort by size. */
+const sizeOdd = (l) => l.LivingArea >= 6000 && l.PricePerSqFt < 60 && l.PropertyType !== "Multi-Family";
 export function sortListings(rows, sort, summaries) {
   const r = [...rows];
   const rating = (l) => summaries[l.ListingId]?.avg ?? -1;
@@ -384,8 +389,8 @@ export function sortListings(rows, sort, summaries) {
     case "cutPct": return r.sort((a, b) => cutPct(b) - cutPct(a) || a.demo.DaysOnMarket - b.demo.DaysOnMarket);
     case "priceAsc": return r.sort((a, b) => a.ListPrice - b.ListPrice);
     case "priceDesc": return r.sort((a, b) => b.ListPrice - a.ListPrice);
-    case "ppsf": return r.sort((a, b) => a.PricePerSqFt - b.PricePerSqFt);
-    case "sqft": return r.sort((a, b) => b.LivingArea - a.LivingArea);
+    case "ppsf": { const at = (l) => (sizeOdd(l) || !l.PricePerSqFt ? 1e9 : l.PricePerSqFt); return r.sort((a, b) => at(a) - at(b)); } // no size given: last
+    case "sqft": { const at = (l) => (sizeOdd(l) ? 0 : l.LivingArea); return r.sort((a, b) => at(b) - at(a)); }
     case "lot": return r.sort((a, b) => (b.demo.LotSizeSquareFeet || 0) - (a.demo.LotSizeSquareFeet || 0)); // unknown last
     case "rating": return r.sort((a, b) => rating(b) - rating(a) || count(b) - count(a));
     case "reviews": return r.sort((a, b) => count(b) - count(a) || rating(b) - rating(a));
@@ -499,17 +504,17 @@ export function fromQuery(qs) {
     if (k === "types") f.types = v.split("|").filter((t) => HOME_TYPES.includes(t));
     else if (k === "counties") f.counties = v.split("|").map((t) => t.trim()).filter((t) => t && t.length < 40);
     else if (BOOL_KEYS.includes(k)) f[k] = v === "1";
-    else if (NUM_KEYS.includes(k)) { const n = Number(v); if (Number.isFinite(n)) f[k] = n; }
-    else if (k in f) f[k] = v;
+    else if (NUM_KEYS.includes(k)) { const n = Number(v); if (v.trim() && Number.isFinite(n)) f[k] = n; }
+    else if (k !== "bounds" && has(f, k)) f[k] = v;
   }
   if (!["A", "B"].includes(f.schoolGrade)) f.schoolGrade = "";
-  if (!(f.viewKind in VIEW_KINDS)) f.viewKind = "";
+  if (!has(VIEW_KINDS, f.viewKind)) f.viewKind = "";
   if (!["ground", "top"].includes(f.floorPos)) f.floorPos = "";
   if (f.soldMode !== "hide") f.soldMode = "";
   for (const k of ["soldFrom", "soldTo"]) if (f[k] != null && !(f[k] >= 1900 && f[k] <= 2100)) f[k] = null;
   if (f.soldFrom != null && f.soldTo != null && f.soldFrom > f.soldTo) [f.soldFrom, f.soldTo] = [f.soldTo, f.soldFrom];
   f.softQ = String(f.softQ || "").slice(0, 300); f.softLabel = String(f.softLabel || "").slice(0, 40);
-  if (!(f.schoolLevel in SCHOOL_LEVELS)) f.schoolLevel = "";
+  if (!has(SCHOOL_LEVELS, f.schoolLevel)) f.schoolLevel = "";
   f.opt = String(f.opt || "").split(",").filter((k) => OPT_KEYS.includes(k)).join(",");
   return f;
 }
@@ -626,6 +631,8 @@ export function searchChecks(l, f, { summary = null, kwKeys = null, motivatedKey
     let ok = matches(l, one, summary, kwKeys, motivatedKeys);
     if (key === "bedsMin" && l.BedroomsTotal == null && l.PropertyType !== "Land") ok = null;
     if (key === "bathsMin" && l.BathroomsTotalInteger == null && l.PropertyType !== "Land") ok = null;
+    if (key === "sqftMin" && !l.LivingArea && l.PropertyType !== "Land") ok = null;
+    if (key === "yearMin" && !d.YearBuilt && l.PropertyType !== "Land") ok = null;
     if (key === "noFloodZone" && d.FloodZone == null) ok = null;
     if ((key === "parkMax" || key === "awayBusy") && !d.PlacesKnown) ok = null;
     if (key === "keyword" && !ok && !kwKeys) ok = null;

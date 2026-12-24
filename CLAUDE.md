@@ -43,7 +43,19 @@ own phone before a batch goes live.
 
 ## Pending for the next deploy
 
-Nothing yet.
+Our own audit (Dec 24, on 77bcc54); tests/audit4.test.mjs, tests/session-storage.test.mjs. HELD: deploy only when the owner says so.
+- MLS text (street address, home type, county, status) goes into the page as text, not as page code (js/art.js, js/app.js). Nothing in the feed used it.
+- Reviews in Spanish are screened like English ones; wording about safety or who lives there is held for approval in both (never rejected;
+  moderation.mjs, same rules as js/nlsearch.js BLOCKED). The address shown with a review comes from the MLS; for homes not for sale it's screened too.
+- Sign-in: one failed storage read no longer makes everyone look signed out on that server (auth.mjs). No name from Google: "Buyer", never part
+  of the email address.
+- Filters: a maximum size or year no longer lets in land and homes that don't give one. Sorting by price per sq ft or size: homes with no size, or one
+  that can't be right (6,000+ sq ft under $60 a sq ft), don't lead. Shared links can only set real filters.
+- Search box: "> 3 beds" is 4+, "2 1/2 baths", "lot > 1 acre", "under $300 HOA", "33,500 dollars"; Spanish "desde 300 mil", "de 300 a 500 mil",
+  "mínimo 3 habitaciones", "construida después de 2010", "sin restricciones de alquiler". "Up to 3 beds" says it can only ask for a minimum.
+- Voice clips are kept on the phone again after an iPhone closed the page's storage in the background. sw.js keeps only the home page, not every
+  listing page visited (toured-shell-v11).
+After the deploy: AI test set on a day it hasn't run yet.
 
 Not a site change (already active, no deploy needed): the daily site check on GitHub
 (.github/workflows/site-check.yml) runs the smoke test against itoured.com at 11:23 UTC, opens or updates a

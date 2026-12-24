@@ -1859,7 +1859,7 @@ function cardHTML(l, { compact = false, note = "" } = {}) {
     </div>
     <div class="card-body">
       <div class="price">${fmt$(l.ListPrice)}${l.demo.PriceReduced && !compact ? `<s>${fmt$(l.demo.OriginalListPrice)}</s>` : ""}${compact ? "" : `<span class="est-pay" title="Estimated monthly cost: ${S.f.payDown ?? 20}% down, ${S.f.payRate ?? PAY_DEFAULTS.rate}% 30-yr, plus est. taxes, insurance and HOA${l.demo.LotRent ? " and lot rent" : ""}${l.demo.HoaMissing ? " (HOA not given in the listing, not included)" : hoaOdd(l) ? " (the HOA fee in the listing looks wrong, not included)" : ""}${l.demo.LotRentMissing ? " (lot rent not given in the listing, not included)" : ""}">Est. ${fmt$(monthlyCost(l, { down: S.f.payDown, rate: S.f.payRate }).total)}${hoaUnknown(l) || l.demo.LotRentMissing ? "+" : ""}/mo</span>`}</div>
-      ${note}<div class="facts">${factsHTML(l, "card")}${compact ? "" : `<span>${l.PropertyType}${l.PropertyType === "Condo" && l.demo.UnitFloor ? `<span class="card-floor" data-f="floorPos"> · floor ${l.demo.UnitFloor}</span>` : ""}</span>`}</div>
+      ${note}<div class="facts">${factsHTML(l, "card")}${compact ? "" : `<span>${esc(l.PropertyType)}${l.PropertyType === "Condo" && l.demo.UnitFloor ? `<span class="card-floor" data-f="floorPos"> · floor ${l.demo.UnitFloor}</span>` : ""}</span>`}</div>
       ${!compact && optScores.has(l.ListingId) ? `<span class="opt-tag${optScores.get(l.ListingId) ? "" : " none"}" title="Optional features this home has">${optScores.get(l.ListingId)}/${optKeys(S.f).size} optional</span>` : ""}
       ${!compact && S.f.softQ && soft.q === S.f.softQ && soft.keys?.has(l.ListingId) ? `<span class="mention-tag" title="The listing description mentions it. Check the listing.">Mentions ${esc(S.f.softLabel || "your request")}</span>` : ""}
       ${l.NoPin && !compact ? `<span class="mention-tag nopin-tag" title="The map location in this listing doesn't match its address">Not on the map</span>` : ""}
@@ -1912,7 +1912,7 @@ async function fillCardPhotos(media) {
     if (!list?.length || !track || !media.isConnected) return null;
     const first = list[0].medium || list[0].url;
     const rest = (first === l.primaryPhotoUrl ? list.slice(1) : list).slice(0, 40);
-    track.insertAdjacentHTML("beforeend", rest.map((p, i) => `<img src="${esc(p.medium || p.url)}" alt="Photo ${i + 2} of ${l.StreetAddress}" loading="lazy" decoding="async">`).join(""));
+    track.insertAdjacentHTML("beforeend", rest.map((p, i) => `<img src="${esc(p.medium || p.url)}" alt="Photo ${i + 2} of ${esc(l.StreetAddress)}" loading="lazy" decoding="async">`).join(""));
     media.dataset.filled = "1";
     media.dataset.total = String(track.children.length);
     // The finger already swiped left while the list was loading: finish that swipe.
@@ -2490,7 +2490,7 @@ function renderDetail(l) {
   const statusDot = d.StandardStatus === "Active" ? "" : "pending";
 
   const keyFacts = mls ? [
-    ["Property type", l.PropertyType],
+    ["Property type", esc(l.PropertyType)],
     d.YearBuilt && ["Year built", d.YearBuilt],
     d.LotSizeSquareFeet ? ["Lot size", lotDetail(d.LotSizeSquareFeet)]
       : d.LotSizeListedAcres != null && ["Lot size", `<span class="lot-unclear">Unclear. The listing says ${fmtN(d.LotSizeListedAcres)} acres, which doesn't fit the price (likely an entry error). Check the county record on this page, or ask the listing agent.</span>`],
@@ -2501,11 +2501,11 @@ function renderDetail(l) {
     floorFact(l) && ["Unit floor", floorFact(l)],
     d.UnitDescription && ["Unit", esc(d.UnitDescription)],
     d.DaysOnMarket != null && ["Days on market", d.DaysOnMarket],
-    ["County", l.County],
+    ["County", esc(l.County)],
     d.TaxAnnualAmount && ["Annual taxes (per listing)", fmt$(d.TaxAnnualAmount)],
     d.ArchitecturalStyle && ["Style", esc(d.ArchitecturalStyle)],
   ].filter(Boolean) : [
-    ["Property type", l.PropertyType],
+    ["Property type", esc(l.PropertyType)],
     ["Year built", d.YearBuilt + " " + (fromPR("YearBuilt") ? pr : est)],
     ["Lot size", d.LotSizeSquareFeet ? `${fmtN(d.LotSizeSquareFeet)} sqft ${fromPR("LotSizeSquareFeet") ? pr : est}` : "—"],
     ["Price / sqft", fmt$(l.PricePerSqFt)],
@@ -2513,7 +2513,7 @@ function renderDetail(l) {
     ["Garage", (d.GarageSpaces ? `${d.GarageSpaces} space${d.GarageSpaces > 1 ? "s" : ""}` : "None") + " " + est],
     ["Stories", d.StoriesTotal + " " + est],
     ["Days listed", d.DaysOnMarket + " " + est],
-    ["County", l.County],
+    ["County", esc(l.County)],
     ["Flood zone", d.FloodZone + (d.FloodZone === "X" ? " (minimal risk)" : " (flood insurance likely required)") + " " + est],
     ["Est. tax after purchase", fmt$(d.TaxAnnualAmount) + "/yr " + est],
     ["Style", d.ArchitecturalStyle + " " + est],
@@ -2602,7 +2602,7 @@ function renderDetail(l) {
         </div>
         <div id="tourSlot">${tourSlotHTML(l)}</div>
         <div class="status-line">
-          <span><span class="dot ${statusDot}"></span> ${d.StandardStatus} ${est}</span>
+          <span><span class="dot ${statusDot}"></span> ${esc(d.StandardStatus)} ${est}</span>
           <span>·</span><span>${esc(l.Neighborhood)}</span><span>·</span><span>${esc(l.County)} County</span>
           ${s && !reviewsOff && !sellerOff ? `<span>·</span><a href="#reviews" class="rating-mini" style="text-decoration:none;color:inherit"><span class="star">★</span>${s.avg.toFixed(1)} <span class="n">(${s.count} certified tour${s.count > 1 ? "s" : ""})</span></a>` : ""}
         </div>

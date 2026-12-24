@@ -106,11 +106,15 @@ const SHORT_NAMES = [
 
 const ES_PHRASES = [
   [/\b(\d+|una|un|dos|tres|cuatro|cinco|seis) (?:habitaciones|habitaci n|habitacion|cuartos?|rec maras?|recamaras?|dormitorios?)\b/g, (m, n) => `${ES_NUM[n] || n} beds`],
-  [/\b(\d+|un|uno|dos|tres|cuatro) (?:ba os|banos|ba o|bano)\b/g, (m, n) => `${ES_NUM[n] || n} baths`],
+  [/\b(\d+(?:\.\d)?|un|uno|dos|tres|cuatro) (?:ba os|banos|ba o|bano)\b/g, (m, n) => `${ES_NUM[n] || n} baths`],
   [/\b(?:garaje|cochera) (?:para|de) (\d+|un|dos|tres|cuatro) (?:carros?|autos?|coches?|veh culos?|vehiculos?)\b/g, (m, n) => `${ES_NUM[n] || n} car garage`],
   [/\b(\d+|dos|tres|cuatro) garajes\b/g, (m, n) => `${ES_NUM[n] || n} car garage`], [/\bcocheras?\b/g, "garage"],
   [/\bmedio mill(?:on| n)\b/g, "500k"], [/\bun mill(?:on| n)\b/g, "1 million"], [/\bmill(?:ones|on| n)\b/g, "million"],
   [/\bentre (\$? ?\d[\d.]* ?(?:k|mil|m|million)?) y (?=\$? ?\d)/g, (m, a) => `between ${a} and `],
+  [/\bdesde ((?:19|20)\d\d) hasta (?=(?:19|20)\d\d\b)/g, (m, a) => `${a} to `], [/\ba (?:menos de )?(\d+) min(?:utos)? de(l)? /g, (m, n, l) => `within ${n} minutes of ${l ? "el " : ""}`],
+  [/\b(?:de|desde) (\$? ?\d[\d.]* ?(?:k|mil|m|million)?) (?:a|hasta) (?=\$ ?\d|\d[\d.]* ?(?:k|mil|m|million)\b|\d{6})/g, (m, a) => `between ${a} and `],
+  [/\bdesde(?: los)? (?=\$? ?\d)/g, "from "], [/\b(?:m nimo|minimo)(?: de)?\b/g, "at least"],
+  [/\bconstruid[oa]s? en\b/g, "built in"], [/\bconstruid[oa]s?\b/g, "built"], [/\bentre ((?:19|20)\d\d) y (?=(?:19|20)\d\d)/g, (m, a) => `${a} to `], [/\bdespu(?: s|es) del?\b(?= ?(?:19|20)\d\d)/g, "after"], [/\bantes del?\b(?= ?(?:19|20)\d\d)/g, "before"],
   [/\b(?:por debajo de|m ximo|maximo)\b/g, "under"], [/\ba partir de\b(?= ?\$?\d)/g, "over"], [/\b(?:al mes|por mes|mensual(?:es)?)\b/g, "a month"],
   [/\bsin asociaci(?: n|on)\b/g, "no hoa"], [/\b(?:patio|terreno|lote|jard n|jardin) (?:grande|amplio)\b/g, "big yard"],
   [/\b(?:dos|2) (?:pisos|plantas|niveles)\b/g, "two story"], [/\bun(?:a)? sol[oa] (?:piso|planta|nivel)\b/g, "single story"],
@@ -121,7 +125,7 @@ const ES_PHRASES = [
   [/\bpatio cercado\b/g, "fenced yard"], [/\btecho nuevo\b/g, "new roof"], [/\bcocina (?:remodelada|renovada|actualizada|nueva)\b/g, "updated kitchen"], [/\b(?:remodelad|renovad)[ao]s?\b/g, "renovated"], [/\bbalc n\b/g, "balcony"],
   [/\bpiscina\b/g, "pool"], [/\bgaraje\b/g, "garage"], [/\bsin (?:hoa|cuota(?:s)?(?: de (?:hoa|mantenimiento|asociaci n))?)\b/g, "no hoa"],
   [/\bfrente al (?:agua|canal|lago)\b/g, "waterfront"], [/\b(?:frente al mar|vista al (?:mar|oc ano|oceano))\b/g, "ocean view"], [/\bvista al agua\b/g, "water view"],
-  [/\bmenos de\b/g, "under"], [/\b(?:m s de|mas de|al menos)\b/g, "over"], [/\bhasta\b(?= ?\$?\d)/g, "under"],
+  [/\bmenos de\b/g, "under"], [/\b(?:m s de|mas de)\b/g, "over"], [/\b(?:al menos|por lo menos|como m nimo|como minimo)\b/g, "at least"], [/\b(?:sin|no) (?:restricci n|restriccion|restricciones) (?:de|para|en el) (?:alquiler(?:es)?|renta|rentar|alquilar)\b/g, "no rental restrictions"], [/\bhasta\b(?= ?\$?\d)/g, "under"],
   [/\b(?:condominios?|apartamentos?)\b/g, "condo"], [/\bcasas? unifamiliar(?:es)?\b/g, "single family"], [/\badosad[ao]s?\b/g, "townhouse"],
   [/\b(?:comunidad )?cerrada\b/g, "gated"], [/\b(?:muelle|embarcadero)\b/g, "dock"], [/\bventanas de impacto\b/g, "impact windows"],
   [/\bconstrucci n nueva|construccion nueva|nueva construcci n\b/g, "new construction"], [/\bjuec?ejuicios?\b|\bejecuci n hipotecaria\b/g, "foreclosure"],
@@ -135,7 +139,7 @@ const STOP = new Set(("find show me give get see list listings listing homes hom
   + "really nearby close by within miles neighborhood neighbourhood community communities area areas payment payments story stories built bedroom bedrooms bathroom bathrooms nice good great if even better must required requires essential not no without minimum maximum max min under over above below than less up price priced cost costs asking "
   // Spanish filler words (the Spanish site sends the same box here)
   + "casa casas hogar vivienda viviendas propiedad propiedades con en de del la el los las un una unos unas para que quiero queremos busco buscamos buscando necesito y o mi mis por venta "
-  + "fl florida afford si se al es sea tenga tengan tiene quisiera buscar vende venden muy "
+  + "dollar dollars usd d lar d lares dolar dolares fl florida afford si se al es sea tenga tengan tiene quisiera buscar vende venden muy "
   // never a description keyword: the buyer's own age or situation
   + "owner owners seller sellers they were was been got "
   + "am im senior seniors retired retiree retirees elderly older old young age").split(" "));
@@ -145,8 +149,13 @@ const STOP = new Set(("find show me give get see list listings listing homes hom
 const OPT_RE = /\b(?:would be (?:nice|great|good|ideal|a plus|a bonus)|(?:it )?d be nice|nice to have|nice if|ideally|preferably|preferred|i d prefer|if possible|optional(?:ly)?|bonus(?! rooms?\b)(?: if| points)?|a plus|plus if|even better(?: if)?|not (?:a )?must|not (?:a )?deal ?breaker|not required|not necessary|maybe|if (?:it )?(?:has|comes with)|opcional(?:es|mente)?|idealmente|de preferencia|preferiblemente|si es posible|ser a (?:bueno|ideal)|no es necesario|no es obligatorio)\b/;
 const MUST_RE = /\b(?:must|need|needs|required|requires|has to|have to|essential|necesito|obligatori)/;
 /** "> $500k" and "≤ 2,000 sq ft" in words: the signs are dropped with the other punctuation later. */
-export const signsToWords = (text) => String(text || "").replace(/\s*(?:>\s*=?|≥|&gt;)\s*(?=\$?\s?\d)/g, " over ").replace(/\s*(?:<\s*=?|≤|&lt;)\s*(?=\$?\s?\d)/g, " under ");
-const prep = (text) => ` ${signsToWords(text).toLowerCase().replace(/[^a-z0-9 $,./+%\-]/g, " ").replace(/(\d),(?=\d{3})/g, "$1").replace(/,/g, " ").replace(/\s+/g, " ")} `
+export const signsToWords = (text) => String(text || "").replace(/\s*(?:>\s*=|≥|&gt;=)\s*(?=\$?\s?\d)/g, " at least ").replace(/\s*(?:>|&gt;)\s*(?=\$?\s?\d)/g, " over ").replace(/\s*(?:<\s*=?|≤|&lt;)\s*(?=\$?\s?\d)/g, " under ");
+// "2 1/2", "2½", "two and a half" baths or acres in digits.
+const halves = (text) => String(text || "").replace(/(\d)\s*½/g, "$1.5").replace(/½|\b1\/2(?=\s*(?:an? )?acres?\b)/g, (h, i, s) => (h === "½" || !/\d[\s-]+$/.test(s.slice(0, i)) ? "half" : h))
+  .replace(/\b(\d|one|two|three|four|five|six)[\s-]+1\/2(?=[\s-]*(?:baths?|bathrooms?|ba\b|acres?\b))/gi, (m, n) => `${WORD_NUM[n.toLowerCase()] ?? n}.5`)
+  .replace(/\b(\d|one|two|three|four|five|six|un|dos|tres|cuatro|cinco) (?:and a half|y medio|y media)(?= (?:ba|acre))/gi, (m, n) => `${WORD_NUM[n.toLowerCase()] ?? ES_NUM[n.toLowerCase()] ?? n}.5`)
+  .replace(/\b(\d|dos|tres|cuatro) ba(?:ñ|n)os y medio\b/gi, (m, n) => `${ES_NUM[n.toLowerCase()] ?? n}.5 baths`);
+const prep = (text) => ` ${signsToWords(halves(text)).toLowerCase().replace(/[^a-z0-9 $,./+%\-]/g, " ").replace(/(\d),(?=\d{3})/g, "$1").replace(/,/g, " ").replace(/\s+/g, " ")} `
   .replace(/(\bsq\.? ?)?\b(saint|ft|pt|mt)\b\.?/g, (w, sq, a) => (sq ? w : CANON[a])); // "sq ft" stays (no lookbehind: iPhones before iOS 16.4 can't read it)
 /** The parts of a request that are "nice to have". "pool, ideally a dock and impact windows" -> [" a dock and impact
  *  windows "]; "pool, a dock would be nice" -> [" a dock "]; "nice to have: dock, solar" -> [" dock ", " solar "]. */
@@ -234,7 +243,7 @@ export function parseSearch(text, { cities = [], counties = [], now = new Date()
   // Cities first, longest name first, so "Port St. Lucie" isn't read as St. Lucie County and
   // "West Palm Beach" isn't read as Palm Beach.
   // ("$33,000", "under 33000": a price, not a ZIP)
-  m = [...t.matchAll(/(\$ ?|\b(?:under|below|less than|up to|max(?:imum)?(?: of| price)?|no more than|budget(?: of| is)?|cheaper than|over|above|more than|at least|min(?:imum)?(?: of| price)?|starting at|priced at) )?\b(3[0-4]\d{3})\b(?! ?(?:k|sq|sf|square)\b)/g)]
+  m = [...t.matchAll(/(\$ ?|\b(?:under|below|less than|up to|at most|max(?:imum)?(?: of| price)?|no more than|budget(?: of| is)?|cheaper than|over|above|more than|at least|min(?:imum)?(?: of| price)?|starting at|priced at) )?\b(3[0-4]\d{3})\b(?! ?(?:k|sq|sf|square)\b)/g)]
     .find((x) => !x[1] && String(text).includes(x[2]));
   if (m) { t = t.replace(m[0], " "); patch.q = m[2]; understood.push(`ZIP ${m[2]}`); }
   if (!patch.q) {
@@ -348,6 +357,8 @@ export function parseSearch(text, { cities = [], counties = [], now = new Date()
   if (take(/\b(no|without|zero|w o)( an| any| monthly)? (hoa|h o a|association|condo|maintenance)( fees?| dues)?\b|\bhoa free\b|\bno fees?\b/)) hit({ hoaMax: 0 }, "No HOA fee");
   else if ((m = take(new RegExp(String.raw`\b(?:low |cheap )?(?:hoa|association|condo fees?|maintenance)(?: fees?| dues)?\s?(?:is |of )?(?:under|below|less than|up to|max(?:imum)?(?: of)?|no more than)\s?${MONEY}${PER_MONTH}`)))) {
     const n = toMoney(m[1], m[2]); if (n != null) hit({ hoaMax: n }, `HOA up to ${money(n)}/mo`);
+  } else if ((m = take(new RegExp(String.raw`\b(?:under|below|less than|up to|max(?:imum)?(?: of)?|no more than) \$?\s?(\d{2,4})${PER_MONTH} ?(?:hoa(?: fees?| dues)?|(?:association|condo|maintenance) (?:fees?|dues))\b`)))) {
+    hit({ hoaMax: +m[1] }, `HOA up to ${money(+m[1])}/mo`); // "under $300 HOA"
   } else if (take(/\blow (hoa|association|condo|maintenance)( fees?| dues)?\b/)) hit({ hoaMax: 300 }, "HOA up to $300/mo");
 
   // ----- down payment and rate for the monthly payment ("with 10% down", "at a 6.5% rate") -----
@@ -368,6 +379,11 @@ export function parseSearch(text, { cities = [], counties = [], now = new Date()
   // ----- beds / baths -----
   const NUM = String.raw`(\d+(?:\.\d)?|one|two|three|four|five|six)`;
   const num = (s) => WORD_NUM[s] ?? parseFloat(s);
+  // "More than 3 beds" is 4 or more. The site can only ask for at least so many, so "up to 3 beds" is said, not turned around.
+  t = t.replace(new RegExp(String.raw`\b(?:over|more than|greater than) ${NUM} ?(?=bed|br\b|bd|bath|ba\b)`, "g"), (m, n) => `${Math.floor(num(n)) + 1} `);
+  while ((m = take(new RegExp(String.raw`\b(?:under|below|less than|fewer than|up to|at most|no more than|max(?:imum)?(?: of)?) ${NUM} ?(bed|bath)(?: ?rooms?|s)?\b`)))) {
+    skipped.push(`${/under|below|less|fewer/.test(m[0]) ? "fewer than" : "up to"} ${m[1]} ${m[2]}s (the site can only ask for at least that many)`); settled++;
+  }
   // The MLS counts a half bath as one: a home with 2.5 baths is listed with 3, so "2.5 baths" asks for 3 or more.
   if ((m = take(/\b(\d)\s?\/\s?(\d(?:\.5)?)\b/))) { const b = Math.ceil(+m[2]); hit({ bedsMin: +m[1], bathsMin: b }, `${m[1]}+ beds, ${b}+ baths`); }
   if ((m = take(new RegExp(String.raw`\b${NUM}\s?\+?\s?(?:or more )?(?:bed ?rooms?|beds?|br|bd|bdrm)s?\b`)))) { const n = Math.floor(num(m[1])); if (n >= 1 && n <= 10) hit({ bedsMin: n }, `${n}+ beds`); }
@@ -379,6 +395,7 @@ export function parseSearch(text, { cities = [], counties = [], now = new Date()
   else if ((m = take(new RegExp(String.raw`\b(under|below|less than|up to|max(?:imum)?)\s?(\d[\d,]{2,})\s?${SQ}`)))) { const n = +m[2].replace(/,/g, ""); hit({ sqftMax: n }, `Up to ${n.toLocaleString("en-US")} sq ft`); }
   else if ((m = take(new RegExp(String.raw`\b(?:over|above|more than|at least|min(?:imum)?)?\s?(\d[\d,]{2,})\s?\+?\s?${SQ}`)))) { const n = +m[1].replace(/,/g, ""); hit({ sqftMin: n }, `${n.toLocaleString("en-US")}+ sq ft`); }
   if (patch.lotMin == null && patch.lotMax == null && (m = take(/\b(half|quarter|\d+(?:\.\d+)?|one|two|three|four|five|ten)\s?\+?\s?(an )?acres?( lots?| parcels?| of land| property| properties)?\b/))) {
+    t = t.replace(/\blots? (?:size )?(?:of |over |at least |more than |min(?:imum)? (?:of )?)?(?=\s)/, " "); // "lot over 1 acre"
     const a = m[1] === "half" ? 0.5 : m[1] === "quarter" ? 0.25 : num(m[1]);
     if (a > 0) hit({ lotMin: Math.round(a * SQFT_PER_ACRE) }, `Lot ${a}+ acre${a > 1 ? "s" : ""}`);
   }
@@ -421,7 +438,7 @@ export function parseSearch(text, { cities = [], counties = [], now = new Date()
     let hi = toMoney(m[3], m[4], P), lo = toMoney(m[1], m[2] || m[4], P);
     if (lo && hi) { if (lo > hi) [lo, hi] = [hi, lo]; hit({ priceMin: lo, priceMax: hi }, `${money(lo)} to ${money(hi)}`); }
   } else {
-    if ((m = take(new RegExp(String.raw`\b(?:under|below|less than|up to|max(?:imum)?(?: of| price)?|no more than|budget(?: of| is)?|cheaper than)\s?${MONEY}`)))) { const n = toMoney(m[1], m[2], P); if (n) hit({ priceMax: n }, `Up to ${money(n)}`); }
+    if ((m = take(new RegExp(String.raw`\b(?:under|below|less than|up to|at most|max(?:imum)?(?: of| price)?|no more than|budget(?: of| is)?|cheaper than)\s?${MONEY}`)))) { const n = toMoney(m[1], m[2], P); if (n) hit({ priceMax: n }, `Up to ${money(n)}`); }
     if ((m = take(new RegExp(String.raw`\b(?:over|above|more than|at least|min(?:imum)?(?: of| price)?|starting at|from)\s?${MONEY}`)))) { const n = toMoney(m[1], m[2], P); if (n) hit({ priceMin: n }, `${money(n)} or more`); }
     if (patch.priceMax == null && patch.priceMin == null && (m = take(new RegExp(String.raw`(?:\$\s?(\d[\d,]*(?:\.\d+)?)\s?(k|m|million|thousand)?|\b(\d[\d,]*(?:\.\d+)?)\s?(k|m|million|thousand))\b`)))) {
       const n = toMoney(m[1] ?? m[3], m[2] ?? m[4], P); if (n) hit({ priceMax: n }, `Up to ${money(n)}`);

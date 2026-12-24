@@ -29,14 +29,16 @@ const db = () => (opened ||= new Promise((done) => {
   try {
     const r = indexedDB.open("itoured-voice", 1);
     r.onupgradeneeded = () => r.result.createObjectStore("clips", { keyPath: "id" });
-    r.onsuccess = () => done(r.result); r.onerror = r.onblocked = () => done(null);
+    // iPhones close the store of a page that was in the background for a while: opened again when it's needed.
+    r.onsuccess = () => { r.result.onclose = () => { opened = null; }; done(r.result); }; r.onerror = r.onblocked = () => { opened = null; done(null); };
   } catch { done(null); }
 }));
 async function run(mode, f) {
-  const d = await db();
+  let d = await db(), t;
   if (!d) throw new Error("no storage");
+  try { t = d.transaction("clips", mode); } catch { opened = null; d = await db(); if (!d) throw new Error("no storage"); t = d.transaction("clips", mode); }
   return new Promise((done, failed) => {
-    const t = d.transaction("clips", mode), r = f(t.objectStore("clips"));
+    const r = f(t.objectStore("clips"));
     t.oncomplete = () => done(r.result); t.onerror = t.onabort = () => failed(t.error);
   });
 }

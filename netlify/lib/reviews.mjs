@@ -15,6 +15,7 @@ import { getJSON, updateJSON, readIndex } from "./store.mjs";
 import { INDEX_FIELDS } from "./index-format.mjs";
 import { homeKey, reviewHomeKey } from "../../js/homekey.js";
 import { cleanTaps, LINE_MIN } from "../../js/reviewer.js";
+import { addressOf } from "../../js/place.js";
 import { getSettings, screen } from "./moderation.mjs";
 import { commentsOff, addressHiddenIn, identify, rowHome, trackHome, heldBack, listedAs, savedHomes, HIDDEN_KEY } from "./visibility.mjs";
 
@@ -121,7 +122,7 @@ function checkTour(input) {
 }
 
 /** The screened text fields of a review, and its screening flags. */
-function reviewText(input, title, body) {
+function reviewText(input, title, body, address = "") {
   const observations = cleanObservations(input.observations);
   const positives = Array.isArray(input.positives) ? input.positives.filter((p) => POSITIVES.includes(p)) : [];
   const fields = {
@@ -129,7 +130,7 @@ function reviewText(input, title, body) {
     positivesNote: clip(input.positivesNote, 160),
     ...Object.fromEntries(Object.entries(observations).map(([k, o]) => [`obs_${k}`, o.note])),
   };
-  return { observations, positives, fields, flags: screen(fields) };
+  return { observations, positives, fields, flags: screen({ ...fields, address }) };
 }
 
 /**
@@ -171,9 +172,11 @@ export async function createReview(input, user) {
   const errors = [];
   const settings = await getSettings();
   const listingId = clip(input.listingId, 80);
-  const address = clip(input.address, 200);
   if (!listingId) errors.push("Missing home.");
   const row = listingId ? (await readIndex().catch(() => ({})))[listingId] || null : null;
+  // The address is shown with the review, so for a listing it's the MLS's, never the one the page sent. Others are screened.
+  const sent = clip(input.address, 200);
+  const address = row ? addressOf({ ...Object.fromEntries(["StreetAddress", "City", "County", "PostalCode"].map((f) => [f, row[COL(f)]])), AddressHidden: addressHiddenIn(row) }) : sent;
   const hk = listingId ? await homeKeyFor(listingId, input, row) : null;
   if (isOff(offList(settings), { listingId, mlsNumber: clip(input.mlsNumber, 40), hk })) {
     errors.push("Reviews are turned off for this home at the owner's request.");
@@ -187,7 +190,7 @@ export async function createReview(input, user) {
   ].filter(Boolean);
   if (errors.length) return { errors: [...errors, ...againErrors(await allReviews())] };
 
-  const { observations, positives, fields, flags } = reviewText(input, title, body);
+  const { observations, positives, fields, flags } = reviewText(input, title, body, row ? "" : sent);
   const status = flags.length || settings.approveAll ? "pending" : "published";
   const now = new Date().toISOString();
   const review = {

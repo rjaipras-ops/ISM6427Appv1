@@ -617,6 +617,7 @@ export const PATTERNS = [
   [/^Zone X · minimal risk · outside FEMA's special flood hazard areas$/, "Zona X · riesgo mínimo · fuera de las zonas especiales de riesgo de FEMA"],
   [/^Zone ([A-Z0-9]+) · high risk · flood insurance is usually required with a mortgage$/, "Zona $1 · riesgo alto · con hipoteca normalmente se exige seguro de inundación"],
   [/^Zone D · undetermined risk$/, "Zona D · riesgo no determinado"],
+  [/^(fewer than|up to) (\S+) (bed|bath)s \(the site can only ask for at least that many\)$/, (m, a, n, b) => `${a === "up to" ? "hasta" : "menos de"} ${n} ${b === "bed" ? "habitaciones" : "baños"} (el sitio solo puede pedir un mínimo)`],
   [/^no (.+) \(the site can't exclude that\)$/, "sin $1 (el sitio no puede excluir eso)"],
   [/^Zoned: A-rated (elementary|middle|high|schools)$/, (m, l) => `Zona: ${{ elementary: "primaria A", middle: "intermedia A", high: "superior A", schools: "escuelas A" }[l]}`],
   [/^Zoned: A\/B-rated (elementary|middle|high|schools)$/, (m, l) => `Zona: ${{ elementary: "primaria A/B", middle: "intermedia A/B", high: "superior A/B", schools: "escuelas A/B" }[l]}`],

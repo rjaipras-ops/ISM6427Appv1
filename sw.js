@@ -1,7 +1,7 @@
 // iToured service worker: makes the site installable and lets the app shell open on a weak
 // connection. Listings, reviews and sign-in always come from the network (never cached here). The page itself
 // keeps the last listings file in the "itoured-feed" cache for return visits; leave that one alone.
-const CACHE = "toured-shell-v10";
+const CACHE = "toured-shell-v11";
 const SHELL = ["/", "/css/styles.css", "/js/app.js", "/assets/brand/toured-icon.svg", "/manifest.webmanifest"];
 
 self.addEventListener("install", (e) => {
@@ -32,7 +32,8 @@ self.addEventListener("fetch", (e) => {
   // Pages, scripts and styles: always try the network first so updates show up right away;
   // fall back to the saved copy when offline.
   e.respondWith(fetch(req).then((res) => {
-    if (res.ok && res.type === "basic") { const copy = res.clone(); caches.open(CACHE).then((c) => c.put(req, copy)); }
+    // Of the pages only the home page is kept: a listing page saved here would outlive its listing, one more for each home seen.
+    if (res.ok && res.type === "basic" && (req.mode !== "navigate" || (url.pathname === "/" && !url.search))) { const copy = res.clone(); caches.open(CACHE).then((c) => c.put(req, copy)); }
     return res;
   }).catch(async () => (await caches.match(req)) || (req.mode === "navigate" ? (await caches.match("/")) : undefined) || Response.error()));
 });

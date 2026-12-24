@@ -4,10 +4,11 @@
 //  - contact details or links (phone numbers, emails, URLs, social handles)
 //  - profanity
 //  - wording that can raise fair-housing concerns: comments about who lives in an area or
-//    who the home suits (race, religion, national origin, familial status, disability…)
+//    who the home suits (race, religion, national origin, familial status, disability…), or how safe an area is
 // The site owner then approves, edits out, or hides it from the admin page.
 
 import { getJSON, updateJSON } from "./store.mjs";
+import { aboutPeople } from "../../js/noteideas.js";
 
 const SETTINGS_KEY = "reviews/settings";
 const DEFAULT_SETTINGS = { approveAll: false, reviewsDisabled: [], reportThreshold: 3 };
@@ -33,6 +34,7 @@ export function isAdmin(user) {
 }
 
 const PROFANITY = /\b(f+u+c+k+\w*|sh[i1]t+\w*|bitch\w*|bastard|asshole|dick(?:head)?|cunt|motherf\w*|whore|slut|retard\w*)\b/i;
+const PROFANITY_ES = /(?<![\p{L}])(?:mierdas?|put[oa]s?|hij[oa]s? de puta|hijueputas?|pendej[oa]s?|cabr[oó]n(?:es|as?)?|chinga\p{L}*|carajo|verga|maric[oó]n(?:es)?|coño|culer[oa]s?)(?![\p{L}])/iu;
 const CONTACT = [
   [/\b(?:\+?1[\s.-]?)?\(?\d{3}\)?[\s.-]?\d{3}[\s.-]?\d{4}\b/, "a phone number"],
   [/[\w.+-]+@[\w-]+\.[\w.-]+/, "an email address"],
@@ -46,15 +48,22 @@ const FAIR_HOUSING = [
   /\b(ghetto|hood|bad element|those people|undesirables?|sketchy people|section ?8|section eight)\b/i,
   /\b(no|not for|not good for|bad for|avoid if you have)\s+(kids|children|families|families with children)\b/i,
   /\b(perfect|ideal|great)\s+for\s+(a\s+)?(young\s+)?(christian|jewish|muslim|white|black|hispanic|single (man|woman)|couple without kids)\b/i,
+  /\b(perfect|ideal|great|good|excellent)\s+for\s+(kids|children|(young\s+|growing\s+)?families)\b/i,
+  /\b(?:mostly|mainly|all|everyone(?:\s+(?:here|there))?\s+is|la\s+mayor[ií]a\s+(?:son|es|de)|casi\s+todos\s+(?:son|de)|todos\s+(?:son|de))\s+(?:(?:cuban|haitian|mexican|colombian|venezuelan|brazilian|puerto\s+rican|dominican|jamaican|indian|chinese|russian|canadian|foreign)s?|cuban[oa]s?|haitian[oa]s?|mexican[oa]s?|colombian[oa]s?|venezolan[oa]s?|brasile[nñ][oa]s?|puertorrique[nñ][oa]s?|dominican[oa]s?|jamaiquin[oa]s?|rus[oa]s?|chin[oa]s?|extranjer[oa]s?|negr[oa]s|blanc[oa]s|latin[oa]s|hispan[oa]s|jud[ií][oa]s)\b/i,
   /\b(handicap(ped)?|wheelchair[- ]bound|crippled?|disabled people)\b/i,
 ];
+
+// The same rule as for tour notes and searches, in English and Spanish (js/nlsearch.js BLOCKED): who lives there, or how safe
+// it feels. "The stairs are unsafe" is about the home, and "next to a church" is only where it is.
+const LANDMARK = /\b(?:church(?:es)?|synagogues?|mosques?|temples?|iglesias?|sinagogas?|mezquitas?|templos?)\b/gi;
+const peopleOrSafety = (text) => text.split(/[\n.!?;]+/).some((s) => aboutPeople(s.replace(LANDMARK, " ")));
 
 /** Returns a list of reasons a review should be held for approval (empty = fine to publish). */
 export function screen(fields) {
   const text = Object.values(fields).filter(Boolean).join("\n");
   const reasons = [];
   for (const [re, what] of CONTACT) if (re.test(text)) reasons.push(`Contains ${what}`);
-  if (PROFANITY.test(text)) reasons.push("Contains profanity");
-  if (FAIR_HOUSING.some((re) => re.test(text))) reasons.push("Possible fair-housing concern (describes people rather than the property)");
+  if (PROFANITY.test(text) || PROFANITY_ES.test(text)) reasons.push("Contains profanity");
+  if (FAIR_HOUSING.some((re) => re.test(text)) || peopleOrSafety(text)) reasons.push("Possible fair-housing concern (describes people or safety rather than the property)");
   return reasons;
 }

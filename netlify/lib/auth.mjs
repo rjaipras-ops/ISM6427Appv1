@@ -11,7 +11,7 @@
 //   AUTH_DEV_LOGIN     "true" only for local testing: allows a fake email sign-in (never on Netlify)
 
 import { createHmac, createPublicKey, createHash, randomBytes, timingSafeEqual, verify } from "node:crypto";
-import { getJSON, setJSON } from "./store.mjs";
+import { getJSON, setJSON, updateJSON } from "./store.mjs";
 
 const COOKIE = "toured_session";
 const SESSION_DAYS = 30;
@@ -59,8 +59,8 @@ export async function verifyGoogleIdToken(token) {
 
 /** Public name shown on reviews: first name + last initial ("Maria G."). */
 export function publicName({ given_name, family_name, name, email }) {
-  const first = (given_name || (name || "").split(/\s+/)[0] || email.split("@")[0]).trim();
-  const last = (family_name || (name || "").split(/\s+/).slice(1).join(" ")).trim();
+  const first = (given_name || (name || "").trim().split(/\s+/)[0] || "Buyer").trim(); // never any part of the email address
+  const last = (family_name || (name || "").trim().split(/\s+/).slice(1).join(" ")).trim();
   return (last ? `${first} ${last[0].toUpperCase()}.` : first).slice(0, 40);
 }
 
@@ -84,10 +84,10 @@ let secretPromise;
 async function sessionSecret() {
   if (process.env.SESSION_SECRET) return process.env.SESSION_SECRET;
   secretPromise ||= (async () => {
-    let s = await getJSON("auth/secret");
-    if (!s?.value) { s = { value: b64url(randomBytes(32)), createdAt: new Date().toISOString() }; await setJSON("auth/secret", s); }
-    return s.value;
-  })();
+    const read = async () => (await getJSON("auth/secret"))?.value;
+    // (Made once, ever: two servers starting together must end up with the same one.)
+    return (await read().catch(read)) || (await updateJSON("auth/secret", (now) => (now?.value ? undefined : { value: b64url(randomBytes(32)), createdAt: new Date().toISOString() }))).value;
+  })().catch((e) => { secretPromise = null; throw e; }); // the storage didn't answer: ask again next time, or everyone stays signed out on this server
   return secretPromise;
 }
 
@@ -134,6 +134,8 @@ export const clearCookie = (req) => `${COOKIE}=; Path=/; HttpOnly; SameSite=Lax;
  * saved homes and notes never land on another's account.
  */
 export async function sessionUser(req) {
+  // (When the storage doesn't answer nobody can be checked. That's an error the page tries again, not "signed out".)
+  if ((req.headers.get("cookie") || "").includes(`${COOKIE}=`)) await sessionSecret();
   try {
     const p = await unsign(readCookie(req, COOKIE)), as = req.headers.get("x-itoured-user");
     if (p && as && as !== p.id) return null;

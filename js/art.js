@@ -3,6 +3,8 @@
 // licensed for display through an MLS/IDX agreement — wire `Media` from the feed
 // into `photoFor()` once you have one.
 
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c])); // the address comes from the MLS
+
 function hash(str) {
   let h = 2166136261;
   for (const c of str) h = Math.imul(h ^ c.charCodeAt(0), 16777619);
@@ -76,7 +78,7 @@ export function houseSVG(listing, { variant = 0, label = "" } = {}) {
     : `<rect y="200" width="400" height="50" fill="#8fc49b"/><rect x="180" y="200" width="40" height="50" fill="#d9d2c3"/>`;
   const poolEl = pool && !water ? `<rect x="268" y="214" width="78" height="22" rx="10" fill="#6cc5e3" stroke="#fff" stroke-width="3"/>` : "";
 
-  return `<svg viewBox="0 0 400 250" preserveAspectRatio="xMidYMid slice" role="img" aria-label="${label || "Illustration of " + listing.StreetAddress}">
+  return `<svg viewBox="0 0 400 250" preserveAspectRatio="xMidYMid slice" role="img" aria-label="${esc(label || "Illustration of " + listing.StreetAddress)}">
     <defs><linearGradient id="sky${h}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${sky1}"/><stop offset="1" stop-color="${sky2}"/></linearGradient></defs>
     <rect width="400" height="250" fill="url(#sky${h})"/>
     <circle cx="${330 - ((h >>> 9) % 260)}" cy="44" r="18" fill="#fff" opacity=".7"/>

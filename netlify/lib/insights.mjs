@@ -22,6 +22,7 @@ const clip = (s, n) => String(s ?? "").replace(/\s+/g, " ").trim().slice(0, n);
 const looksPersonal = (s) => /[\w.+-]+@[\w-]+\.\w|\(?\d{3}\)?[\s.-]?\d{3}[\s.-]?\d{4}|\b\d{3}-\d{2}-\d{4}\b/.test(s);
 const bump = (table, key, n = 1) => {
   if (!key) return;
+  if (key in {}) return; // "constructor" and the like are the language's own names
   if (!(key in table) && Object.keys(table).length >= MAX_KEYS) return;
   table[key] = (table[key] || 0) + n;
 };

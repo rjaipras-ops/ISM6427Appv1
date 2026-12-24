@@ -26,7 +26,7 @@ test("search box: last sold", () => {
   for (const [text, want] of cases) assert.deepEqual(p(text), want, text);
   // Not a sale date
   assert.deepEqual(p("homes for sale in 2026"), {});
-  assert.deepEqual(p("casas en venta construidas en 2020"), {});
+  assert.deepEqual(p("casas en venta construidas en 2020"), { yearMin: 2020, yearMax: 2020 });
 });
 
 test("search box: year built, lot and size ranges", () => {
