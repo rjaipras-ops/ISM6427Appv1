@@ -220,7 +220,7 @@ export async function renderCityFilterPage(slug, filter, lang = "en") {
   const lede = T.lede(count, c.name), path = `/fl/${slug}/${filter}`;
   const body = `    <p class="lede">${esc(lede)} ${S ? `Precio mediano: ${money(mid)}.` : `Median asking price: ${money(mid)}.`}</p>
     <p class="muted">${esc(T.note)}${day ? ` ${S ? `Datos del ${esc(day)}.` : `As of ${esc(day)}.`}` : ""}</p>
-    <p class="cta cta-top"><a class="cta-btn" href="${esc(searchLink(c, lang, filter))}">${S ? "Verlas en el mapa" : "See them on the map"}</a> <span class="muted">${S ? "El mapa también incluye terrenos." : "The map also includes lots."}</span></p>
+    <p class="cta cta-top"><a class="cta-btn" href="${esc(searchLink(c, lang, filter))}">${S ? "Verlas en el mapa" : "See them on the map"}</a><br><small class="muted">${S ? "El mapa también incluye terrenos." : "The map also includes lots."}</small></p>
     <ul class="home-list">${shown.map((l) => homeRow(l, { lang, reviews, filter })).join("")}</ul>
     ${showing(shown.length, found.length, lang)}
     <h2>${S ? `Más en ${esc(c.name)}` : `More in ${esc(c.name)}`}</h2>${links}
