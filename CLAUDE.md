@@ -89,7 +89,9 @@ commit 7569754, pending the owner's IDX research. See knowledge/idx-compliance-e
     email service, choose the postal address, and whether IDX rules allow more than counts. Don't turn it on without that.
   - Admin > Search insights counts by Florida day, like the AI table.
   - "Miami, FL" in the search box means the city itself; "Miami" alone still finds Miami Beach and all of Miami-Dade (js/filters.js setCities).
-Not checked yet (needs the owner signed in): Admin > Site health > Storage, a real voice note. Run the AI test set (cases 6 and 32 too).
+Not checked yet (needs the owner signed in): Admin > Site health > Storage, a real voice note. Checked live: smoke test all passed on three screens, first homes in 1.9 s
+(desktop) and 2.5 s (phone) within minutes of the deploy, an MLS sync finished, English visitors don't get the Spanish file. AI search set: 22 of 25 (6 and 32
+pass; 12 and 23 got a 502, 24 hit the visitor limit; 25 to 31 and the chat set not run: another day).
 Before that, Dec 23 2026, fifth: the 9 findings of the second outside audit and 6 more found on the way
 (tests/audit2-server.test.mjs, scenarios A to I; tests/audit2-account.test.mjs).
 Accounts sharing a device are kept apart (js/store.js own(): notes, saves, searches, review drafts, recordings; open windows close
