@@ -4,6 +4,7 @@ import { translate, useDictionary } from "./i18n.js";
 /* ---------------- dictionary: English (exactly as on the page) -> Spanish ---------------- */
 export const ES = {
   "Virtual tour": "Visita virtual", "No 55+": "Sin comunidades 55+", "Central air": "Aire central", "Basement": "Sótano", "Solar": "Paneles solares", "Golf community": "Comunidad de golf", "Below area $/sqft": "$/pie² bajo la zona", "Motivated wording": "Vendedor motivado (texto)", "Hiding likely overpriced": "Sin casas con precio probablemente alto",
+  "Email me when something changes": "Avíseme por correo cuando algo cambie", "Price drops on saved homes and new homes in saved searches. At most one email a day.": "Rebajas en casas guardadas y casas nuevas en búsquedas guardadas. Como máximo un correo al día.", "Email alerts are on": "Alertas por correo activadas", "Email alerts are off": "Alertas por correo desactivadas", "That didn't save. Please try again.": "No se guardó. Inténtelo de nuevo.",
   "New": "Nuevo", "Outside flood zone": "Fuera de zona de inundación",
   // My tours: the private tour journal (js/tours.js)
   "My tours": "Mis visitas",

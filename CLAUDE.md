@@ -63,6 +63,20 @@ own phone before a batch goes live.
   paid plans, searches without AI, recording length, reviews from voice notes, repeat use (per visit, not per person: the privacy page says notes
   aren't analyzed). Tests: ai-usage, noteideas, voice-budget, search-local. After the deploy: run the AI test set (cases 6 and 32 too).
 - A save that had to take turns could write over one made at the same moment (netlify/lib/store.mjs changeLocked): fixed, with a test.
+- From the owner's "Build everything and batch it" (Dec 24, after Gemini's review):
+  - City pages (netlify/lib/seo-cities.mjs) with real numbers instead of "no reviews yet"; filter pages /fl/<city>/<filter> (no flood zone, away from
+    busy roads, assumable, price cuts, open houses; only with 10+ homes and 80% checked); Spanish pages /es/fl/... with hreflang.
+  - Smaller listings file, stored by column (/api/idx/listings-v3, netlify/lib/feed-cols.mjs): 4.28 to 3.25 MB, same homes. v2 stays for open pages.
+  - Scripts and styles made smaller on Netlify at build (scripts/build-site.mjs, esbuild; files in the repo stay readable, and it never stops a deploy).
+    scripts/where.mjs finds the real line for a position in the error log. Spanish words (js/i18n-es.js) load only for Spanish.
+  - A home's flood, places and schools facts come in one request (/api/home/<id>, home-facts.mjs).
+  - Saved: "Price dropped $15,000 since Dec 20" on saved homes, "3 new" on saved searches, "New" on the Saved tab (js/savednews.js; free, no server
+    work). Searches that need public records or descriptions show no count.
+  - Email alerts, built but OFF and hidden (netlify/lib/alerts.mjs, tests/alerts.test.mjs): on only when RESEND_API_KEY, ALERTS_FROM and ALERTS_ADDRESS
+    are all set in Netlify. Opt-in, at most one a day, counts and links only (no MLS data), at most 90 a day. WAITING FOR THE OWNER: approve the
+    email service, choose the postal address, and whether IDX rules allow more than counts. Don't turn it on without that.
+  - Admin > Search insights counts by Florida day, like the AI table.
+  After the deploy: Netlify's build log should say "build-site: scripts and styles ..."; open a Spanish and a filter page; watch the first minute.
 
 Not a site change (already active, no deploy needed): the daily site check on GitHub
 (.github/workflows/site-check.yml) runs the smoke test against itoured.com at 11:23 UTC, opens or updates a

@@ -730,6 +730,10 @@ export function setSearchSaved(qs, on) {
   return on;
 }
 export const savesFollowAccount = () => remote;
+/** Email alerts about saved homes and searches: { on }. With `on`: turns them on or off. Null when it didn't work. */
+export async function emailAlerts(on, lang) {
+  try { return await api("/api/alerts", on == null ? {} : { method: "POST", body: JSON.stringify({ on, lang }) }); } catch { return null; }
+}
 /** What saved homes cost and when saved searches were opened, to tell what's new (js/savednews.js). */
 export const getSeen = (who = accountId()) => { const s = read(own(KEYS.seen, who), null); return { homes: {}, searches: {}, ...(s && typeof s === "object" ? s : {}) }; };
 export const putSeen = (seen, who = accountId()) => write(own(KEYS.seen, who), seen);

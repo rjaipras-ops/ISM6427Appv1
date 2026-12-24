@@ -930,6 +930,7 @@ async function initOptionalFeatures() {
   let feat = {};
   try { feat = await (await fetch("/api/features")).json(); } catch { /* off */ }
   S.features = feat;
+  if (feat?.alerts && location.hash === "#/saved") renderSaved(); // the email alerts switch
   if (!canTalk()) $("[data-tour-live]")?.remove();
   else saidWaiting();
   if (toursUI) toursUI.then((t) => t.redrawVoice()).catch(() => {}); // notes opened before this answered
@@ -4505,6 +4506,25 @@ async function checkNews() {
   updateSavedBadge();
   if (location.hash === "#/saved") renderSaved();
 }
+/** The email alerts switch on the Saved page: only for signed-in people, and only once the site can send them (features.alerts). */
+let mailAlerts = { who: null, on: null };
+function alertsHTML() {
+  if (!S.features?.alerts || !S.user) return "";
+  if (mailAlerts.who !== S.user.id) {
+    const who = S.user.id;
+    mailAlerts = { who, on: null };
+    store.emailAlerts().then((r) => { if (mailAlerts.who !== who || !r) return; mailAlerts.on = r.on; const b = $("#mailAlerts"); if (b) b.outerHTML = alertsHTML(); });
+  }
+  return `<label class="mail-alerts" id="mailAlerts"${mailAlerts.on == null ? " hidden" : ""}><input type="checkbox"${mailAlerts.on ? " checked" : ""}><span><b>Email me when something changes</b><small>Price drops on saved homes and new homes in saved searches. At most one email a day.</small></span></label>`;
+}
+document.addEventListener("change", async (e) => {
+  const box = e.target.closest?.("#mailAlerts input"); if (!box) return;
+  const want = box.checked; box.disabled = true;
+  const r = await store.emailAlerts(want, isEs ? "es" : "en");
+  if (r) mailAlerts.on = r.on;
+  box.disabled = false; box.checked = !!mailAlerts.on;
+  toast(!r ? "That didn't save. Please try again." : r.on ? "Email alerts are on" : "Email alerts are off");
+});
 /** "Price dropped $15,000 since Dec 20" on a saved home's card. */
 function priceNews(l) {
   const x = news.homes.get(l.ListingId);
@@ -4539,7 +4559,7 @@ function renderSaved() {
   const searchesHTML = searches.length ? `<section class="saved-searches" aria-labelledby="savedSearchesTitle"><h2 id="savedSearchesTitle">Saved searches</h2>
     <ul class="recent-list">${searches.map((x) => `<li class="recent-row is-saved"><button type="button" class="recent-item" data-run-qs="${esc(x.qs)}">${starSvg(true)}<span class="recent-label">${partsHTML(x.parts)}</span>${news.searches.has(x.qs) ? `<span class="new-count">${fmtN(news.searches.get(x.qs))} new</span>` : ""}</button><button type="button" class="recent-star" data-star-qs="${esc(x.qs)}" aria-pressed="true" aria-label="Remove from saved searches">${starSvg(true)}</button></li>`).join("")}</ul></section>` : "";
   $("#view-saved").innerHTML = `${searchesHTML ? `<h1>Saved</h1>${searchesHTML}<h2 class="saved-homes-h">Saved homes</h2>` : "<h1>Saved homes</h1>"}<p class="muted" style="margin-bottom:18px">${rows.length} saved · ${synced ? "kept on your account" : "stored in this browser"}${gone > 0 ? ` · ${gone} no longer for sale` : ""}</p>
-    ${keep}
+    ${keep}${alertsHTML()}
     ${rows.length ? `<div class="cards">${rows.map((l) => cardHTML(l, { note: priceNews(l) })).join("")}</div>` : `<div class="empty"><h2>Nothing saved yet</h2><p>Tap the heart on any home to keep it here.</p><a class="btn" href="#/" style="text-decoration:none;display:inline-block">Browse homes</a></div>`}`;
 }
 // Phones: a long description is cut to a few lines with "Show more" (as Zillow does), so the listing brokerage

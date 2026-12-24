@@ -97,6 +97,13 @@ async function sign(payload) {
   return `${body}.${mac}`;
 }
 
+/** A short proof that this server wrote `text` (the "turn off" link in alert emails). */
+export const signText = async (text) => b64url(createHmac("sha256", await sessionSecret()).update(text).digest());
+export async function checkText(text, mac) {
+  const want = Buffer.from(await signText(text)), got = Buffer.from(String(mac || ""));
+  return got.length === want.length && timingSafeEqual(got, want);
+}
+
 async function unsign(token) {
   const [body, mac] = String(token || "").split(".");
   if (!body || !mac) return null;

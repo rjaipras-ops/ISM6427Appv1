@@ -27,6 +27,7 @@ import idxSearch from "../netlify/functions/idx-search.mjs";
 import propertyHistory from "../netlify/functions/property-history.mjs";
 import seoListing from "../netlify/functions/seo-listing.mjs";
 import homeFacts from "../netlify/functions/home-facts.mjs";
+import alerts from "../netlify/functions/alerts.mjs";
 import seoCity from "../netlify/functions/seo-city.mjs";
 import seoReviews from "../netlify/functions/seo-reviews.mjs";
 import aiSearchFn from "../netlify/functions/ai-search.mjs";
@@ -77,6 +78,7 @@ const routes = [
   [/^\/homes\/.+$/, seoListing],
   [/^(\/es)?\/fl(\/.*)?$/, seoCity],
   [/^\/api\/home\/[^/]+$/, homeFacts],
+  [/^\/api\/alerts(\/off)?$/, alerts],
   [/^\/reviews\/.+$/, seoReviews],
   [/^\/sitemap\.xml$/, sitemap],
   [/^\/sitemaps\/\d+\.xml$/, sitemapPart],
