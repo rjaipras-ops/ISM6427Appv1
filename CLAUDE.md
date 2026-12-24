@@ -43,6 +43,16 @@ own phone before a batch goes live.
 
 ## Pending for the next deploy
 
+Nothing yet.
+
+Not a site change (already active, no deploy needed): the daily site check on GitHub
+(.github/workflows/site-check.yml) runs the smoke test against itoured.com at 11:23 UTC, opens or updates a
+"Site check failed" issue (mentioning the owner) when anything fails and closes it when the site passes again.
+
+Held back by the owner (Dec 10): the rental income filter (reported rent and gross yield; must now use index schema 12, since 11 is the description costs),
+commit 7569754, pending the owner's IDX research. See knowledge/idx-compliance-expert/open-questions.md.
+
+(Last deploy, Dec 24 2026, fourth:
 The 15 findings of the fifth outside audit (Codex, Dec 24, on 25375ca); tests/audit6-server.test.mjs, tests/audit6.test.mjs:
 - Reviews of a home whose seller hides the address stay on the listing, but the street, unit and address are left out everywhere (API, /reviews/, city pages; visibility.mjs
   withoutAddress); one written while it's hidden keeps its home privately (`home`, never sent out), so it comes back with the next listing.
@@ -55,16 +65,8 @@ The 15 findings of the fifth outside audit (Codex, Dec 24, on 25375ca); tests/au
 - Searches: "no HOA or pool" means neither, "no condos or townhouses", "máximo 2 habitaciones", "2 to 3 bedrooms", "HOA hasta $300 y precio hasta $250k".
 - City and filter pages count without homes just taken off, and close under the minimum. Saved cities have a new part (tally: 19 to 22 MB in all). Tests never reach the network, and run on Node 24.
 - The two small notes under the reviews no longer touch.
-After the deploy: open one city page right away (the saved cities change), then check the smoke test, a refused and a real voice note (the owner), and "[purge]" in the function logs.
-
-Not a site change (already active, no deploy needed): the daily site check on GitHub
-(.github/workflows/site-check.yml) runs the smoke test against itoured.com at 11:23 UTC, opens or updates a
-"Site check failed" issue (mentioning the owner) when anything fails and closes it when the site passes again.
-
-Held back by the owner (Dec 10): the rental income filter (reported rent and gross yield; must now use index schema 12, since 11 is the description costs),
-commit 7569754, pending the owner's IDX research. See knowledge/idx-compliance-expert/open-questions.md.
-
-(Last deploy, Dec 24 2026, third:
+The saved cities from before keep working (checked from a cold start); the new part comes with the next round, every 3 hours.
+Before that, Dec 24 2026, third:
 Our own audit (Dec 24, on 77bcc54); tests/audit4.test.mjs, tests/session-storage.test.mjs.
 - MLS text (street address, home type, county, status) goes into the page as text, not as page code (js/art.js, js/app.js). Nothing in the feed used it.
 - Reviews in Spanish are screened like English ones; wording about safety or who lives there is held for approval in both (never rejected;
@@ -337,6 +339,7 @@ Deploy log (billing period from Dec 12, 2026):
 - Dec 24 2026 (Touring now voice notes, less AI use, storage save fix, city, filter and Spanish pages, smaller files, news on saved homes, email alerts off)
 - Dec 24 2026, second (city pages fast on a cold server, the 16 findings of the third code audit)
 - Dec 24 2026, third (own audit, the 24 findings of the fourth code audit)
+- Dec 24 2026, fourth (the 15 findings of the fifth code audit)
 
 Previous period (to Dec 11): Nov 25, Nov 26, Nov 27, Dec 3 (x2), Dec 9 (x2), Dec 10 (x3), Dec 11 (x2).
 
