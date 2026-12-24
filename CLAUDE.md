@@ -68,6 +68,10 @@ commit 7569754, pending the owner's IDX research. See knowledge/idx-compliance-e
      names a place. "Days on market under 7" was read as a $7,000 price; "5 miles from Boca Raton" as a street address; "half a million" is read without AI.
    - Condos and townhouses with more than 6 garage spaces (56, one says 909) are left out of garage searches and get a "Check with the listing agent" note (js/filters.js garageOdd).
    - The address is the main heading (h1) of listing pages inside the app, for screen readers. Looks the same.
+Checked live: smoke test all passed on three screens (incl. "[near]" and "[early]"), typed near me searches in both languages, the message when location is refused, first homes
+in 1.6 s (phone) and 2.1 s (desktop), the first sync finished without errors (22:07 UTC). Not checked yet: Near me on the owner's own phone, a home with a hidden address
+in Near me, a real voice note, signed-in saving, Admin > Site health > Storage, the AI test set (another day).
+Noticed, not changed: a typed "homes near me" with nothing else keeps the filters from the search before (like the button), while other typed searches start over.
 Before that, Dec 24 2026, fourth:
 The 15 findings of the fifth outside audit (Codex, Dec 24, on 25375ca); tests/audit6-server.test.mjs, tests/audit6.test.mjs:
 - Reviews of a home whose seller hides the address stay on the listing, but the street, unit and address are left out everywhere (API, /reviews/, city pages; visibility.mjs
