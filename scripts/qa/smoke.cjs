@@ -218,8 +218,8 @@ const errs = (p) => { const e = p.errs.splice(0); return e.length ? e.slice(0, 2
     n.on("request", (r) => { const u = new URL(r.url()); if (u.host === new URL(base).host && /26\.368|80\.128/.test(u.search + (r.postData() || ""))) leak = u.pathname; });
     await n.goto(base, { waitUntil: "load" });
     await n.waitForFunction(() => /\d homes?/.test(document.querySelector("#resultCount")?.textContent || ""), null, { timeout: 25000 }).catch(() => {});
-    if (await n.locator("[data-near]").count()) { // (not on the live site until it's deployed)
-      await n.click("#q"); await n.click("[data-near]"); await n.waitForTimeout(5000);
+    if (await n.locator("#nearBtn").count()) { // (not on the live site until it's deployed)
+      await n.click("#nearBtn"); await n.waitForTimeout(5000);
       const s = await n.evaluate(() => {
         const num = (t) => Number(String(t || "").replace(/\D/g, ""));
         const pins = [...document.querySelectorAll(".leaflet-marker-icon")].reduce((sum, e) => sum + (e.querySelector(".pin-stack b") ? 1 + num(e.querySelector(".pin-stack b").textContent) : e.querySelector(".pin") ? 1 : num(e.textContent)), 0);

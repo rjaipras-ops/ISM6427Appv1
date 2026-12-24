@@ -1822,6 +1822,15 @@ mark.hl-m { background: var(--hl); color: inherit; border-radius: 3px; padding: 
 @media (min-width: 641px) and (max-width: 860px) { .tj-bar { bottom: calc(var(--tabbar-h) + env(safe-area-inset-bottom) + 10px); } }
 .rv-explain + .not-mls { margin-top: 10px; }
 /* Near me */
+.searchbox input:placeholder-shown { text-overflow: ellipsis; }
+.near-btn { position: relative; flex: none; display: inline-flex; align-items: center; gap: 5px; height: 32px; margin-right: -8px; padding: 0 11px 0 9px; border: 0; border-radius: 999px;
+  background: var(--brand-tint); color: var(--brand); font: inherit; font-size: 14px; font-weight: 600; white-space: nowrap; cursor: pointer; }
+.near-btn[hidden] { display: none; }
+.near-btn::before { content: ""; position: absolute; inset: -6px -4px; } /* easier to tap */
+.near-btn:hover, .near-btn[aria-pressed="true"] { background: #e8f1fd; color: #174f94; }
+.near-btn:focus-visible { outline: 2px solid var(--brand); outline-offset: 1px; }
+.searchbox input:focus ~ .near-btn, .searchbox input:not(:placeholder-shown) ~ .near-btn { display: none; } /* room to type; the list below has it then */
+@media (max-width: 350px) { .near-btn { gap: 3px; padding: 0 9px 0 7px; font-size: 13px; } }
 .near-item { min-height: 44px; color: var(--brand); font-weight: 600; } .near-item > svg { color: var(--brand); }
 .near-mi { display: flex; align-items: center; gap: 4px; margin: 0 0 2px; font-size: 13px; font-weight: 600; color: #1a5fb4; } .near-mi svg { flex: none; }
 .chip-near { padding: 0; gap: 0; background: #e8f1fd; cursor: default; }

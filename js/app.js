@@ -552,6 +552,7 @@ function syncControls() {
   if (f.nearMi != null && !nearest) sort.insertAdjacentHTML("afterbegin", `<option value="near">Nearest first</option>`);
   else if (f.nearMi == null) nearest?.remove();
   sort.value = f.sort;
+  $("#nearBtn").setAttribute("aria-pressed", String(f.nearMi != null));
   drawNear();
   for (const el of $$("#filterbar [name], #moreForm [name]")) {
     if (el.name === "type") el.checked = f.types.includes(el.value);
@@ -1258,6 +1259,9 @@ function wireEvents() {
   pop.addEventListener("keydown", (e) => { if (e.key === "Escape") { e.stopPropagation(); q.focus(); hideRecent(); } });
   // pointerdown (before the box loses focus) so a tap on a search isn't lost.
   $("#recentPop").addEventListener("pointerdown", (e) => e.preventDefault());
+  $("#nearBtn").hidden = !canLocate();
+  if (innerWidth <= 480) { const t = innerWidth > 350 ? "City, ZIP or “3 beds”" : "City or ZIP"; $("#q").placeholder = (isEs && translate(t)) || t; } // the longer example doesn't fit next to "Near me"
+  $("#nearBtn").addEventListener("click", () => { hideRecent(); useMyLocation(); });
   $("#recentPop").addEventListener("click", (e) => {
     if (e.target.closest("[data-near]")) { hideRecent(); q.blur(); useMyLocation(); return; }
     if (e.target.closest("[data-recent-clear]")) { clearRecentSearches(); recentVisit.qs = null; renderRecentStrip(); showRecent(q.value === S.f.q ? "" : q.value); return; }

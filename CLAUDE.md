@@ -43,7 +43,8 @@ own phone before a batch goes live.
 
 ## Pending for the next deploy
 
-1. Near me (owner, Dec 24: "Build Near me and batch it"): "Use my location" first in the search box's list, and "near me" / "within 2 miles of me" / "cerca de mí"
+1. Near me (owner, Dec 24: "Build Near me and batch it"; then "it seems to rely on the user knowing to type near me"): a "Near me" button always in sight in the
+   search box (hidden while typing), "Use my location" first in the search box's list, and "near me" / "within 2 miles of me" / "cerca de mí"
    typed in the box (js/nlsearch.js nearMe; never sent to the AI). Homes within 5 miles (1, 2, 5, 10, 25), nearest first, distance on each card, blue dot and circle on
    the map. The browser asks only after a tap. The location stays in the open page (js/filters.js setHere, apart from the filters S.f, which hold only the miles):
    never put it in a link, saved search, insight, chat or any request. Homes that hide their address: no distance, listed after the others. Privacy page updated.

@@ -73,7 +73,7 @@ test("what's left is read as always, with nothing for the AI when it's all filte
 });
 test("everything it says has Spanish", async () => {
   await import("../js/i18n-es.js"); const { translate } = await import("../js/i18n.js");
-  for (const t of ["Use my location", "Within 5 mi of you", "1.2 mi away", "about 3.0 mi away", "Nearest first", "No homes within 1 mile of you", "No homes within 5 miles of you", "Show homes within 10 miles", "Show homes everywhere",
+  for (const t of ["Near me", "City, ZIP or “3 beds”", "City or ZIP", "Show homes around where you are", "Use my location", "Within 5 mi of you", "1.2 mi away", "about 3.0 mi away", "Nearest first", "No homes within 1 mile of you", "No homes within 5 miles of you", "Show homes within 10 miles", "Show homes everywhere",
     "The nearest one that fits your search is about 6.2 miles away.", "The homes on iToured are mostly in South Florida. The nearest one that fits your search is about 1,065 miles away.",
     "Your location is approximate (it can be off by about 3 mi), so distances are too.", "15 min from you (showing homes by distance instead)", "Homes for sale near you", "near me"]) assert.ok(translate(t), t);
 });

@@ -186,7 +186,7 @@ export const ES = {
   "You're already using the iToured app.": "Ya está usando la app de iToured.",
 
   // Search bar and filters
-  "Search and filters": "Búsqueda y filtros", "City, ZIP or “3 beds, no HOA”": "Ciudad, código postal o “3 habitaciones, sin HOA”",
+  "Search and filters": "Búsqueda y filtros", "City, ZIP or “3 beds, no HOA”": "Ciudad, ZIP o “3 habitaciones, sin HOA”",
   "Search by place, or describe what you want, for example 3 beds, no HOA, pool under 500k": "Busque por lugar o describa lo que quiere, por ejemplo: 3 habitaciones, sin HOA, piscina, menos de 500k",
   "For sale": "En venta", "Active": "Activo",
   "Pending": "Pendiente", "Under contract": "Bajo contrato", "County": "Condado", "Price": "Precio", "Price range": "Rango de precio",
@@ -204,6 +204,7 @@ export const ES = {
   "Commute": "Trayecto", "Commute time": "Tiempo de trayecto", "Work, school or any address": "Trabajo, escuela o cualquier dirección",
   "e.g. Brickell City Centre, Miami": "p. ej. Brickell City Centre, Miami", "Within": "A no más de", "By": "En",
   "Car": "Auto", "Bike": "Bicicleta", "Walking": "A pie", "Show homes": "Ver casas", "Clear": "Borrar",
+  "City, ZIP or “3 beds”": "Ciudad o “3 cuartos”", "City or ZIP": "Ciudad o ZIP", "Near me": "Cerca de mí", "Show homes around where you are": "Ver casas alrededor de donde usted está",
   "Use my location": "Usar mi ubicación", "Finding your location…": "Buscando su ubicación…", "Nearest first": "Más cerca",
   "If your browser asks, choose Allow. Your location stays on this device.": "Si el navegador le pregunta, elija Permitir. Su ubicación no sale de este dispositivo.",
   "iToured isn't allowed to see your location. Allow it in your browser's settings for this site, or type a city or ZIP.": "iToured no tiene permiso para ver su ubicación. Permítalo para este sitio en la configuración del navegador, o escriba una ciudad o un código postal.",
