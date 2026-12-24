@@ -7,7 +7,7 @@ import {
   applyFlood, applyPlaces, applySales, setFemaZone,
   unjudged, usesPublicData,
   PHRASE_FILTERS, setPhraseKeys, phraseKeysLoaded, searchChecks, keywordTerms, OPT_KEYS, optKeys, optScore, floorInfo,
-  parseLot, fmtLotInput, starterQuery, addrNorm, placeMatches,
+  parseLot, fmtLotInput, starterQuery, addrNorm, placeMatches, setCities,
 } from "./filters.js";
 import { addressOf, placeOf } from "./place.js";
 import { openThisWeek, upcoming, slotDay, slotTime } from "./openhouse.js";
@@ -347,6 +347,7 @@ function applyFeed(feed) {
   S.feed = { mode: feed.mode, lastSyncTimestamp: feed.lastSyncTimestamp, version: feed.version, total: feed.total || 0 };
   S.feedAt = feed.fetchedAt ?? Date.now(); // when this copy came from the server (a saved copy: when it was saved)
   S.listings = feed.listings;
+  setCities(S.listings);
   S.byId = new Map(S.listings.map((l) => [l.ListingId, l]));
   if (!feed.starter) annotateArea(S.listings); // price per sq ft vs. the area (seller signals); needs every home
   renderFeedBanner();

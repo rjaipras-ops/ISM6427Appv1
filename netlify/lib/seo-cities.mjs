@@ -132,7 +132,7 @@ function homeRow(l, { lang, reviews, filter }) {
   const when = slot ? `<br><span class="tag">${esc(slotDay(slot, d.OpenHouse.tz, S ? "es-US" : "en-US"))}, ${esc(slotTime(slot, d.OpenHouse.tz))}</span>` : "";
   return `<li><a href="${esc(listingPath(l))}">${esc(l.StreetAddress)}</a> · ${bits.join(" · ")}${cut}${when}<br><small class="muted">${S ? "Anuncio cortesía de" : "Listing courtesy of"} ${esc(l.ListOfficeName || (S ? "la inmobiliaria del anuncio" : "the listing brokerage"))}</small></li>`;
 }
-const searchLink = (c, lang, filter) => `/?${new URLSearchParams({ q: c.name, ...Object.fromEntries(Object.keys(filter ? FILTER_PAGES[filter].filter : {}).map((k) => [k, "1"])), ...(es(lang) ? { lang: "es" } : {}) })}`;
+const searchLink = (c, lang, filter) => `/?${new URLSearchParams({ q: `${c.name}, FL`, ...Object.fromEntries(Object.keys(filter ? FILTER_PAGES[filter].filter : {}).map((k) => [k, "1"])), ...(es(lang) ? { lang: "es" } : {}) })}`;
 const base = (lang) => (es(lang) ? "/es/fl" : "/fl");
 
 function filterLinks(c, lang, now) {
@@ -220,7 +220,7 @@ export async function renderCityFilterPage(slug, filter, lang = "en") {
   const lede = T.lede(count, c.name), path = `/fl/${slug}/${filter}`;
   const body = `    <p class="lede">${esc(lede)} ${S ? `Precio mediano: ${money(mid)}.` : `Median asking price: ${money(mid)}.`}</p>
     <p class="muted">${esc(T.note)}${day ? ` ${S ? `Datos del ${esc(day)}.` : `As of ${esc(day)}.`}` : ""}</p>
-    <p class="cta cta-top"><a class="cta-btn" href="${esc(searchLink(c, lang, filter))}">${S ? "Verlas en el mapa" : "See them on the map"}</a></p>
+    <p class="cta cta-top"><a class="cta-btn" href="${esc(searchLink(c, lang, filter))}">${S ? "Verlas en el mapa" : "See them on the map"}</a> <span class="muted">${S ? "El mapa también incluye terrenos." : "The map also includes lots."}</span></p>
     <ul class="home-list">${shown.map((l) => homeRow(l, { lang, reviews, filter })).join("")}</ul>
     ${showing(shown.length, found.length, lang)}
     <h2>${S ? `Más en ${esc(c.name)}` : `More in ${esc(c.name)}`}</h2>${links}

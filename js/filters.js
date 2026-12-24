@@ -213,8 +213,15 @@ const STREET = { road: "rd", street: "st", avenue: "ave", av: "ave", boulevard: 
 const UNIT_WORDS = new Set(["unit", "apt", "apartment", "ste", "suite", "no", "usa"]);
 export const addrNorm = (s) => norm(String(s || "").replace(/\b(\d{5})-\d{4}\b/g, "$1")) // ZIP+4: the first five digits
   .split(" ").filter((w) => !UNIT_WORDS.has(w)).map((w) => STREET[w] || w).join(" ");
+// "Miami, FL" means the city itself; "Miami" alone also finds Miami Beach, Miami Gardens and the rest of Miami-Dade county.
+// Only for names that are cities in the listings ("Brickell, FL" is searched like any other words).
+let cities = new Set();
+export const setCities = (listings) => { cities = new Set(); for (const c of new Set(listings.map((l) => l.City))) if (c) cities.add(addrNorm(c)); };
+const cityAsked = (q) => { const m = /^([^\d,]+),\s*(?:FL|Florida)\.?$/i.exec(String(q).trim()), c = m && addrNorm(m[1]); return c && cities.has(c) ? c : null; };
 /** Does a listing match the place typed in the search box (address, ZIP, city, neighborhood or county)? */
 export function placeMatches(l, q) {
+  const city = cityAsked(q);
+  if (city) return addrNorm(l.City) === city;
   const hay = ` ${addrNorm(`${l.UnparsedAddress} ${l.Neighborhood} ${l.PostalCode} ${l.County} county`)} `;
   // A single letter (N, W...) must be a whole word; a number must start a word (house number, unit, the start of a
   // ZIP); other words may match anywhere ("clearw", "palm").

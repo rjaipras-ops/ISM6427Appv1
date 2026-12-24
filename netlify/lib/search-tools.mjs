@@ -10,7 +10,7 @@
 import { getIndex, getState } from "./store.mjs";
 import { INDEX_FIELDS, INDEX_FLAGS } from "./index-format.mjs";
 import { searchRemarks, searchRemarksAny } from "./remarks.mjs";
-import { defaults, matches, setPhraseKeys, PHRASE_FILTERS, MOTIVATED_PHRASES } from "../../js/filters.js";
+import { defaults, matches, setCities, setPhraseKeys, PHRASE_FILTERS, MOTIVATED_PHRASES } from "../../js/filters.js";
 import { BLOCKED } from "../../js/nlsearch.js";
 import { addressOf } from "../../js/place.js";
 import { openHouseFrom } from "../../js/openhouse.js";
@@ -80,7 +80,9 @@ export async function countHomes(patch) {
   const kwKeys = f.keyword ? new Set((await searchRemarks(f.keyword)).keys) : null;
   const mk = f.motivated ? new Set((await searchRemarksAny(MOTIVATED_PHRASES)).keys) : null;
   let count = 0;
-  for (const l of await allListings()) if (matches(l, f, null, kwKeys, mk)) count++;
+  const all = await allListings();
+  setCities(all);
+  for (const l of all) if (matches(l, f, null, kwKeys, mk)) count++;
   return { count, notCounted };
 }
 

@@ -18,7 +18,7 @@ import { loadPlaces, compact } from "../lib/places.mjs";
 import { loadLastSale } from "../lib/lastsale.mjs";
 import { loadSchools, compactGrades } from "../lib/schools.mjs";
 import { decodeIndex } from "../../js/decode.js";
-import { defaults, fromQuery, matches, sortListings, starterQuery, setPhraseKeys, PHRASE_FILTERS, MOTIVATED_PHRASES, setSchoolGrades, applyFlood, applyPlaces, applySales } from "../../js/filters.js";
+import { defaults, fromQuery, matches, setCities, sortListings, starterQuery, setPhraseKeys, PHRASE_FILTERS, MOTIVATED_PHRASES, setSchoolGrades, applyFlood, applyPlaces, applySales } from "../../js/filters.js";
 
 const PHOTO_PREFIX = "https://cdn.photos.sparkplatform.com/";
 const PHOTO_COL = INDEX_FIELDS.indexOf("primaryPhotoUrl");
@@ -110,6 +110,7 @@ export async function filteredStarter(m, search, { rate = mortgageRate, n = STAR
   const kw = f.keyword ? await searchRemarks(f.keyword) : null, mo = f.motivated ? await searchRemarksAny(MOTIVATED_PHRASES) : null;
   if (kw?.searched === 0 || mo?.searched === 0) return null;
   const kwKeys = kw && new Set(kw.keys), mk = mo && new Set(mo.keys);
+  setCities(listings);
   const found = sortListings(listings.filter((l) => matches(l, f, summaries[l.ListingId], kwKeys, mk)), f.sort, summaries);
   return { filters, matched: found.length, rows: found.slice(0, n).map((l) => rowOf.get(l.ListingId)) };
 }

@@ -41,7 +41,7 @@ test("filter pages: only with 10 or more homes and the data to tell; otherwise o
   const cuts = await get("/fl/stuart/price-cuts");
   assert.match(cuts.html, /12 homes for sale in Stuart, FL are now listed below the original asking price/);
   assert.ok(cuts.html.indexOf("112 Main St") < cuts.html.indexOf("101 Main St"), "biggest cut first");
-  assert.match(cuts.html, /href="\/\?q=Stuart&amp;priceReduced=1"/);
+  assert.match(cuts.html, /href="\/\?q=Stuart%2C\+FL&amp;priceReduced=1"/);
   const oh = await get("/fl/stuart/open-houses");
   assert.ok(oh.html.indexOf("111 Main St") < oh.html.indexOf("101 Main St"), "soonest first"); assert.match(oh.cache, /s-maxage=3600/);
   assert.match((await get("/fl/stuart/no-flood-zone")).html, /15 homes for sale in Stuart/);
@@ -65,4 +65,11 @@ test("the sitemap lists each page once, in both languages, and only pages that e
   assert.deepEqual(urls.filter((u) => !u.startsWith("/es")).sort(), ["/fl", "/fl/stuart", "/fl/stuart/no-flood-zone", "/fl/stuart/open-houses", "/fl/stuart/price-cuts"]);
   for (const u of urls) assert.equal((await get(u)).status, 200, u);
   assert.ok(Object.values(FILTER_PAGES).every((p) => p.en.note && p.es.note)); // every one says where its data comes from
+});
+test("\"Miami, FL\" is the city itself, \"Miami\" is everything around it, and other places are searched as before", async () => {
+  const { placeMatches, setCities } = await import("../js/filters.js");
+  const h = (City, Neighborhood = "") => ({ City, Neighborhood, County: "Miami-Dade", PostalCode: "33101", UnparsedAddress: `1 Bay Dr, ${City}, FL 33101` });
+  const all = [h("Miami"), h("Miami Beach"), h("Hialeah"), h("Miami", "Brickell")]; setCities(all);
+  const n = (q) => all.filter((l) => placeMatches(l, q)).length;
+  assert.deepEqual(["Miami, FL", "miami, Florida", "Miami", "Miami Beach, FL", "Brickell, FL", "1 Bay Dr, Miami, FL"].map(n), [2, 2, 4, 1, 1, 4]);
 });

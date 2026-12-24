@@ -76,6 +76,7 @@ own phone before a batch goes live.
     are all set in Netlify. Opt-in, at most one a day, counts and links only (no MLS data), at most 90 a day. WAITING FOR THE OWNER: approve the
     email service, choose the postal address, and whether IDX rules allow more than counts. Don't turn it on without that.
   - Admin > Search insights counts by Florida day, like the AI table.
+  - "Miami, FL" in the search box means the city itself; "Miami" alone still finds Miami Beach and all of Miami-Dade (js/filters.js setCities).
   After the deploy: Netlify's build log should say "build-site: scripts and styles ..."; open a Spanish and a filter page; watch the first minute.
 
 Not a site change (already active, no deploy needed): the daily site check on GitHub

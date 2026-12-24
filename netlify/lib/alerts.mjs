@@ -11,7 +11,7 @@ import { signText, checkText } from "./auth.mjs";
 import { getSavedIds, getSavedSearches } from "./saved.mjs";
 import { rowToListing, siteUrl, esc } from "./seo.mjs";
 import { savedNews, pricesShown, searchOpened } from "../../js/savednews.js";
-import { annotateArea, chipsFor, fromQuery } from "../../js/filters.js";
+import { annotateArea, setCities, chipsFor, fromQuery } from "../../js/filters.js";
 import { translate } from "../../js/i18n.js";
 import "../../js/i18n-es.js";
 
@@ -73,6 +73,7 @@ export async function runAlerts({ budgetMs = 20000, pause = 250 } = {}) {
   const listings = Object.entries(await readIndex()).map(([k, row]) => { const l = rowToListing(k, row); l.ListingId ||= k; return l; });
   if (!listings.length) return out; // the listings can't be read: nothing is known to have changed
   annotateArea(listings);
+  setCities(listings);
   const byId = new Map(listings.map((l) => [l.ListingId, l]));
   people.sort((a, b) => String(a[1].sentOn || "").localeCompare(String(b[1].sentOn || ""))); // whoever waited longest first
   for (const [id, d] of people) {
