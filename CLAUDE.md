@@ -43,7 +43,13 @@ own phone before a batch goes live.
 
 ## Pending for the next deploy
 
-Nothing yet.
+1. Near me (owner, Dec 24: "Build Near me and batch it"): "Use my location" first in the search box's list, and "near me" / "within 2 miles of me" / "cerca de mí"
+   typed in the box (js/nlsearch.js nearMe; never sent to the AI). Homes within 5 miles (1, 2, 5, 10, 25), nearest first, distance on each card, blue dot and circle on
+   the map. The browser asks only after a tap. The location stays in the open page (js/filters.js setHere, apart from the filters S.f, which hold only the miles):
+   never put it in a link, saved search, insight, chat or any request. Homes that hide their address: no distance, listed after the others. Privacy page updated.
+   Tests: tests/nearme.test.mjs, smoke check "[near] ..." (skipped while the live site doesn't have it).
+2. Pins that don't match (found while testing, already on the live site): a search made while the map was still putting up its first pins kept thousands of the old ones
+   ("Stuart": 733 homes, pins for 4,249). js/app.js renderMarkers empties the unfinished batch.
 
 Not a site change (already active, no deploy needed): the daily site check on GitHub
 (.github/workflows/site-check.yml) runs the smoke test against itoured.com at 11:23 UTC, opens or updates a

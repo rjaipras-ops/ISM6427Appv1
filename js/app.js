@@ -7,7 +7,7 @@ import {
   applyFlood, applyPlaces, applySales, setFemaZone,
   unjudged, usesPublicData,
   PHRASE_FILTERS, setPhraseKeys, phraseKeysLoaded, searchChecks, keywordTerms, OPT_KEYS, optKeys, optScore, floorInfo,
-  parseLot, fmtLotInput, starterQuery, addrNorm, placeMatches, setCities,
+  parseLot, fmtLotInput, starterQuery, addrNorm, placeMatches, setCities, NEAR_MILES, setHere, here, milesAway, awayText, nearStart,
 } from "./filters.js";
 import { addressOf, placeOf } from "./place.js";
 import { openThisWeek, upcoming, slotDay, slotTime } from "./openhouse.js";
@@ -24,7 +24,7 @@ import { SITE } from "./config.js";
 import { outreachEmail, FOLLOW_UP_DAYS } from "./outreach.js";
 import { share, SHARE_ICON, copyText } from "./share.js";
 import { startTranslating, setLang, isEs, LOCALE, translate } from "./i18n.js";
-import { parseSearch, routeSearch } from "./nlsearch.js";
+import { parseSearch, routeSearch, nearMe } from "./nlsearch.js";
 import { homeKey, sameHome, homeSlug, reviewHomeKey } from "./homekey.js";
 import { satelliteThumb, satelliteMap, addParcelOutline } from "./imagery.js";
 import { carouselHTML, initCarousel, openLightbox } from "./gallery.js";
@@ -72,7 +72,7 @@ document.addEventListener("click", (e) => {
     }, toast);
   } else if (kind === "search") {
     share({
-      title: $("#listTitle")?.textContent || "South Florida homes for sale",
+      title: (S.f.nearMi == null && $("#listTitle")?.textContent) || "South Florida homes for sale",
       text: isEs ? "Mira estas casas en iToured:" : "Here are the homes I'm looking at on iToured:",
       url: shareUrl(),
     }, toast);
@@ -205,7 +205,7 @@ function starterUseful() {
   return !filtersActive(S.f) || !!starterQuery(S.f);
 }
 /** While only the first homes are here: are they the answer to the search on screen now (nobody changed a filter)? */
-const starterShown = () => !!(S.partial && S.starter && !S.group && !S.f.bounds && S.starter.filters === toQuery(S.f));
+const starterShown = () => !!(S.partial && S.starter && !S.group && !S.f.bounds && S.f.nearMi == null && S.starter.filters === toQuery(S.f));
 // The filters that are on, for the visit steps: their names and picked values, never what someone typed.
 function filterNames(f) {
   const typed = [f.q && "typed words", f.keyword && "a keyword", f.commuteQ && "commute time"].filter(Boolean);
@@ -548,7 +548,11 @@ function syncControls() {
   // drop a space they just typed ("9671 " -> "9671") and move the cursor to the end.
   const qBox = $("#q");
   if (!(document.activeElement === qBox && qBox.value.trim() === String(f.q || "").trim())) qBox.value = f.q;
-  $("#sort").value = f.sort;
+  const sort = $("#sort"), nearest = $("option[value=near]", sort); // "Nearest first" is there only while it means something
+  if (f.nearMi != null && !nearest) sort.insertAdjacentHTML("afterbegin", `<option value="near">Nearest first</option>`);
+  else if (f.nearMi == null) nearest?.remove();
+  sort.value = f.sort;
+  drawNear();
   for (const el of $$("#filterbar [name], #moreForm [name]")) {
     if (el.name === "type") el.checked = f.types.includes(el.value);
     else if (el.name === "county") el.checked = f.counties.includes(el.value);
@@ -601,6 +605,7 @@ function sendInsight(ev) {
    A search is stored as its filters written as a URL query, the same text the address bar shows (map area and sort
    order left out). Recent searches made before filters were kept are plain typed text. */
 const RECENT_KEY = "toured.recentSearches", RECENT_MAX = 6;
+const PIN_SVG = `<svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path d="M12 21s-6.5-6-6.5-11a6.5 6.5 0 0 1 13 0c0 5-6.5 11-6.5 11z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><circle cx="12" cy="10" r="2.3" fill="currentColor"/></svg>`;
 const CLOCK_SVG = `<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 7.5V12l3 2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>`;
 const starSvg = (on) => `<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="m12 3.6 2.6 5.3 5.8.8-4.2 4.1 1 5.8L12 16.9l-5.2 2.7 1-5.8-4.2-4.1 5.8-.8z" fill="${on ? "currentColor" : "none"}" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>`;
 // Entries are { qs } (filters) or { text } (typed before filter sets were kept).
@@ -616,7 +621,7 @@ function writeRecent(list) { try { localStorage.setItem(RECENT_KEY, JSON.stringi
 function clearRecentSearches() { try { localStorage.removeItem(RECENT_KEY); } catch { /* private mode */ } }
 /** The current filters as a saved-search query, or "" when nothing is chosen. */
 function searchQuery(f = S.f) {
-  const g = { ...f, bounds: null, sort: defaults().sort };
+  const g = { ...f, bounds: null, nearMi: null, sort: defaults().sort };
   if (g.q && g.q.trim().length < 3) g.q = ""; // half-typed
   return chipsFor(g).length ? toQuery(g) : "";
 }
@@ -668,7 +673,9 @@ function showRecent(typed = "") {
   $("#recentList").innerHTML = recentRows.map((e) => row(e, false)).join("");
   $("#savedSearchSec").hidden = !savedRows.length;
   $("#recentSec").hidden = !recentRows.length;
-  pop.hidden = !savedRows.length && !recentRows.length;
+  const near = canLocate() && (!t || (t.length > 1 && /^(?:use my location|near ?(?:me|by)|homes near me|my location|current location|cerca de m[ií]|usar mi ubicaci[oó]n|casas cerca de m[ií]|mi ubicaci[oó]n)/.test(t)) || (t.length > 2 && ["near me", "my location", "use my location", "current location", "cerca de mi", "mi ubicacion", "usar mi ubicacion"].some((w) => w.startsWith(t))));
+  $("#nearSec").hidden = !near;
+  pop.hidden = !near && !savedRows.length && !recentRows.length;
 }
 function hideRecent() { const pop = $("#recentPop"); if (pop) pop.hidden = true; }
 /** Saved and recent searches as one-tap chips on the search page, shown when no search is running (owner report:
@@ -744,6 +751,8 @@ function noteSearch(text) {
 
 function setFilters(patch, { fromMap = false } = {}) {
   Object.assign(S.f, patch);
+  if ((patch.q || patch.commuteQ) && patch.nearMi == null) S.f.nearMi = null; // another place was asked for
+  if (S.f.nearMi == null && S.f.sort === "near") S.f.sort = defaults().sort;
   if (S.f.opt) S.f.opt = [...optKeys(S.f)].join(","); // an unticked feature forgets Optional (ticked again, it's a Must)
   if (!fromMap) { noteSearch(); noteRecent(); }
   // The address follows the filters; an ad link's click ID and campaign tags stay in it (js/visits.js trackingOnly).
@@ -759,7 +768,7 @@ function setFilters(patch, { fromMap = false } = {}) {
 }
 // Back from a map group to every home that matches the filters.
 function clearGroup() { S.group = null; renderResults({ fitMap: false }); }
-const locSig = (f) => JSON.stringify([f.q || "", f.counties || [], f.commuteQ || "", f.commuteQ ? f.commuteMin : 0, f.commuteQ ? f.commuteMode : ""]);
+const locSig = (f) => JSON.stringify([f.q || "", f.counties || [], f.commuteQ || "", f.commuteQ ? f.commuteMin : 0, f.commuteQ ? f.commuteMode : "", f.nearMi != null && here() ? [f.nearMi, here().lat, here().lng] : 0]);
 let fittedLoc = null;
 
 /* ---------------- plain-English search ---------------- */
@@ -774,7 +783,7 @@ function searchPlaces() {
   }
   return placesCache.v;
 }
-async function applyPhraseSearch(r, { aiFailed = false } = {}) {
+async function applyPhraseSearch(r, { aiFailed = false, near = null } = {}) {
   if (r.patch.commuteQ && !(await loadCommuteArea(r.patch.commuteQ, r.patch.commuteMin || 30, r.patch.commuteMode || "drive"))) {
     const { commuteQ, commuteMin, commuteMode, ...rest } = r.patch;
     r = { ...r, patch: rest, understood: r.understood.filter((u) => !u.startsWith("Within ")), skipped: [...r.skipped, `within ${commuteMin} min of ${commuteQ} (that place wasn't found)`] };
@@ -788,7 +797,8 @@ async function applyPhraseSearch(r, { aiFailed = false } = {}) {
     }
   }
   if (r.skipped.length) insight.unmet = r.skipped.map((s) => ({ w: s.replace(/ \(.*$/, "") }));
-  if (r.understood.length) { S.f = { ...defaults(), ...r.patch }; setFilters({ bounds: null }); }
+  if (near) r = { ...r, understood: [...(near.mi ? [`Within ${near.mi} mi of you`] : []), ...r.understood], skipped: [...r.skipped, ...near.skipped], note: near.note };
+  if (r.understood.length) { S.f = { ...defaults(), ...r.patch }; setFilters({ bounds: null, ...nearPatch(near) }); }
   else { $("#q").value = S.f.q; if (insight.unmet) noteSearch(); }
   showSearchNote({ ...r, aiFailed });
 }
@@ -878,7 +888,7 @@ async function reapplyAfterUpdate() {
   showSearchNote({ ai: true, soft: softFor, understood: chipsFor(S.f).filter((c) => !("softQ" in c.clear)).map((c) => c.label), skipped: [], dropped: r.dropped,
     updated: true });
 }
-async function runAiSearch(text, phrase) {
+async function runAiSearch(text, phrase, near = null) {
   const seq = ++aiSearch.seq;
   const n = $("#nlNote");
   n.dataset.kind = "result"; n.hidden = false;
@@ -890,18 +900,18 @@ async function runAiSearch(text, phrase) {
     if (seq !== aiSearch.seq) return; // a newer search replaced this one
     const r = await resolveAiPatch(ai.patch);
     if (seq !== aiSearch.seq) return;
-    if (!r) { if (phrase.isPrompt) return applyPhraseSearch({ ...phrase, blocked: phrase.blocked || ai.declined }); throw new Error("nothing understood"); }
+    if (!r) { if (phrase.isPrompt || near?.mi) return applyPhraseSearch({ ...phrase, blocked: phrase.blocked || ai.declined }, { near }); throw new Error("nothing understood"); }
     insight.unmet = (ai.ideas || []).length ? ai.ideas : null;
     if (ai.known && insight.how) insight.how = "known";
     S.f = r.f;
-    setFilters({ bounds: null });
+    setFilters({ bounds: null, ...nearPatch(near) });
     const softFor = S.f.softQ ? (S.f.softLabel || "") : "";
-    showSearchNote({ ai: true, second: !!ai.second, soft: softFor, understood: chipsFor(S.f).filter((c) => !("softQ" in c.clear)).map((c) => c.label),
-      skipped: (ai.unsupported || []).filter((w) => !softFor || w.toLowerCase() !== softFor.toLowerCase()), dropped: r.dropped, blocked: !!ai.declined || phrase.blocked });
+    showSearchNote({ ai: true, second: !!ai.second, note: near?.note, soft: softFor, understood: chipsFor(S.f).filter((c) => !("softQ" in c.clear)).map((c) => c.label),
+      skipped: [...(ai.unsupported || []).filter((w) => !softFor || w.toLowerCase() !== softFor.toLowerCase()), ...(near?.skipped || [])], dropped: r.dropped, blocked: !!ai.declined || phrase.blocked });
   } catch {
     if (seq !== aiSearch.seq) return;
     if (insight.how) insight.how = "failed";
-    if (phrase.isPrompt || phrase.patch.q) { signal("aiFail"); applyPhraseSearch(phrase, { aiFailed: true }); }
+    if (phrase.isPrompt || phrase.patch.q || near?.mi) { signal("aiFail"); applyPhraseSearch(phrase, { aiFailed: true, near }); }
     else { hideSearchNote(); setFilters({ q: text, bounds: null }); }
   }
 }
@@ -924,6 +934,76 @@ function aiTally(r, last, yesterday) {
 const aiSearchLine = (s) => !s ? "" : `<p class="ai-status">AI search (first reading): ${!s.enabled ? `<b class="ai-bad">Off</b> (no AI key set)` : aiTally(s, s.lastError ? { ok: false, code: s.lastError.code } : null, s.yesterday)}${s.lastError ? ` · last error ${esc(fmtDateTime(s.lastError.at))}` : ""}. When it fails, visitors get the simpler phrase search.</p>`;
 const voiceLine = (v) => !v ? "" : `<p class="ai-status">Voice notes (My tours): ${!v.enabled ? `<b class="ai-bad">Off</b> (no GROQ_API_KEY set)` : aiTally(v, v.lastCode ? { ok: false, code: v.lastCode } : null)} · at most ${v.dailyLimit} a day.</p>`;
 
+/* ---------------- near me ---------------- */
+// "Use my location" in the search box's list, or "near me" typed in it. The browser is asked only then, and the answer
+// stays in this page (js/filters.js setHere): no request to iToured carries it.
+const canLocate = () => !!navigator.geolocation && window.isSecureContext !== false;
+let nearSeq = 0; // a newer search, or closing the note, drops an answer that comes late
+/** Where the visitor is: { lat, lng, acc } or { why: "denied" | "none" }. */
+function locate() {
+  return new Promise((done) => {
+    if (!canLocate()) { done({ why: "none" }); return; }
+    const ok = (p) => done({ lat: p.coords.latitude, lng: p.coords.longitude, acc: (p.coords.accuracy || 0) / 1609.34 });
+    // A precise answer first (someone standing on a street); if that takes too long (indoors), a rough one.
+    navigator.geolocation.getCurrentPosition(ok, (e) => (e.code === 1 ? done({ why: "denied" })
+      : navigator.geolocation.getCurrentPosition(ok, (e2) => done({ why: e2.code === 1 ? "denied" : "none" }), { enableHighAccuracy: false, timeout: 10000, maximumAge: 300000 })),
+    { enableHighAccuracy: true, timeout: 8000, maximumAge: 30000 });
+  });
+}
+const NO_PLACE = {
+  denied: "iToured isn't allowed to see your location. Allow it in your browser's settings for this site, or type a city or ZIP.",
+  none: "Your location couldn't be found. Try again, or type a city or ZIP.",
+};
+const roughNote = (p) => (p.acc > 0.5 ? `Your location is approximate (it can be off by about ${Math.max(1, Math.round(p.acc))} mi), so distances are too.` : "");
+/** Asks where the visitor is, with a note while it waits. Null when a newer search took over. */
+async function askNear() {
+  const seq = ++nearSeq; aiSearch.seq++;
+  const n = $("#nlNote");
+  n.dataset.kind = "result"; n.hidden = false;
+  n.innerHTML = `<button class="nl-x" type="button" data-nlclose aria-label="Dismiss">×</button><p><span class="nl-spin" aria-hidden="true"></span> <span>Finding your location…</span></p><p class="nl-caveat">If your browser asks, choose Allow. Your location stays on this device.</p>`;
+  const p = await locate();
+  if (seq !== nearSeq) return null;
+  if (!p.why) setHere(p);
+  return p;
+}
+const nearPatch = (near) => (near?.mi ? { nearMi: near.mi, ...(S.f.sort === defaults().sort ? { sort: "near" } : {}) } : {});
+function nearNote(text) { // a short note of its own under the search box
+  const n = $("#nlNote"); n.dataset.kind = "result"; n.hidden = false;
+  n.innerHTML = `<button class="nl-x" type="button" data-nlclose aria-label="Dismiss">×</button><p>${esc(text)}</p>`;
+}
+/** "Use my location": homes around the visitor; the other filters stay, another place in the search goes. */
+async function useMyLocation(miles = null) {
+  const p = await askNear();
+  if (!p) return;
+  if (p.why) { nearNote(NO_PLACE[p.why]); return; }
+  hideSearchNote();
+  saveRecent(); recentVisit.qs = null;
+  setFilters({ q: "", counties: [], commuteQ: "", commuteMin: null, commuteMode: "", bounds: null, nearMi: miles ?? Math.max(S.f.nearMi || 0, nearStart(p.acc)), sort: "near" });
+  if (roughNote(p)) nearNote(roughNote(p));
+}
+let nearLayer = null, nearDrawn = "";
+/** The visitor's dot on the map and the distance around it. */
+function drawNear() {
+  const p = S.f.nearMi != null ? here() : null, sig = p && map ? `${p.lat},${p.lng},${S.f.nearMi}` : "";
+  if (sig === nearDrawn) return;
+  nearLayer?.remove(); nearLayer = null; nearDrawn = sig;
+  if (!sig) return;
+  if (!map.getPane("here")) Object.assign(map.createPane("here").style, { zIndex: 640, pointerEvents: "none" });
+  nearLayer = L.featureGroup([
+    L.circle([p.lat, p.lng], { radius: S.f.nearMi * 1609.34, color: "#1a6fd4", weight: 1.5, dashArray: "5 6", fillOpacity: 0.04, interactive: false }),
+    // Above the pins, or a group of homes would hide it; taps go through to them.
+    L.circleMarker([p.lat, p.lng], { radius: 8, color: "#fff", weight: 3, fillColor: "#1a6fd4", fillOpacity: 1, className: "here-dot", pane: "here", interactive: false }),
+  ]).addTo(map);
+}
+const nearChip = (c) => `<span class="chip chip-near"><select id="nearSel" aria-label="Distance from you">${[...new Set([...NEAR_MILES, S.f.nearMi])].sort((a, b) => a - b)
+  .map((m) => `<option value="${m}"${m === S.f.nearMi ? " selected" : ""}>Within ${m} mi of you</option>`).join("")}</select><button type="button" data-clear='${esc(JSON.stringify(c.clear))}' aria-label="Remove filter ${esc(c.label)}"><b>✕</b></button></span>`;
+/** No homes around the visitor: how far the nearest one is that fits the other filters, or null when none does. */
+function nearestHome(meets) {
+  const f = { ...S.f, nearMi: null }; let best = null;
+  for (const l of S.listings) { if (l.AddressHidden || l.NoPin) continue; const m = milesAway(l); if (m != null && (best == null || m < best) && meets(l, f)) best = m; }
+  return best;
+}
+
 function hideSearchNote() { const n = $("#nlNote"); n.hidden = true; n.dataset.kind = ""; }
 function showSearchNote(r) {
   const n = $("#nlNote");
@@ -931,6 +1011,7 @@ function showSearchNote(r) {
   n.dataset.kind = "result";
   const blocked = r.blocked ? `<p class="nl-warn">iToured can't search by who lives in an area or by how safe it is. Try home features, price and location instead.</p>` : "";
   n.innerHTML = `<button class="nl-x" type="button" data-nlclose aria-label="Dismiss">×</button>
+    ${r.note ? `<p>${esc(r.note)}</p>` : ""}
     ${r.understood.length ? `<p><b>Searching for:</b> ${r.understood.map((u) => `<span>${esc(u)}</span>`).join(" · ")}</p>` : ""}
     ${r.updated ? `<p>iToured was just updated, so the page reloaded to apply your search.</p>` : ""}
     ${r.dropped?.length ? `<p class="nl-warn"><b>No homes matched everything, so these were left out:</b> ${r.dropped.map(esc).join("; ")}</p>` : ""}
@@ -1111,9 +1192,10 @@ function wireEvents() {
   const searchRoute = (r, text) => routeSearch(r, text, { ai: aiSearch.enabled, finds: () => S.partial || S.listings.some((l) => placeMatches(l, text)) });
   let qTimer;
   $("#q").addEventListener("input", (e) => {
-    clearTimeout(qTimer);
+    clearTimeout(qTimer); nearSeq++;
     const text = e.target.value.trim();
     qTimer = setTimeout(() => {
+      if (nearMe(text)) { showSearchNote({ hint: true }); return; }
       const live = parseSearch(text, searchPlaces());
       if (searchRoute(live, text) !== "text") { showSearchNote({ hint: true }); return; }
       hideSearchNote();
@@ -1124,7 +1206,8 @@ function wireEvents() {
   $("#searchForm").addEventListener("submit", async (e) => {
     e.preventDefault();
     clearTimeout(qTimer);
-    const text = $("#q").value.trim(); // (read first: the box is refilled when the full file arrives)
+    let text = $("#q").value.trim(); // (read first: the box is refilled when the full file arrives)
+    nearSeq++;
     if (S.partial) { // place names need every home: wait for the full file
       $("#q").blur(); $("#resultCount").textContent = "Loading all homes…";
       await S.fullReady;
@@ -1133,14 +1216,30 @@ function wireEvents() {
     if (text) { noteSearch(text); startRecent(); }
     hideRecent();
     $("#q").blur(); // closes the phone keyboard so the results show (a later tap on the box lists recent searches)
-    const r = parseSearch(text, searchPlaces());
     if (location.hash.startsWith("#/home")) location.hash = "#/";
+    // "near me": the browser says where that is; the rest of the words are read as always (and only the rest goes to the AI).
+    const me = nearMe(text);
+    let near = null, r = parseSearch(me ? me.rest : text, searchPlaces());
+    if (me) {
+      text = me.rest;
+      insight.how = "phrase";
+      const only = !r.isPrompt && !r.patch.q && !r.left.length; // "homes near me" and nothing else
+      const timed = me.minutes ? [`${me.minutes} min from you (showing homes by distance instead)`] : [];
+      if (only && !timed.length) { await useMyLocation(me.miles); return; }
+      if (r.patch.q || r.patch.commuteQ) near = { mi: null, skipped: ["near me (your search names another place)"] };
+      else {
+        const p = await askNear();
+        if (!p) return;
+        near = p.why ? { mi: null, skipped: ["near me"], note: NO_PLACE[p.why] } : { mi: me.miles || nearStart(p.acc), skipped: timed, note: roughNote(p) };
+      }
+      if (only) { applyPhraseSearch(r, { near }); return; }
+    }
     // Requests the phrase search can't fully handle go to the AI (when it's switched on); a plain
     // place name, or a request it understood completely, never does.
     const route = searchRoute(r, text);
     if (text) insight.how = route;
-    if (route === "ai") { runAiSearch(text, r); return; }
-    if (route === "phrase") applyPhraseSearch(r);
+    if (route === "ai") { runAiSearch(text, r, near); return; }
+    if (route === "phrase" || near) applyPhraseSearch(r, { near });
     else { hideSearchNote(); setFilters({ q: text, bounds: null }); }
     saveRecent(); // pressing search is a deliberate search: list it in Recent right away, not 2.5 s later
   });
@@ -1160,6 +1259,7 @@ function wireEvents() {
   // pointerdown (before the box loses focus) so a tap on a search isn't lost.
   $("#recentPop").addEventListener("pointerdown", (e) => e.preventDefault());
   $("#recentPop").addEventListener("click", (e) => {
+    if (e.target.closest("[data-near]")) { hideRecent(); q.blur(); useMyLocation(); return; }
     if (e.target.closest("[data-recent-clear]")) { clearRecentSearches(); recentVisit.qs = null; renderRecentStrip(); showRecent(q.value === S.f.q ? "" : q.value); return; }
     const star = e.target.closest("[data-star-qs]");
     if (star) {
@@ -1182,7 +1282,7 @@ function wireEvents() {
     if (b.dataset.runText != null) { q.value = b.dataset.runText; $("#searchForm").requestSubmit(); return; }
     runSavedSearch(b.dataset.runQs);
   });
-  $("#nlNote").addEventListener("click", (e) => { if (e.target.closest("[data-nlclose]")) hideSearchNote(); });
+  $("#nlNote").addEventListener("click", (e) => { if (e.target.closest("[data-nlclose]")) { nearSeq++; hideSearchNote(); } });
   $("#sort").addEventListener("change", (e) => setFilters({ sort: e.target.value }));
 
   const reset = () => { startRecent(); S.f = defaults(); S.group = null; hideSearchNote(); setFilters({}); };
@@ -1191,9 +1291,15 @@ function wireEvents() {
   document.addEventListener("click", (e) => { if (e.target.closest("[data-action=reset]")) reset(); });
 
   $("#chips").addEventListener("click", (e) => {
-    const c = e.target.closest(".chip"); if (!c) return;
+    const c = e.target.closest("[data-clear], [data-group-clear]"); if (!c) return;
     if (c.hasAttribute("data-group-clear")) { clearGroup(); return; }
     setFilters(JSON.parse(c.dataset.clear));
+  });
+
+  $("#chips").addEventListener("change", (e) => {
+    if (e.target.id !== "nearSel") return;
+    setFilters({ nearMi: Number(e.target.value) });
+    $("#nearSel")?.focus({ preventScroll: true }); // (the chips are drawn again)
   });
 
   $("#moreBtn").addEventListener("click", openDrawer);
@@ -1452,6 +1558,7 @@ function fitToResults() {
   needsFit = false;
   map.invalidateSize();
   if (!S.results.some((l) => !l.NoPin)) return;
+  if (S.f.nearMi != null && here()) { map.fitBounds(L.latLng(here().lat, here().lng).toBounds(S.f.nearMi * 1609.34 * 2), { padding: [8, 8] }); return; }
   // A house number on its own (an address being typed: "9", "99", "993") matches homes all over Florida: keep the map
   // where it is until the street name narrows it down.
   if (/^\d+$/.test((S.f.q || "").trim())) return;
@@ -1668,6 +1775,9 @@ function renderMarkers(rows, fit) {
   if (fanOpen && !fit && rows.length === drawnRows.length && rows.every((l, i) => l === drawnRows[i])) return;
   drawnRows = rows;
   markerLayer.unspiderfy?.(); // a fanned-out group can't stay open while its pins are replaced
+  // The cluster layer puts pins up a few at a time, and clearing it doesn't stop a batch that isn't all in yet: a search
+  // made in the first seconds kept thousands of pins that don't match. What's left of that batch becomes nothing to add.
+  if (markersLoading && markerBatch && markerLayer.addLayers) { markerBatch.fill(L.layerGroup()); markerBatch.push(markerBatch[0]); }
   markerLayer.clearLayers(); markers.clear();
   if (focusPin) { focusPin.remove(); focusPin = null; }
   const batch = [];
@@ -1699,11 +1809,12 @@ function renderMarkers(rows, fit) {
     if (mapFocusId) { if (location.hash.startsWith("#/map/")) setTimeout(markHomeOnMap, 0); else mapFocusId = null; }
   };
   markersLoading = true;
+  markerBatch = batch;
   if (markerLayer.addLayers) { markersDone = done; markersExpect = batch.length; markerLayer.addLayers(batch); if (markersDone === done && !markerLayer._map) done(); }
   else { batch.forEach((m) => m.addTo(markerLayer)); done(); }
   if (fit && rows.length) fitToResults();
 }
-let markersDone = null, markersExpect = -1; // called by the cluster layer when the last chunk of this batch is in
+let markerBatch = null, markersDone = null, markersExpect = -1; // called by the cluster layer when the last chunk of this batch is in
 // The pin that holds a home (its own, or its building's).
 const pinSel = (id) => `.pin[data-ids~="${String(id).replace(/[^\w-]/g, "")}"]`;
 // Same point on the map (about a meter): the units of one building.
@@ -1897,6 +2008,7 @@ function cardHTML(l, { compact = false, note = "" } = {}) {
       ${!compact && optScores.has(l.ListingId) ? `<span class="opt-tag${optScores.get(l.ListingId) ? "" : " none"}" title="Optional features this home has">${optScores.get(l.ListingId)}/${optKeys(S.f).size} optional</span>` : ""}
       ${!compact && S.f.softQ && soft.q === S.f.softQ && soft.keys?.has(l.ListingId) ? `<span class="mention-tag" title="The listing description mentions it. Check the listing.">Mentions ${esc(S.f.softLabel || "your request")}</span>` : ""}
       ${l.NoPin && !compact ? `<span class="mention-tag nopin-tag" title="The map location in this listing doesn't match its address">Not on the map</span>` : ""}
+      ${S.f.nearMi != null && awayText(l) ? `<p class="near-mi">${PIN_SVG}<span>${awayText(l)}</span></p>` : ""}
       <p class="addr">${esc(l.UnparsedAddress)}</p>
       ${isMls(l) ? `<p class="courtesy">${mlsMark()}<span>Courtesy of ${esc(l.ListOfficeName)}</span></p>` : ""}
       ${compact ? `<div style="margin-top:6px">${rating}</div>`
@@ -2205,6 +2317,9 @@ function renderResults({ fitMap = false } = {}) {
     const addr = /^\d+\s+\S/.test(S.f.q || "");
     // "Has tour reviews": say why (no reviews yet, or none among these filters) instead of "widen the price range".
     const anyReviewed = S.f.reviewedOnly && !addr ? S.listings.filter((l) => S.summaries[l.ListingId]).length : -1;
+    // "Near me" with nothing around: how far the nearest home is, and one tap to get to it.
+    const far = S.f.nearMi != null && here() && !left && anyReviewed <= 0 ? nearestHome(meets) : null;
+    const reach = far != null && NEAR_MILES.find((m) => m > S.f.nearMi && m >= far);
     const cant = left && !addr && anyReviewed < 0;
     $("#empty h2").textContent = addr ? "No home for sale at this address" : cant ? `We can't check ${left.kinds.map((k) => DATA_NAMES[k]).join(" or ")} here` : anyReviewed === 0 ? "No tour reviews yet" : anyReviewed > 0 ? "No reviewed homes match these filters" : "No homes match these filters";
     $("#empty p").textContent = addr ? "It may be sold or off the market. Check the spelling, or search the street name only."
@@ -2216,7 +2331,15 @@ function renderResults({ fitMap = false } = {}) {
     drop.hidden = !cant;
     drop.textContent = cant && left.kinds.length > 1 ? "Remove those filters" : "Remove this filter";
     drop.onclick = cant ? () => setFilters(left.clear) : null;
-    $("#empty [data-action=reset]").classList.toggle("btn-ghost", !!cant);
+    if (far != null) {
+      $("#empty h2").textContent = `No homes within ${S.f.nearMi} ${S.f.nearMi === 1 ? "mile" : "miles"} of you`;
+      $("#empty p").textContent = far > 100 ? `The homes on iToured are mostly in South Florida. The nearest one that fits your search is about ${fmtN(Math.round(far))} miles away.`
+        : `The nearest one that fits your search is about ${far < 10 ? far.toFixed(1) : Math.round(far)} miles away.`;
+      drop.hidden = false;
+      drop.textContent = reach ? `Show homes within ${reach} miles` : "Show homes everywhere";
+      drop.onclick = () => setFilters({ nearMi: reach || null });
+    }
+    $("#empty [data-action=reset]").classList.toggle("btn-ghost", !!cant || far != null);
     $("#empty [data-action=reset]").textContent = anyReviewed === 0 ? "Show all homes" : "Clear all filters";
     // Not for sale: Look up finds any Florida home (taxes, sale history, tour reviews), with the address filled in.
     $("#emptyLookup").hidden = !addr;
@@ -2232,12 +2355,12 @@ function renderResults({ fitMap = false } = {}) {
   else if (S.onlyFirst && S.feed.total > S.listings.length) $("#resultCount").textContent = filtersActive(S.f) ? `${fmtN(rows.length)} of the first ${fmtN(S.listings.length)} homes` : `Showing ${fmtN(rows.length)} of ${fmtN(S.feed.total)} homes`;
   else if (S.partial) $("#resultCount").textContent = S.feed.total ? `Loading all ${fmtN(S.feed.total)} homes…` : "Loading all homes…";
   // A search that starts with a number is an address (or a house number being typed): "9936 homes for sale" read as a count.
-  $("#listTitle").textContent = S.f.q ? (/^\d/.test(S.f.q.trim()) ? `Homes matching "${S.f.q.trim()}"` : `${titleCase(S.f.q)} homes for sale`)
+  $("#listTitle").textContent = S.f.nearMi != null ? "Homes for sale near you" : S.f.q ? (/^\d/.test(S.f.q.trim()) ? `Homes matching "${S.f.q.trim()}"` : `${titleCase(S.f.q)} homes for sale`)
     : S.f.counties.length === 1 ? `${S.f.counties[0]} County homes for sale` : "South Florida homes for sale";
   $("#groupBar").hidden = !S.group;
   mapBtnLabel();
   if (S.group) $("#groupBarText").textContent = `Map group: ${rows.length} home${rows.length === 1 ? "" : "s"}`;
-  $("#chips").innerHTML = (S.group ? `<button class="chip chip-group" type="button" data-group-clear aria-label="Show all homes again">Map group (${S.group.size}) <b>✕</b></button>` : "") + chipsFor(S.f).map((c) =>
+  $("#chips").innerHTML = (S.group ? `<button class="chip chip-group" type="button" data-group-clear aria-label="Show all homes again">Map group (${S.group.size}) <b>✕</b></button>` : "") + chipsFor(S.f).map((c) => "nearMi" in c.clear ? nearChip(c) :
     `<button class="chip" type="button" data-clear='${esc(JSON.stringify(c.clear))}' aria-label="Remove filter ${esc(c.label)}">${esc(c.label)} <b>✕</b></button>`).join("");
   renderRecentReviews();
   scheduleMarkers(rows, fitMap);
@@ -3835,7 +3958,7 @@ async function initAssistant() {
     save();
     say("me", text(q));
     const typing = say("bot asst-typing", "<i></i><i></i><i></i>");
-    const current = Object.fromEntries(Object.entries(S.f).filter(([k]) => !["bounds", "payDown", "payRate"].includes(k)));
+    const current = Object.fromEntries(Object.entries(S.f).filter(([k]) => !["bounds", "nearMi", "payDown", "payRate"].includes(k) && !(k === "sort" && S.f.sort === "near")));
     try {
       const res = await fetch("/api/assistant", { method: "POST", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ messages: asst.history.slice(-12), current }), signal: AbortSignal.timeout(45000) });
@@ -3853,8 +3976,9 @@ async function initAssistant() {
         if (!document.body.classList.contains("on-search")) { location.hash = "#/"; await new Promise((r) => setTimeout(r, 50)); }
         const r = await resolveAiPatch(d.patch);
         if (r) {
+          const nearMi = r.f.q || r.f.counties.length || r.f.commuteQ ? null : S.f.nearMi; // "add a pool" keeps "near me"
           S.f = r.f;
-          setFilters({ bounds: null });
+          setFilters({ bounds: null, nearMi, ...(nearMi != null && r.f.sort === defaults().sort ? { sort: "near" } : {}) });
           const box = document.createElement("div");
           box.className = "asst-result";
           box.innerHTML = resultHTML(r, d);

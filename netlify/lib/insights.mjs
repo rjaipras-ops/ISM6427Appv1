@@ -57,6 +57,7 @@ export async function record(ev, { userAgent = "" } = {}) {
     if (f.schoolGrade === "A" || f.schoolGrade === "B") bump(d.features, `school${f.schoolGrade}`);
     if (["ocean", "water", "golf", "city"].includes(f.viewKind)) bump(d.features, `view_${f.viewKind}`);
     if (typeof f.commuteQ === "string" && f.commuteQ) bump(d.features, "commute");
+    if (Number(f.nearMi) > 0) bump(d.features, "nearMe"); // (that it was used; where someone is never leaves their device)
     if (f.hoaMax === 0) bump(d.features, "noHoa");
     if (f.floorPos === "ground" || f.floorPos === "top") bump(d.features, `floor_${f.floorPos}`);
     if (Number(f.floorMin) > 0 || Number(f.floorMax) > 0) bump(d.features, "floorRange");

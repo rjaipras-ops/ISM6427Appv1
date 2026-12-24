@@ -210,6 +210,26 @@ const errs = (p) => { const e = p.errs.splice(0); return e.length ? e.slice(0, 2
     const lost = await p.goto(`${base}no-such-page`), words = await p.locator("body").innerText();
     check("[page] a wrong address gets iToured's own page", lost.status() === 404 && /can't find that page/i.test(words), words.slice(0, 60));
   }
+  // "Use my location", tapped while the map is still putting up its first pins: only homes near the visitor, nearest first, on the
+  // map too (pins of the page before used to stay), and the location in no link and no request to iToured.
+  {
+    const c = await b.newContext({ viewport: { width: 1300, height: 850 }, geolocation: { latitude: 26.3683, longitude: -80.1289, accuracy: 15 }, permissions: ["geolocation"] });
+    const n = await c.newPage(); let leak = "";
+    n.on("request", (r) => { const u = new URL(r.url()); if (u.host === new URL(base).host && /26\.368|80\.128/.test(u.search + (r.postData() || ""))) leak = u.pathname; });
+    await n.goto(base, { waitUntil: "load" });
+    await n.waitForFunction(() => /\d homes?/.test(document.querySelector("#resultCount")?.textContent || ""), null, { timeout: 25000 }).catch(() => {});
+    if (await n.locator("[data-near]").count()) { // (not on the live site until it's deployed)
+      await n.click("#q"); await n.click("[data-near]"); await n.waitForTimeout(5000);
+      const s = await n.evaluate(() => {
+        const num = (t) => Number(String(t || "").replace(/\D/g, ""));
+        const pins = [...document.querySelectorAll(".leaflet-marker-icon")].reduce((sum, e) => sum + (e.querySelector(".pin-stack b") ? 1 + num(e.querySelector(".pin-stack b").textContent) : e.querySelector(".pin") ? 1 : num(e.textContent)), 0);
+        return { pins, list: num(document.querySelector("#resultCount").textContent), mi: [...document.querySelectorAll("#cards .near-mi")].map((x) => parseFloat(x.textContent)), url: location.search + location.hash };
+      });
+      check("[near] homes near me: nearest first, same homes on the map, location stays on the device",
+        s.list > 0 && s.pins > 0 && s.pins <= s.list && s.mi.length > 1 && s.mi.every((v, i) => v <= 5 && (!i || v >= s.mi[i - 1])) && !leak && !/26\.|80\./.test(s.url), JSON.stringify({ ...s, mi: s.mi.slice(0, 3), leak }));
+    }
+    await c.close();
+  }
   // Search engines: robots.txt must be readable (Google stops visiting when it isn't) and let them in.
   const robots = await p.goto(base + "robots.txt").then((r) => r.text()).catch(() => "");
   check("[google] robots.txt lets search engines in", /^User-agent: \*\nAllow: \/\n/m.test(robots) && /\nSitemap: https:/.test(robots), robots.slice(0, 80));

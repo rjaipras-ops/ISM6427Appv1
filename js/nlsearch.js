@@ -221,6 +221,34 @@ function eachNot(t) {
  * Where a typed search goes: "phrase" (the filters read here), "ai", or "text" (matched against addresses, places and
  * neighborhoods as typed). `finds`: does any home match the text as typed? "homes for sale in Stuart FL" doesn't: it's Stuart.
  */
+// "near me", "within 2 miles of my location", "cerca de mí", "a 5 millas de aquí": where the visitor is, which only their
+// own device can answer. Taken out before the rest is read (or sent to the AI): { miles (null = not said), minutes, rest }, or null.
+// "near my office" and "cerca de mi trabajo" are other places, and stay in the text.
+const ME = String.raw`(?:me|my (?:current |present )?(?:location|position)|here|where i am|where i m at)\b(?! \w*(?:office|work|job))`;
+const MI = String.raw`(?:mi (?:ubicacion|posicion)(?: actual)?|donde estoy|aqui|mi(?= *(?:$|[,.;]|\d|\$|(?:con|de|y|por|para|hasta|bajo|debajo|menos|mas|en|sin|que|a|entre|desde)\b)))(?![a-z])`;
+const NUM = String.raw`(\d+(?:\.\d+)?|an?|one|two|three|five|ten|una?|dos|tres|cinco|diez)`;
+const NEAR_ME = [
+  new RegExp(String.raw`\b(?:(?:located )?(?:with ?in|under|less than|up to)(?: about| a)? )?${NUM}[- ]?(miles?|mi|kilometers?|km|minutes?|mins?)(?: radius)? (?:of|from|to|around|near) ${ME}`),
+  new RegExp(String.raw`\b(?:a |en |dentro de )?(?:un radio de |menos de |no mas de )?${NUM} ?(millas?|kilometros?|km|minutos?|min) (?:de|a la redonda de) ${MI}`),
+  new RegExp(String.raw`\b(?:the )?(?:near(?:by|est)?(?: to)?|close(?:st)? to|around|next to|by|at|in|from|using) ${ME}`),
+  new RegExp(String.raw`\b(?:mas )?cerca(?:n[oa]s?)?(?: de| a)? ${MI}`), /\b(?:cerca|alrededor) de donde estoy\b/,
+  /\b(?:use )?my (?:current )?location\b/, /\b(?:usar )?mi ubicacion\b/, /^\s*(?:homes?|houses?|condos?|listings?|properties|casas?) nearby\s*$|^\s*nearby(?= (?:homes?|houses?|condos?|townhouses?|listings?|properties)\b)/,
+];
+export function nearMe(text) {
+  const raw = String(text || "").normalize("NFC");
+  // Same length as what was typed, so what's left keeps its accents, signs and spelling.
+  const t = Array.from(raw.toLowerCase(), (c) => (c.length > 1 ? " ".repeat(c.length) : c === "’" || c === "'" ? " " : c.normalize("NFD")[0])).join("");
+  if (t.length !== raw.length) return null;
+  for (const re of NEAR_ME) {
+    const m = re.exec(t); if (!m) continue;
+    const n = m[1] ? WORD_NUM[m[1]] || ES_NUM[m[1]] || Number(m[1]) || null : null, unit = m[2] || "";
+    const timed = /^min/.test(unit), miles = n && !timed ? Math.round((/^k/.test(unit) ? n / 1.609 : n) * 10) / 10 : null;
+    const keep = /nearby/.test(m[0]) && !m[1] ? raw.slice(m.index, m.index + m[0].length).replace(/nearby/i, " ") : " ";
+    const rest = `${raw.slice(0, m.index)}${keep}${raw.slice(m.index + m[0].length)}`.replace(/\s+/g, " ").replace(/^[\s,;]+|[\s,;]+$/g, "");
+    return { miles: miles ? Math.min(100, Math.max(0.5, miles)) : null, minutes: timed ? n : null, rest };
+  }
+  return null;
+}
 export function routeSearch(r, text, { ai = false, finds = () => false } = {}) {
   if (r.isPrompt) return ai && !r.complete ? "ai" : "phrase";
   // "homes in Stuart" as typed would match Homestead Ave in Martin County: it's a request, not a name.

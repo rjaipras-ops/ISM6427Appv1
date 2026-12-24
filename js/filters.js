@@ -170,6 +170,8 @@ export function defaults() {
     // Possible matches (from the AI): description phrases for a wish no filter covers ("home office"):
     // homes that mention any of them are shown first and tagged, nothing is hidden.
     softQ: "", softLabel: "",
+    // "Near me": homes within nearMi miles of the visitor. Where they are is kept apart (setHere below), never in here.
+    nearMi: null,
     bounds: null,
   };
 }
@@ -246,6 +248,29 @@ function insideRing(ring, lng, lat) {
 export const inCommuteArea = (lat, lng, rings = commuteRings) => !rings || rings.some((r) => insideRing(r, lng, lat));
 export const COMMUTE_MODES = { drive: "drive", bike: "bike ride", walk: "walk" };
 
+/* ---------- "near me" ---------- */
+// Where the visitor is, only when they asked for it: { lat, lng, acc } (acc: how far off it can be, in miles). It's kept
+// apart from the filters, in this open page only, so it can't get into a link, a saved search, the visit counts, the chat or any request.
+export const NEAR_MILES = [1, 2, 5, 10, 25];
+let herePoint = null;
+export const setHere = (p) => { herePoint = p && Number.isFinite(p.lat) && Number.isFinite(p.lng) ? p : null; };
+export const here = () => herePoint;
+/** Miles from the visitor to a home in a straight line, or null (not known). */
+export function milesAway(l, p = herePoint) {
+  if (!p || l.NoPin || !Number.isFinite(l.Latitude) || !Number.isFinite(l.Longitude)) return null;
+  const rad = Math.PI / 180, dLat = (l.Latitude - p.lat) * rad, dLng = (l.Longitude - p.lng) * rad;
+  const a = Math.sin(dLat / 2) ** 2 + Math.cos(p.lat * rad) * Math.cos(l.Latitude * rad) * Math.sin(dLng / 2) ** 2;
+  return 7917.5 * Math.asin(Math.min(1, Math.sqrt(a)));
+}
+/** "1.2 mi away" ("about ..." when the location is rough). "" for homes that hide their address: a distance would help find them. */
+export function awayText(l) {
+  const m = l.AddressHidden ? null : milesAway(l);
+  if (m == null) return "";
+  return `${herePoint.acc > 0.5 ? "about " : ""}${m < 0.1 ? "0.1" : m < 10 ? m.toFixed(1) : Math.round(m)} mi away`;
+}
+/** The distance to start with: 5 miles, or more when the location is rougher than that. */
+export const nearStart = (acc) => NEAR_MILES.find((m) => m >= Math.max(5, acc || 0)) || 25;
+
 // Features that can be marked Optional in the Filters panel (Must is the default).
 export const OPT_KEYS = ["pool", "waterfront", "oceanAccess", "boatDock", "impactWindows", "golf", "cbs", "str", "gated", "view",
   "fireplace", "solar", "ev", "noFloodZone", "awayBusy", "petsOk", "rentalsOk", "assumable", "newConstruction", "virtualTour"];
@@ -283,7 +308,8 @@ export function matches(l, f, summary, kwKeys, motivatedKeys) {
   }
   // Wrong MLS map point (NoPin): found only by searching a place (its address, ZIP or city), and left out of anything
   // that depends on where it is (map area, commute, schools, flood zone, parks and roads).
-  if (l.NoPin && (!f.q || f.bounds || f.commuteQ || f.schoolGrade || f.noFloodZone || f.parkMax != null || f.awayBusy)) return false;
+  if (l.NoPin && (!f.q || f.bounds || f.commuteQ || f.schoolGrade || f.noFloodZone || f.parkMax != null || f.awayBusy || f.nearMi != null)) return false;
+  if (f.nearMi != null) { const m = milesAway(l); if (m == null || m > f.nearMi) return false; }
   if (f.priceMin != null && l.ListPrice < f.priceMin) return false;
   if (f.priceMax != null && l.ListPrice > f.priceMax) return false;
   // Unknown beds/baths (null) aren't excluded: the card says "n/a" so the buyer can check. Land has none.
@@ -387,6 +413,11 @@ export function sortListings(rows, sort, summaries) {
   const rating = (l) => summaries[l.ListingId]?.avg ?? -1;
   const count = (l) => summaries[l.ListingId]?.count ?? 0;
   switch (sort) {
+    // Nearest first. Homes that hide their address come after the others: their place in the list would give the distance away.
+    case "near": {
+      const at = new Map(r.map((l) => [l, l.AddressHidden ? 1e9 : milesAway(l) ?? 1e9]));
+      return r.sort((a, b) => at.get(a) - at.get(b));
+    }
     case "newest": return r.sort((a, b) => a.demo.DaysOnMarket - b.demo.DaysOnMarket);
     // Biggest cut first; among equal cuts, the more recently listed first.
     case "cutPct": return r.sort((a, b) => cutPct(b) - cutPct(a) || a.demo.DaysOnMarket - b.demo.DaysOnMarket);
@@ -414,7 +445,7 @@ export function toQuery(f) {
   const d = defaults();
   const p = new URLSearchParams();
   for (const [k, v] of Object.entries(f)) {
-    if (k === "bounds") continue;
+    if (k === "bounds" || k === "nearMi" || (k === "sort" && v === "near")) continue; // (a link can't say where someone is)
     if (k === "types" || k === "counties") { if (v.length) p.set(k, v.join("|")); continue; }
     if (k === "opt") { const o = [...optKeys(f)].join(","); if (o) p.set(k, o); continue; }
     if (v === d[k] || v === "" || v == null) continue;
@@ -497,7 +528,7 @@ const NEEDS_PAGE = ["softQ", "opt", "commuteQ", "belowArea", "hideOverpriced", "
 /** The search as the server is asked for it (its address query), or "" when it's the default search or needs the full file. */
 export function starterQuery(f) {
   const d = defaults();
-  if (f.bounds || f.sort === "rating" || f.sort === "reviews" || NEEDS_PAGE.some((k) => f[k] !== d[k])) return "";
+  if (f.bounds || f.nearMi != null || f.sort === "rating" || f.sort === "reviews" || NEEDS_PAGE.some((k) => f[k] !== d[k])) return "";
   return toQuery(f);
 }
 export function fromQuery(qs) {
@@ -508,8 +539,9 @@ export function fromQuery(qs) {
     else if (k === "counties") f.counties = v.split("|").map((t) => t.trim()).filter((t) => t && t.length < 40);
     else if (BOOL_KEYS.includes(k)) f[k] = v === "1";
     else if (NUM_KEYS.includes(k)) { const n = Number(v); if (v.trim() && Number.isFinite(n)) f[k] = n; }
-    else if (k !== "bounds" && has(f, k)) f[k] = v;
+    else if (k !== "bounds" && k !== "nearMi" && has(f, k)) f[k] = v;
   }
+  if (f.sort === "near") f.sort = defaults().sort;
   if (!["A", "B"].includes(f.schoolGrade)) f.schoolGrade = "";
   if (!has(VIEW_KINDS, f.viewKind)) f.viewKind = "";
   if (!["ground", "top"].includes(f.floorPos)) f.floorPos = "";
@@ -568,6 +600,7 @@ export function chipsFor(f) {
   const c = [];
   const opt = optKeys(f);
   const add = (label, clear) => c.push({ label, clear });
+  if (f.nearMi != null) add(`Within ${f.nearMi} mi of you`, { nearMi: null });
   if (f.q) add(`“${f.q}”`, { q: "" });
   if (f.priceMin != null || f.priceMax != null)
     add(`${f.priceMin != null ? money(f.priceMin) : "Any"} – ${f.priceMax != null ? money(f.priceMax) : "Any"}`, { priceMin: null, priceMax: null });
@@ -619,7 +652,7 @@ export function chipsFor(f) {
 // Listing page "Your search": each active filter (one per chip) tested on its own against one home.
 // ok: true (meets it), false (doesn't), null (not known: no beds/baths given, flood or park data not in yet,
 // keyword results still loading). key: the filter it's about, for finding that part of the page.
-const NOT_FEATURES = new Set(["bounds", "softQ"]);
+const NOT_FEATURES = new Set(["bounds", "nearMi", "softQ"]);
 export function searchChecks(l, f, { summary = null, kwKeys = null, motivatedKeys = null } = {}) {
   const d = l.demo || {};
   const out = [];
