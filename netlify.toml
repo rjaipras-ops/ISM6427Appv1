@@ -1,7 +1,8 @@
-# Static front end (no build step) + Netlify Functions for the BeachesMLS IDX feed.
+# Static front end + Netlify Functions for the BeachesMLS IDX feed.
 [build]
   publish = "."
-  command = ""
+  # Only makes js/ and css/ smaller, and never fails (scripts/build-site.mjs).
+  command = "node scripts/build-site.mjs"
 
 [functions]
   directory = "netlify/functions"

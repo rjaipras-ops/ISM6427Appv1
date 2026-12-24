@@ -8,7 +8,8 @@ export default async (req, context) => {
   if (!/^[\w-]{1,64}$/.test(key)) return Response.json({ error: "Bad listing key" }, { status: 400 });
   try {
     const r = await getParcel(key);
-    return Response.json(r, { headers: { "Cache-Control": r.status === "pending" ? "no-store" : "public, max-age=600" } });
+    return Response.json(r, { headers: r.status === "pending" ? { "Cache-Control": "no-store" }
+      : { "Cache-Control": "public, max-age=600", "Netlify-CDN-Cache-Control": "public, durable, s-maxage=600" } });
   } catch (e) {
     console.error("[IDX] parcel error", key, e.message);
     return Response.json({ status: "error", parcel: null }, { status: 502 });

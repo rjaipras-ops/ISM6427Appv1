@@ -222,6 +222,7 @@ function applyFull(full) {
   buildCountyFilters();
   syncControls();
   S.onFull?.();
+  updateSavedBadge();
   if (routeWhenFull) { routeWhenFull = false; route(); }
   else { refreshViews(); if (refit && !$("#view-search").hidden) scheduleMarkers(S.results, true); }
   if (full?.cached) setTimeout(() => checkForUpdates().catch(() => {}), 0);
@@ -665,7 +666,9 @@ function runSavedSearch(qs) {
   if (f.commuteQ && !commute) { f.commuteQ = ""; f.commuteMin = null; f.commuteMode = ""; }
   if (location.hash !== "#/" && location.hash !== "") location.hash = "#/";
   hideSearchNote();
-  S.f = { ...f, sort: S.f.sort };
+  const fresh = news.searches.has(qs); // new homes since last time: those first
+  S.f = { ...f, sort: fresh ? "newest" : S.f.sort };
+  if (!S.partial && store.getSavedSearches().includes(qs)) import("./savednews.js").then((N) => { store.putSeen(N.searchOpened(store.getSeen(), qs, S.listings)); checkNews(); }).catch(() => {});
   recentVisit.qs = qs;
   setFilters({});
   if (commute) applyCommute(...commute, { quiet: true });
@@ -687,6 +690,7 @@ function syncSaveSearchBtn() {
 function toggleSavedSearch(qs) {
   const on = store.setSearchSaved(qs, !store.getSavedSearches().includes(qs));
   syncSaveSearchBtn();
+  updateSavedBadge();
   if (location.hash === "#/saved") renderSaved();
   toast(on ? "Search saved. Tap the search box to see it." : "Removed from saved searches");
   if (on) { step("saveSearch"); setTimeout(() => engaged("save"), 1500); }
@@ -1840,7 +1844,7 @@ function floorFact(l) {
   return `${fl.floor}${fl.of ? ` ${isEs ? "de" : "of"} ${fl.of}` : ""}${where ? ` <span class="muted">· ${where}</span>` : ""}`;
 }
 
-function cardHTML(l, { compact = false } = {}) {
+function cardHTML(l, { compact = false, note = "" } = {}) {
   const s = S.summaries[l.ListingId];
   const saved = S.saved.has(l.ListingId);
   const rating = s
@@ -1853,7 +1857,7 @@ function cardHTML(l, { compact = false } = {}) {
     </div>
     <div class="card-body">
       <div class="price">${fmt$(l.ListPrice)}${l.demo.PriceReduced && !compact ? `<s>${fmt$(l.demo.OriginalListPrice)}</s>` : ""}${compact ? "" : `<span class="est-pay" title="Estimated monthly cost: ${S.f.payDown ?? 20}% down, ${S.f.payRate ?? PAY_DEFAULTS.rate}% 30-yr, plus est. taxes, insurance and HOA${l.demo.LotRent ? " and lot rent" : ""}${l.demo.HoaMissing ? " (HOA not given in the listing, not included)" : hoaOdd(l) ? " (the HOA fee in the listing looks wrong, not included)" : ""}${l.demo.LotRentMissing ? " (lot rent not given in the listing, not included)" : ""}">Est. ${fmt$(monthlyCost(l, { down: S.f.payDown, rate: S.f.payRate }).total)}${hoaUnknown(l) || l.demo.LotRentMissing ? "+" : ""}/mo</span>`}</div>
-      <div class="facts">${factsHTML(l, "card")}${compact ? "" : `<span>${l.PropertyType}${l.PropertyType === "Condo" && l.demo.UnitFloor ? `<span class="card-floor" data-f="floorPos"> · floor ${l.demo.UnitFloor}</span>` : ""}</span>`}</div>
+      ${note}<div class="facts">${factsHTML(l, "card")}${compact ? "" : `<span>${l.PropertyType}${l.PropertyType === "Condo" && l.demo.UnitFloor ? `<span class="card-floor" data-f="floorPos"> · floor ${l.demo.UnitFloor}</span>` : ""}</span>`}</div>
       ${!compact && optScores.has(l.ListingId) ? `<span class="opt-tag${optScores.get(l.ListingId) ? "" : " none"}" title="Optional features this home has">${optScores.get(l.ListingId)}/${optKeys(S.f).size} optional</span>` : ""}
       ${!compact && S.f.softQ && soft.q === S.f.softQ && soft.keys?.has(l.ListingId) ? `<span class="mention-tag" title="The listing description mentions it. Check the listing.">Mentions ${esc(S.f.softLabel || "your request")}</span>` : ""}
       ${l.NoPin && !compact ? `<span class="mention-tag nopin-tag" title="The map location in this listing doesn't match its address">Not on the map</span>` : ""}
@@ -3175,7 +3179,8 @@ function publicRecordsHTML(l) {
 // Ground elevation (USGS) next to the listing's flood zone, with FEMA's official map for the address.
 function loadFloodFor(l) {
   if (!isMls(l) || l.demo?.FloodZoneFema) return;
-  store.loadListingFlood(l.ListingId).then((r) => {
+  store.loadHomeFacts(l.ListingId).then((x) => {
+    const r = x?.flood; // { known, zone, risk, source, date }
     if (!r?.known) return;
     setFemaZone(l, r.zone || "");
     if (location.hash === `#/home/${l.ListingId}`) { const sec = $("#flood"); if (sec) sec.outerHTML = floodHTML(l); }
@@ -3221,7 +3226,7 @@ function loadPlacesFor(l) {
     slot.innerHTML = placesHTML(r);
   };
   if (nearbyCache.has(l.ListingId)) return draw(nearbyCache.get(l.ListingId));
-  store.loadListingPlaces(l.ListingId).then((r) => { if (r?.known) { nearbyCache.set(l.ListingId, r); draw(r); } });
+  store.loadHomeFacts(l.ListingId).then((x) => { const r = x?.places; if (r?.known) { nearbyCache.set(l.ListingId, r); draw(r); } });
 }
 function placesHTML(r) {
   const park = r.park
@@ -3280,7 +3285,8 @@ function schoolsHTML(l, r) {
 }
 function loadSchoolsFor(l) {
   if (!isMls(l) || !SCHOOL_COUNTIES.includes(l.County)) return;
-  store.loadListingSchools(l.ListingId).then((r) => {
+  store.loadHomeFacts(l.ListingId).then((x) => {
+    const r = x?.schools;
     if (!r?.schools?.length || location.hash !== `#/home/${l.ListingId}`) return;
     const slot = $("#schoolsSlot");
     if (slot) slot.outerHTML = schoolsHTML(l, r);
@@ -4476,10 +4482,35 @@ function updateSavedBadge() {
   for (const a of $$('a[href="#/saved"]')) {
     let b = a.querySelector(".saved-badge");
     if (!b) { b = document.createElement("span"); b.className = "saved-badge"; b.setAttribute("aria-hidden", "true"); a.append(b); }
-    b.textContent = n > 99 ? "99+" : String(n);
-    b.hidden = !n;
-    a.setAttribute("aria-label", n ? `Saved homes (${n})` : "Saved homes");
+    b.textContent = news.fresh ? "New" : n > 99 ? "99+" : String(n);
+    b.hidden = !n && !news.fresh;
+    a.classList.toggle("has-news", news.fresh > 0);
+    a.setAttribute("aria-label", n ? (news.fresh ? `Saved homes (${n}), with news` : `Saved homes (${n})`) : news.fresh ? "Saved homes, with news" : "Saved homes");
   }
+  clearTimeout(news.timer);
+  news.timer = setTimeout(checkNews, 300);
+}
+// Price changes on saved homes and new homes in saved searches (js/savednews.js), once every home is here.
+let news = { homes: new Map(), searches: new Map(), fresh: 0, timer: 0 };
+async function checkNews() {
+  const searches = store.getSavedSearches();
+  if (S.partial || S.onlyFirst || !S.listings.length || (!S.saved.size && !searches.length)) { if (news.fresh) { news = { ...news, homes: new Map(), searches: new Map(), fresh: 0 }; updateSavedBadge(); } return; }
+  const N = await import("./savednews.js").catch(() => null);
+  if (!N) return;
+  const r = N.savedNews(store.getSeen(), { saved: S.saved, searches, byId: S.byId, listings: S.listings, day: new Date().toLocaleDateString("en-CA") });
+  store.putSeen(r.seen);
+  const same = r.fresh === news.fresh && String([...r.searches]) === String([...news.searches]) && JSON.stringify([...r.homes]) === JSON.stringify([...news.homes]);
+  news = { ...news, homes: r.homes, searches: r.searches, fresh: r.fresh };
+  if (same) return;
+  updateSavedBadge();
+  if (location.hash === "#/saved") renderSaved();
+}
+/** "Price dropped $15,000 since Dec 20" on a saved home's card. */
+function priceNews(l) {
+  const x = news.homes.get(l.ListingId);
+  if (!x || x.to !== l.ListPrice) return "";
+  const day = new Date(x.since + "T12:00:00").toLocaleDateString(LOCALE, { month: "short", day: "numeric" });
+  return `<p class="price-news${x.to < x.from ? " is-down" : ""}">${x.to < x.from ? "Price dropped" : "Price went up"} ${fmt$(Math.abs(x.from - x.to))} since ${day}</p>`;
 }
 async function syncSaves() {
   S.saved = await store.syncSaved();
@@ -4496,16 +4527,20 @@ document.addEventListener("click", (e) => {
 });
 function renderSaved() {
   const rows = S.listings.filter((l) => S.saved.has(l.ListingId));
+  if (news.homes.size) import("./savednews.js").then((N) => { // shown now: the dot goes, the notes stay
+    store.putSeen(N.pricesShown(store.getSeen(), S.byId));
+    clearTimeout(news.timer); news.timer = setTimeout(checkNews, 1500);
+  }).catch(() => {});
   const gone = S.saved.size - rows.length; // saved homes that are no longer for sale
   const synced = store.savesFollowAccount() && S.user;
   const keep = store.savesFollowAccount() && !S.user
     ? `<div class="keep-saves"><p>${rows.length ? "<b>Keep these homes.</b> Saves live only in this browser until you sign in. Sign in to keep them and see them on your other devices." : (store.getSavedSearches().length ? "Saved homes and searches on your account? Sign in to see them here." : "Saved homes on your account? Sign in to see them here.")}</p><button class="btn" type="button" data-signin>Sign in</button></div>` : "";
   const searches = store.getSavedSearches().map((qs) => ({ qs, parts: searchParts(qs) })).filter((x) => x.parts.length);
   const searchesHTML = searches.length ? `<section class="saved-searches" aria-labelledby="savedSearchesTitle"><h2 id="savedSearchesTitle">Saved searches</h2>
-    <ul class="recent-list">${searches.map((x) => `<li class="recent-row is-saved"><button type="button" class="recent-item" data-run-qs="${esc(x.qs)}">${starSvg(true)}<span class="recent-label">${partsHTML(x.parts)}</span></button><button type="button" class="recent-star" data-star-qs="${esc(x.qs)}" aria-pressed="true" aria-label="Remove from saved searches">${starSvg(true)}</button></li>`).join("")}</ul></section>` : "";
+    <ul class="recent-list">${searches.map((x) => `<li class="recent-row is-saved"><button type="button" class="recent-item" data-run-qs="${esc(x.qs)}">${starSvg(true)}<span class="recent-label">${partsHTML(x.parts)}</span>${news.searches.has(x.qs) ? `<span class="new-count">${fmtN(news.searches.get(x.qs))} new</span>` : ""}</button><button type="button" class="recent-star" data-star-qs="${esc(x.qs)}" aria-pressed="true" aria-label="Remove from saved searches">${starSvg(true)}</button></li>`).join("")}</ul></section>` : "";
   $("#view-saved").innerHTML = `${searchesHTML ? `<h1>Saved</h1>${searchesHTML}<h2 class="saved-homes-h">Saved homes</h2>` : "<h1>Saved homes</h1>"}<p class="muted" style="margin-bottom:18px">${rows.length} saved · ${synced ? "kept on your account" : "stored in this browser"}${gone > 0 ? ` · ${gone} no longer for sale` : ""}</p>
     ${keep}
-    ${rows.length ? `<div class="cards">${rows.map((l) => cardHTML(l)).join("")}</div>` : `<div class="empty"><h2>Nothing saved yet</h2><p>Tap the heart on any home to keep it here.</p><a class="btn" href="#/" style="text-decoration:none;display:inline-block">Browse homes</a></div>`}`;
+    ${rows.length ? `<div class="cards">${rows.map((l) => cardHTML(l, { note: priceNews(l) })).join("")}</div>` : `<div class="empty"><h2>Nothing saved yet</h2><p>Tap the heart on any home to keep it here.</p><a class="btn" href="#/" style="text-decoration:none;display:inline-block">Browse homes</a></div>`}`;
 }
 // Phones: a long description is cut to a few lines with "Show more" (as Zillow does), so the listing brokerage
 // under it and the sections after it stay close.

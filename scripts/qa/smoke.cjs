@@ -186,9 +186,7 @@ const errs = (p) => { const e = p.errs.splice(0); return e.length ? e.slice(0, 2
   }
   const e = errs(p); check("[pages] no script errors", !e, e);
   // A home someone opened must stay in the search it was found with (its details once wiped the sale date, parks...).
-  // (Skipped while the live site still runs the code from before the fix, so the daily check doesn't raise an alarm.)
-  const fixed = process.env.SMOKE_ALL || /function addDetails/.test(await (await p.request.get(`${base}js/app.js`)).text().catch(() => ""));
-  for (const q of !fixed ? [] : ["soldFrom=2022&soldTo=2023", "parkMax=805&awayBusy=1", "noFloodZone=1"]) {
+  for (const q of ["soldFrom=2022&soldTo=2023", "parkMax=805&awayBusy=1", "noFloodZone=1"]) {
     const count = async () => { await p.waitForFunction(() => /^[\d,]+ homes?/.test(document.querySelector("#resultCount")?.textContent || ""), null, { timeout: 25000 }).catch(() => {}); return (await p.locator("#resultCount").textContent()).match(/^[\d,]+/)?.[0]; };
     await p.goto(`${base}?${q}`); await p.waitForTimeout(4000);
     const before = await count();

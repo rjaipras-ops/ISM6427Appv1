@@ -9,6 +9,8 @@ export default async (req, context) => {
     return Response.json(r, {
       headers: r.available
         ? { "Cache-Control": "public, max-age=86400", "Netlify-CDN-Cache-Control": "public, durable, s-maxage=604800" }
+        // No roof data, not a house, or the feature is off: that won't change within hours. A failed or capped lookup may.
+        : ["off", "not a house", "no data"].includes(r.reason) ? { "Cache-Control": "public, max-age=3600", "Netlify-CDN-Cache-Control": "public, durable, s-maxage=21600" }
         : { "Cache-Control": "no-store" },
     });
   } catch (e) {

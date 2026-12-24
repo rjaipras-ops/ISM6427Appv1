@@ -116,7 +116,7 @@ test("the recording and the words are never stored", () => {
 test("the privacy page describes the journal and voice notes, and every message has Spanish", async () => {
   const p = readFileSync("privacy.html", "utf8");
   assert.match(p, /My tours \(your private tour notes\)/); assert.match(p, /We don't keep the recording/);
-  const { ES } = await import("../js/i18n.js");
+  const { ES } = await import("../js/i18n-es.js");
   const src = readFileSync("netlify/lib/voice.mjs", "utf8");
   const said = [...src.matchAll(/fail\(\d+, (?:over === "user" \? )?"([^"]+)"(?: : "([^"]+)")?/g)].flatMap((m) => [m[1], m[2]].filter(Boolean));
   assert.ok(said.length >= 7);

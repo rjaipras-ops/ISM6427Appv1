@@ -5,14 +5,17 @@
 // traffic counts. Worked out by the daily job (scripts/records/sources/places.mjs).
 import { loadPlaces, compact, forListing } from "../lib/places.mjs";
 
+const head = (d) => ({ date: d.date, sources: d.sources, busyAadt: d.busyAadt });
+/** One listing's nearest park and busy road. */
+export async function placesFor(id) { const d = await loadPlaces(); return { ...head(d), ...forListing(d, id) }; }
+
 export default async (req) => {
   const u = new URL(req.url);
-  const d = await loadPlaces();
-  const head = { date: d.date, sources: d.sources, busyAadt: d.busyAadt };
   const cache = { "Cache-Control": "public, max-age=900" };
   const id = u.searchParams.get("id");
-  if (id) return Response.json({ ...head, ...forListing(d, id) }, { headers: cache });
-  return Response.json({ ...head, near: compact(d) }, { headers: cache });
+  if (id) return Response.json(await placesFor(id), { headers: cache });
+  const d = await loadPlaces();
+  return Response.json({ ...head(d), near: compact(d) }, { headers: cache });
 };
 
 export const config = { path: "/api/places" };

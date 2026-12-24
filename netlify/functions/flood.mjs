@@ -4,16 +4,18 @@
 // Public data from FEMA's National Flood Hazard Layer.
 import { loadFlood, floodRisk } from "../lib/flood.mjs";
 
+/** One listing's flood zone. */
+export async function floodFor(id) {
+  const d = await loadFlood(), known = Object.prototype.hasOwnProperty.call(d.zones, id), zone = known ? d.zones[id] : null;
+  return { date: d.date, source: d.source, known, zone: zone || null, risk: floodRisk(zone) };
+}
+
 export default async (req) => {
   const u = new URL(req.url);
-  const d = await loadFlood();
   const cache = { "Cache-Control": "public, max-age=900" };
   const id = u.searchParams.get("id");
-  if (id) {
-    const known = Object.prototype.hasOwnProperty.call(d.zones, id.slice(0, 40));
-    const zone = known ? d.zones[id.slice(0, 40)] : null;
-    return Response.json({ date: d.date, source: d.source, known, zone: zone || null, risk: floodRisk(zone) }, { headers: cache });
-  }
+  if (id) return Response.json(await floodFor(id.slice(0, 40)), { headers: cache });
+  const d = await loadFlood();
   return Response.json({ date: d.date, source: d.source, zones: d.zones }, { headers: cache });
 };
 

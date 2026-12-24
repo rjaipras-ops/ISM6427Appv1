@@ -99,7 +99,8 @@ async function cityData() {
       median: median(homes.map((l) => l.ListPrice)), ppsf: median(homes.filter((l) => l.LivingArea > 200).map((l) => l.ListPrice / l.LivingArea)),
       min: homes.reduce((a, l) => Math.min(a, l.ListPrice), Infinity), max: homes.reduce((a, l) => Math.max(a, l.ListPrice), 0),
       cuts: homes.filter((l) => l.demo.PriceReduced).length, open: homes.filter((l) => openThisWeek(l.demo.OpenHouse)).length,
-      fresh: homes.filter((l) => l.demo.DaysOnMarket != null && l.demo.DaysOnMarket <= 7).length,
+      // (days on market can be out of date on a listing nobody has touched for a while: about 4 in 100)
+      fresh: homes.filter((l) => l.demo.DaysOnMarket != null && l.demo.DaysOnMarket <= 7 && Date.now() - Date.parse(l.ModificationTimestamp) < 9 * 864e5).length,
       dry: known.length >= 20 && known.length >= homes.length * READY ? Math.round((100 * known.filter((l) => l.demo.FloodZone === "X").length) / known.length) : null,
     } });
   }

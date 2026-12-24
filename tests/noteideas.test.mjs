@@ -5,7 +5,7 @@ import { readFileSync } from "node:fs";
 import { suggest, shareReview, tapsFor, aboutPeople, KINDS } from "../js/noteideas.js";
 import { STOOD_OUT } from "../js/reviewer.js";
 import { cleanTour } from "../js/journal.js";
-import { ES } from "../js/i18n.js";
+import { ES } from "../js/i18n-es.js";
 
 test("the right label, English and Spanish", () => {
   for (const [kind, ...lines] of [

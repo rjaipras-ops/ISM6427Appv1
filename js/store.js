@@ -21,6 +21,7 @@ const KEYS = {
   reviews: "toured.reviews.sfl", // bumped when sample data changed
   saved: "toured.saved",
   savedSearches: "toured.savedSearches",
+  seen: "toured.savedSeen", // prices and search times to compare with (js/savednews.js); on this device only
   helpful: "toured.helpful",
   draft: "toured.reviewDraft", // an unfinished review (js/app.js)
   todo: "toured.savesUnsent", // saved homes and searches the account doesn't have yet
@@ -119,6 +120,10 @@ function isNow(user) {
   if (homes.length) write(own(KEYS.saved, id), [...new Set([...list(own(KEYS.saved, id)), ...homes])]);
   if (searches.length) write(own(KEYS.savedSearches, id), [...new Set([...searches, ...list(own(KEYS.savedSearches, id))])].slice(0, MAX_SAVED_SEARCHES));
   if (homes.length || searches.length) unsentSaves(id, { add: homes, addSearches: searches });
+  if (homes.length || searches.length) {
+    const a = getSeen(null), b = getSeen(id);
+    putSeen({ homes: { ...a.homes, ...b.homes }, searches: { ...a.searches, ...b.searches } }, id);
+  }
   const draft = read(KEYS.draft, null), theirs = read(own(KEYS.draft, id), null);
   if (draft && !(theirs?.at > draft.at)) write(own(KEYS.draft, id), draft);
   const notes = readTours(KEYS_TOURS); // notes written before signing in
@@ -127,7 +132,7 @@ function isNow(user) {
     writeTours({ ...d, rows: mergeTours(d.rows, notes.rows), unsent: [...new Set([...d.unsent, ...notes.rows.map((t) => t.id)])] }, own(KEYS_TOURS, id));
     delete toursInMemory[KEYS_TOURS];
   }
-  drop(KEYS.saved, KEYS.savedSearches, KEYS.helpful, KEYS.draft, KEYS_TOURS);
+  drop(KEYS.saved, KEYS.savedSearches, KEYS.seen, KEYS.helpful, KEYS.draft, KEYS_TOURS);
 }
 // Another tab signed in, out or in as someone else: ask who it is now, before anything more is done here.
 globalThis.addEventListener?.("storage", (e) => { if (remote && have.me && (e.key === KEYS.account || e.key === KEYS.signedOut) && read(KEYS.account, null) !== (remoteUser?.id ?? null)) whoIsIt(); });
@@ -267,7 +272,7 @@ export async function signIn({ displayName, email }) {
 // review someone was writing and which reviews they found helpful. A save the account doesn't have yet stays, under it.
 function forgetAccount(id) {
   drop(own(KEYS.helpful, id), own(KEYS.draft, id));
-  if (!savesWaiting(id)) drop(own(KEYS.saved, id), own(KEYS.savedSearches, id), own(KEYS.todo, id));
+  if (!savesWaiting(id)) drop(own(KEYS.saved, id), own(KEYS.savedSearches, id), own(KEYS.seen, id), own(KEYS.todo, id));
   reviewCache = reviewCache.filter((r) => isPublic(r));
 }
 /** Tells the server. Until it answers, this browser remembers it still has to, and acts signed out. */
@@ -725,6 +730,9 @@ export function setSearchSaved(qs, on) {
   return on;
 }
 export const savesFollowAccount = () => remote;
+/** What saved homes cost and when saved searches were opened, to tell what's new (js/savednews.js). */
+export const getSeen = (who = accountId()) => { const s = read(own(KEYS.seen, who), null); return { homes: {}, searches: {}, ...(s && typeof s === "object" ? s : {}) }; };
+export const putSeen = (seen, who = accountId()) => write(own(KEYS.seen, who), seen);
 
 /* ---------------- An unfinished review ---------------- */
 // Stays in this browser for 7 days, for the account (`who`; null: not signed in) that started it.
@@ -853,12 +861,20 @@ export async function loadElevation(lat, lng) {
 }
 
 /** Rooftop solar potential for a listing ({ available, solar }), or null. */
-export async function loadSolar(listingId) {
-  try {
-    const r = await fetch(`/api/solar/${encodeURIComponent(listingId)}`, { signal: AbortSignal.timeout(15000) });
-    return r.ok ? await r.json() : null;
-  } catch { return null; }
+export const loadSolar = (listingId) => askOnce(`/api/solar/${encodeURIComponent(listingId)}`, 15000);
+
+/** The page draws a listing twice (first the main facts, then every detail): the same question is asked once. */
+const asked = new Map();
+function askOnce(url, ms) {
+  if (!asked.has(url)) {
+    if (asked.size > 200) asked.clear();
+    asked.set(url, fetch(url, { signal: AbortSignal.timeout(ms) }).then((r) => (r.ok ? r.json() : null)).catch(() => null)
+      .then((d) => { if (!d) asked.delete(url); return d; }));
+  }
+  return asked.get(url);
 }
+/** One listing's flood zone, nearest park and busy road, and zoned schools: { flood, places, schools } or null. */
+export const loadHomeFacts = (listingId) => askOnce(`/api/home/${encodeURIComponent(listingId)}`, 10000);
 
 // Returning visitors: the last listings file is kept in the browser (Cache Storage) and shown at once while the
 // current one is checked. Only used while it is under 6 hours old; the page shows its "Updated" time.
@@ -991,13 +1007,6 @@ export function loadSchoolGrades() {
     .then((d) => { if (!d) schoolGradesP = null; return d; });
   return schoolGradesP;
 }
-/** One listing's zoned schools: { schools: [{ level, name, grade }], gradesYear, gradesSource, gradesUrl, date } or null. */
-export async function loadListingSchools(listingId) {
-  try {
-    const r = await fetch(`/api/schools?id=${encodeURIComponent(listingId)}`, { signal: AbortSignal.timeout(10000) });
-    return r.ok ? await r.json() : null;
-  } catch { return null; }
-}
 
 /** FEMA flood zones for listings ({ zones: { [ListingId]: "X" | "X0.2" | "AE" | ... | "" }, date, source }), or null. */
 let floodP = null;
@@ -1007,13 +1016,6 @@ export function loadFloodZones() {
     .catch(() => null)
     .then((d) => { if (!d) floodP = null; return d; });
   return floodP;
-}
-/** One listing's FEMA flood zone: { known, zone, risk, source, date } or null. */
-export async function loadListingFlood(listingId) {
-  try {
-    const r = await fetch(`/api/flood?id=${encodeURIComponent(listingId)}`, { signal: AbortSignal.timeout(10000) });
-    return r.ok ? await r.json() : null;
-  } catch { return null; }
 }
 
 /** Parks and busy roads near every placed listing: { near: { [ListingId]: [parkMeters|null, busyRoadMeters|null] } }. */
@@ -1033,13 +1035,6 @@ export function loadLastSale() {
     .catch(() => null)
     .then((d) => { if (!d) lastSaleP = null; return d; });
   return lastSaleP;
-}
-/** One listing: { known, park: { name, meters }|null, road: { carsPerDay, meters }|null, sources, date } or null. */
-export async function loadListingPlaces(listingId) {
-  try {
-    const r = await fetch(`/api/places?id=${encodeURIComponent(listingId)}`, { signal: AbortSignal.timeout(10000) });
-    return r.ok ? await r.json() : null;
-  } catch { return null; }
 }
 
 /** Server-side keyword search over listing descriptions. Returns a Set of ListingKeys, or null if unavailable. */

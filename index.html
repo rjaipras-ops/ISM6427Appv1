@@ -672,6 +672,11 @@
     <button class="btn" id="installBtn" type="button" hidden>Install</button>
     <button class="install-x" id="installX" type="button" aria-label="Dismiss">×</button>
   </div>
+  <!-- Spanish only: its dictionary, run before the app (module scripts run in order). Same choice as js/i18n.js pickLang. -->
+  <script>try { (function () {
+    var q = (/[?&]lang=(es|en)(&|$)/.exec(location.search) || [])[1];
+    if ((q || localStorage.getItem("itoured.lang")) === "es") document.write('<script type="module" src="/js/i18n-es.js"><\/script>');
+  })(); } catch (e) {}</script>
   <script type="module" src="js/app.js"></script>
 </body>
 </html>
