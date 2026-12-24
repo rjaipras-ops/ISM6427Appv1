@@ -62,7 +62,7 @@ async function takeTurn(userId, sec) {
     u.sec += sec; u.bySec[userId] = (u.bySec[userId] || 0) + sec;
     u.recent.push([t, sec]);
     return u;
-  }).catch(() => {});
+  }).catch(() => { out = { over: "busy", wait: 60 }; }); // not counted, so not sent: the phone keeps the recording and tries again
   return out;
 }
 /**

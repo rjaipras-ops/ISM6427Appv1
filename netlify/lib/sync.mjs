@@ -20,17 +20,19 @@ import { firstPageUrl, fetchPage } from "./spark.mjs";
 import { normalizeListing, capDirections, recordHomeKey } from "./normalize.mjs";
 import { INDEX_SCHEMA } from "./index-format.mjs";
 import { RemarksWriter } from "./remarks.mjs";
-import { getState, setState, getIndex, setIndex, getJSON, setJSON, del, flDay } from "./store.mjs";
+import { getState, setState, getIndex, setIndex, getJSON, setJSON, updateJSON, del, flDay } from "./store.mjs";
 import { toRow, INDEX_FIELDS, INDEX_FLAGS } from "./index-format.mjs";
 const NOPIN_BIT = 1 << INDEX_FLAGS.indexOf("NoPin"), HIDDEN_BIT = 1 << INDEX_FLAGS.indexOf("AddressHidden");
 import { warmParcels, fetchParcelNumber } from "./detail.mjs";
-import { saveHidden, syncHomes } from "./visibility.mjs";
+import { saveHidden, syncHomes, WITHDRAWN_KEY } from "./visibility.mjs";
 import { cleanLeads } from "./leads.mjs";
 import { isWrongPoint, CHECKS_KEY } from "./geocheck.mjs";
+import { purgePages, cityTag, homeTag } from "./purge.mjs";
 import { refreshOpenHouses, OPEN_EVERY_MS, OPEN_KEY } from "./openhouses.mjs";
 
 const OVERLAP_MS = 5 * 60 * 1000;
 const INDEX_STREET = INDEX_FIELDS.indexOf("StreetAddress");
+const INDEX_CITY = INDEX_FIELDS.indexOf("City"), OFF_KEEP_MS = 864e5;
 const INDEX_LAT = INDEX_FIELDS.indexOf("Latitude"), INDEX_LNG = INDEX_FIELDS.indexOf("Longitude");
 const RUN_MAX_MS = 32000;
 // A daily check that would remove more homes than this (the larger of the two) has to be confirmed home by home. Homes
@@ -151,6 +153,7 @@ export async function runSync({ budgetMs, force = false, reason = "scheduled" } 
   const geoChecks = (await getJSON(CHECKS_KEY)) || {}; // MLS map points found to be wrong (geocheck.mjs)
   const remarks = new RemarksWriter(); // searchable descriptions (see remarks.mjs)
   const stats = { fetched: 0, upserted: 0, removed: 0, pages: 0 }, hiddenKeys = {};
+  const withheld = []; // [listing, city, not on the site at all any more]: the seller stopped showing the address, or the listing
   // Listings whose MLS map point was found to be wrong (idx-geocheck-scheduled.mjs) stay on the site without a map pin
   // (NoPin flag): found by searching the address, never on the map. The next sync with a fixed point clears it.
   for (const [key, row] of Object.entries(index)) {
@@ -191,15 +194,16 @@ export async function runSync({ budgetMs, force = false, reason = "scheduled" } 
         if (l && l.demo.StandardStatus === ACTIVE) {
           if (isWrongPoint(geoChecks, key, l.Latitude, l.Longitude)) l.NoPin = true;
           // The seller stopped showing the address: the county record saved for it would still give it away.
-          if (l.AddressHidden && index[key] && !((index[key][index[key].length - 1] || 0) & HIDDEN_BIT)) await del(`parcel/${key}`);
+          if (l.AddressHidden && index[key] && !((index[key][index[key].length - 1] || 0) & HIDDEN_BIT)) { withheld.push([key, index[key][INDEX_CITY], false]); await del(`parcel/${key}`); }
           if (l.AddressHidden) hiddenKeys[key] = recordHomeKey(rec); // kept on the server only (visibility.mjs)
           index[key] = toRow(l);
           await remarks.set(key, searchText(rec));
           stats.upserted++;
           // Drop any cached detail so photos/price changes show on next open.
           if (phase === "delta") changed.push(key);
-        } else if (await removeListing(index, key, remarks)) {
-          stats.removed++; // off-market (Pending/Closed/Withdrawn/…) or no longer displayable
+        } else {
+          if (index[key] && rec.InternetEntireListingDisplayYN === false) withheld.push([key, index[key][INDEX_CITY], true]);
+          if (await removeListing(index, key, remarks)) stats.removed++; // off-market (Pending/Closed/Withdrawn/…) or no longer displayable
         }
       }
       // 25 at a time: one by one, a page of 200 changed listings took a whole 17-second run.
@@ -289,6 +293,14 @@ export async function runSync({ budgetMs, force = false, reason = "scheduled" } 
       state.homesDue = await syncHomes(index, state, { hidden, deadline: hardDeadline, parcelOf: (key) => fetchParcelNumber(key, { deadline: hardDeadline }) });
       state.homesAt = new Date().toISOString();
     } catch (e) { log("reviews' homes not updated:", e.message); state.homesAt = null; } // the next run tries again
+  }
+  // Pages made before a seller stopped showing the address or the listing: not again from the saved cities (seo-cities.mjs),
+  // and not from the CDN's copies (nearby homes carry the tag as well).
+  if (withheld.length) {
+    const now = Date.now(), off = withheld.filter((x) => x[2]).map(([key]) => [key, now]);
+    if (off.length) await updateJSON(WITHDRAWN_KEY, (was) => Object.fromEntries([...Object.entries(was || {}).filter(([, at]) => now - at < OFF_KEEP_MS), ...off])).catch((e) => log("withdrawn listings not noted:", e.message));
+    await purgePages(withheld.flatMap(([key, city]) => [homeTag(key), cityTag(city)]));
+    log(`${withheld.length} listing(s) no longer show their address or themselves: their pages were cleared`);
   }
   // Once a day: tour requests past the retention period.
   if (state.leadsCleaned !== flDay() && hardDeadline - Date.now() > 3000) {

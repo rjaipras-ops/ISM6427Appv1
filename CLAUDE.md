@@ -46,6 +46,19 @@ own phone before a batch goes live.
 - City pages open at once on a fresh server copy (found right after the Dec 24 deploy: 12 s for the first one, and each time costs compute). The cities are
   worked out every 3 hours (netlify/functions/cities-scheduled.mjs) and saved small as cities/<0-63>; same content on all 902 pages. When timing server
   pages, start a fresh process each time: a warm one hid this before the deploy.
+- The 16 findings of the third outside audit (Codex, Dec 24, on 3e7f81d); tests/audit3.test.mjs, tests/clips.test.mjs:
+  - Condos written "Bldg 2" with the unit in its own field are kept apart (js/homekey.js bldg, normalize.mjs streetOf).
+  - A seller hides the address, or the listing: city pages leave the home out at once (visibility.mjs heldFromPages) and the sync clears Netlify's
+    saved copies of its pages (netlify/lib/purge.mjs, by Netlify-Cache-Tag; uses the token Netlify gives functions, nothing to set). /homes/ pages
+    could be up to 25 hours old; now 11 at most.
+  - Voice notes: a recording goes only once its words are really kept (js/clips.js, tours.js addWords). Note full (8,000 characters): the words wait and
+    go in when it's shortened. Nothing cut off, and not sent to Groq twice.
+  - Daily AI limits can't be passed by simultaneous requests or follow-ups (netlify/lib/limits.mjs takePlace; ai-usage.mjs take). A recording that
+    can't be counted isn't sent.
+  - Safety and people wording blocked in Spanish too ("seguro" alone is insurance); "the stairs are unsafe" is about the home.
+  - Searches: "Miami, FL" with filters is the city itself; > and <; "sin piscina"; 2.5 baths is 3 (the MLS counts a half bath as one); "$33,000" isn't a ZIP.
+  - Open-house pages count only those still to come; the dot on Saved goes out when a price is back where it was; tests run on Windows.
+  After the deploy: run the AI test set, and look for "[purge]" warnings in the function logs (only there when an address was hidden).
 
 Not a site change (already active, no deploy needed): the daily site check on GitHub
 (.github/workflows/site-check.yml) runs the smoke test against itoured.com at 11:23 UTC, opens or updates a

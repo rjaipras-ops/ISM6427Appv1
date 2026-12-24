@@ -29,8 +29,7 @@ export function savedNews(seen, { saved, searches, byId, listings, day }) {
     const was = seen.homes?.[id], now = byId.get(id)?.ListPrice;
     if (!(now > 0)) { if (was) next.homes[id] = was; continue; } // off the market, for now or for good
     const [from, since, shown] = next.homes[id] = was || [now, day, now];
-    if (now !== from) homes.set(id, { from, to: now, since });
-    if (now < shown) fresh++;
+    if (now !== from) { homes.set(id, { from, to: now, since }); if (now < shown) fresh++; } // (back at the first price: nothing to tell)
   }
   for (const qs of searches) {
     const since = next.searches[qs] = seen.searches?.[qs] || newest;

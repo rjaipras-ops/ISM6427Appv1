@@ -15,7 +15,8 @@
 // Environment (Netlify): GROQ_API_KEY (optional), REASONER_GEMINI_KEY (optional), GROQ_MODEL (optional), REASONER_GEMINI_MODEL
 // (optional), REASONER_DAILY_LIMIT (optional). Never logs what visitors type.
 
-import { getJSON, setJSON, flDay } from "./store.mjs";
+import { getJSON, setJSON, updateJSON, flDay } from "./store.mjs";
+import { takePlace } from "./limits.mjs";
 import { tally, geminiTokens, isResting, rest, today as usedToday } from "./ai-usage.mjs";
 
 const GROQ_API = () => process.env.GROQ_API_BASE || "https://api.groq.com";
@@ -37,10 +38,7 @@ const today = () => flDay();
 async function note(model, ok, code = null, ms = null, lookups = null) {
   await setJSON("reasoner/status", { at: new Date().toISOString(), model, ok, code, ms, lookups }).catch(() => {});
   // Today's tally, so one slow answer doesn't read as "failing" on the admin page.
-  const key = `reasoner/results-${today()}`;
-  const r = (await getJSON(key).catch(() => null)) || { ok: 0, failed: 0 };
-  r[ok ? "ok" : "failed"] += 1;
-  await setJSON(key, r).catch(() => {});
+  await updateJSON(`reasoner/results-${today()}`, (r) => ({ ok: 0, failed: 0, ...r, [ok ? "ok" : "failed"]: (r?.[ok ? "ok" : "failed"] || 0) + 1 })).catch(() => {});
 }
 /** For the admin page: is the second look on, how often it ran today, and how the last attempt went. */
 export async function reasonerStatus() {
@@ -51,19 +49,13 @@ export async function reasonerStatus() {
     yesterday: (await getJSON(`reasoner/results-${flDay(-1)}`).catch(() => null)) || { ok: 0, failed: 0 } };
 }
 
-async function underCap() {
-  const key = `reasoner/usage-${today()}`;
-  const u = (await getJSON(key).catch(() => null)) || { total: 0 };
-  if (u.total >= DAILY()) return false;
-  u.total += 1;
-  await setJSON(key, u).catch(() => {});
-  return true;
-}
+const underCap = () => takePlace(`reasoner/usage-${today()}`, { total: DAILY() });
 
-/** One request to Groq, counted; a "too many requests" keeps us away until it's ready again. Its data, or an error with a code. */
+/** One request to Groq: its place in the day is taken first, also for the second request of one search. A "too many requests"
+ *  keeps us away until it's ready again. Its data, or an error with a code (Gemini is then asked instead). */
 async function askGroq(body, timeoutMs, use) {
   const model = process.env.GROQ_MODEL || "openai/gpt-oss-120b", label = `groq:${model}`;
-  use.sent();
+  if (!(await use.take(GROQ_REQUESTS()))) throw Object.assign(new Error("Groq: the day's requests are used up"), { code: "limit", model: label });
   const res = await fetch(`${GROQ_API()}/openai/v1/chat/completions`, {
     method: "POST",
     headers: { "Content-Type": "application/json", Authorization: `Bearer ${groqKey()}` },

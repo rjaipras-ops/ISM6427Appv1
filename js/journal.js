@@ -70,15 +70,21 @@ export const voiceWanted = (job, userId, removedAt = 0) => Boolean(job.who) && j
 // Where the buyer is standing while they talk: parts of the home and the street, never the people. English and Spanish.
 export const ROOMS = { Outside: "Exterior", "Living room": "Sala", Kitchen: "Cocina", Bedrooms: "Habitaciones", Bathrooms: "Baños", "Street and noise": "Calle y ruido" };
 const ROOM = new RegExp(`^(${[...Object.keys(ROOMS), ...Object.values(ROOMS)].join("|")}): `);
-/** What someone just said, added to the note: after what they said about the same room before, or on a line of its own. */
-export function addSaid(note, text, room = "") {
-  const said = String(text || "").replace(/\s+/g, " ").trim(), have = String(note || "").trimEnd();
+const saidText = (text) => String(text || "").replace(/\s+/g, " ").trim();
+function withSaid(note, text, room) {
+  const said = saidText(text), have = String(note || "").trimEnd();
   if (!said) return have;
   const lines = have ? have.split("\n") : [], i = room ? lines.findIndex((l) => l.startsWith(`${room}: `)) : -1;
   if (i >= 0) lines[i] = `${lines[i].trimEnd().replace(/([^.!?…])$/, "$1.")} ${said}`;
   else lines.push(room ? `${room}: ${said}` : said);
-  return lines.join("\n").slice(0, NOTE_KEEP);
+  return lines.join("\n");
 }
+/** What someone just said, added to the note: after what they said about the same room before, or on a line of its own. */
+export const addSaid = (note, text, room = "") => withSaid(note, text, room).slice(0, NOTE_KEEP);
+/** Is there room for all of it? */
+export const saidFits = (note, text, room = "") => withSaid(note, text, room).length <= NOTE_KEEP;
+/** Is it in the note already? */
+export const saidThere = (note, text) => String(note || "").includes(saidText(text));
 
 /** A note as separate sentences, to pick the ones to share. Each one says its room ("Kitchen: Old oven."). */
 export function noteParts(note) {

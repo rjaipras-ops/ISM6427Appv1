@@ -1,5 +1,6 @@
 // GET /homes/<ListingKey>-<slug> — indexable listing page (see netlify/lib/seo.mjs).
 import { PAGE_HEADERS, FRESH } from "../lib/page-headers.mjs";
+import { homeTag } from "../lib/purge.mjs";
 import { findListing, listingPath, renderListingPage, renderGonePage, siteUrl, publishedReviews, reviewsForListing, reviewPageForListing } from "../lib/seo.mjs";
 import { listingExtras } from "../lib/listing-extras.mjs";
 
@@ -15,7 +16,8 @@ export default async (req) => {
   const u = new URL(req.url);
   const m = u.pathname.match(/^\/homes\/([0-9A-Za-z]+)(?:-[a-z0-9-]*)?\/?$/);
   const html = await appShell(req);
-  const headers = { ...PAGE_HEADERS, "Cache-Control": "public, max-age=300", "Netlify-CDN-Cache-Control": "public, durable, s-maxage=3600, stale-while-revalidate=86400" };
+  // Kept an hour, and at most 10 more while a new one is made: MLS data on a page may be 12 hours old at most.
+  const headers = { ...PAGE_HEADERS, "Cache-Control": "public, max-age=300", "Netlify-CDN-Cache-Control": "public, durable, s-maxage=3600, stale-while-revalidate=36000" };
   if (!m) return new Response(renderGonePage(html), { status: 404, headers });
   const l = await findListing(m[1]);
   if (!l) {
@@ -31,6 +33,8 @@ export default async (req) => {
     publishedReviews().then((pr) => reviewsForListing(l, pr)).catch(() => []),
     listingExtras(l).catch(() => ({})),
   ]);
+  // Cleared at once when the seller of this home, or of one listed under "nearby", stops showing the address (lib/sync.mjs).
+  headers["Netlify-Cache-Tag"] = [l.ListingKey, ...(extras.nearby || []).map(([key]) => key)].map(homeTag).join(",");
   // Reviews can stop being shown when a seller asks: copies of pages with reviews are kept for minutes, not a day.
   if (reviews.length) Object.assign(headers, FRESH);
   else if (extras.remarksMissing) headers["Netlify-CDN-Cache-Control"] = "public, durable, s-maxage=600, stale-while-revalidate=600";

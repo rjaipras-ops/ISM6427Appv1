@@ -39,9 +39,13 @@ const tight = (words) => words.map((w) => (w === "penthouse" ? "ph" : w.replace(
 }, []);
 const looksUnit = (w) => /\d/.test(w) || w === "ph" || w === "penthouse" || /^[a-z]$/.test(w);
 
+// "100 Ocean Dr Bldg 2" says which building, not which unit.
+const onlyBuilding = (line) => /\b(?:bldg|building)\b\.?\s*\w+\s*$/i.test(line) && !/#|\b(?:unit|apt|apartment|ste|suite|ph|penthouse)\b/i.test(line);
+
 /**
  * The parts of a home's address: { num, street, unit, zip, street and unit normalized }. `open`: the street line ends
- * like a street, so nothing in it says which unit ("878 Crystal Lake Drive", unlike "318 Mansfield H"). Null when there
+ * like a street, so nothing in it says which unit ("878 Crystal Lake Drive", unlike "318 Mansfield H"). `bldg`: it only
+ * says which building. Null when there
  * is no house number.
  */
 export function homeParts(address, zip) {
@@ -78,7 +82,7 @@ export function homeParts(address, zip) {
       w = w.slice(0, j); open = true; break;
     }
   }
-  return { num: w[0], street: w.slice(1).join(" "), unit: unit.join(" "), zip: zipIn(text, zip) || null, open: open && !unit.length };
+  return { num: w[0], street: w.slice(1).join(" "), unit: unit.join(" "), zip: zipIn(text, zip) || null, open: open && !unit.length, bldg: at > 0 && unit.length === 1 && onlyBuilding(streetLine(text)) };
 }
 
 /** Normalized key, or null when the address has no house number or no ZIP (not specific enough). */
@@ -89,7 +93,7 @@ export function homeKey(address, zip) {
 
 /** A condo whose address doesn't say which unit: another listing at the same address may be a different home, so its
  *  reviews are never joined by address alone. */
-export const unitUnknown = (type, address) => type === "Condo" && Boolean(homeParts(address)?.open);
+export const unitUnknown = (type, address) => { const p = type === "Condo" ? homeParts(address) : null; return Boolean(p && (p.open || p.bldg)); };
 
 /** Do two typed addresses mean the same home: house number, street, unit and (when both have one) ZIP? */
 export function sameHome(a, b) {

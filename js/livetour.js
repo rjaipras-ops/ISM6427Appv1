@@ -63,7 +63,7 @@ export function setupLive({ app, modal, form, MIC, clock, send, finish }) {
     const lines = note().split("\n").filter(Boolean);
     $("#ltSaid").innerHTML = lines.length || on.waiting.length ? `<b>Your notes so far</b>
       ${lines.map((l) => `<p translate="no">${esc(l)}</p>`).join("")}
-      ${on.waiting.map((c) => `<p class="lt-wait"><span>${c.room ? `<span translate="no">${esc(c.room)}: </span>` : ""}${send.now === c.id ? `<span class="nl-spin" aria-hidden="true"></span> <span>Writing down what you said…</span>` : `<span>Saved on this phone. We'll write it down when we can.</span>`}</span> <span class="muted" translate="no">${clock(c.ms)}</span></p>`).join("")}` : "";
+      ${on.waiting.map((c) => `<p class="lt-wait"><span>${c.room ? `<span translate="no">${esc(c.room)}: </span>` : ""}${send.now === c.id ? `<span class="nl-spin" aria-hidden="true"></span> <span>Writing down what you said…</span>` : c.why === "full" ? `<span>Not in your notes yet, they're full:</span> <span class="held-text" tabindex="0" translate="no">${esc(c.text)}</span>` : `<span>Saved on this phone. We'll write it down when we can.</span>`}</span> <span class="muted" translate="no">${clock(c.ms)}</span></p>`).join("")}` : "";
   }
   /** Reads what is waiting for this home, and draws. */
   async function refresh(msg, bad = false) {

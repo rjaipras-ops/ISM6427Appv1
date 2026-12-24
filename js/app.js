@@ -4548,7 +4548,7 @@ document.addEventListener("click", (e) => {
 });
 function renderSaved() {
   const rows = S.listings.filter((l) => S.saved.has(l.ListingId));
-  if (news.homes.size) import("./savednews.js").then((N) => { // shown now: the dot goes, the notes stay
+  if (S.saved.size && !S.partial) import("./savednews.js").then((N) => { // shown now: the dot goes, the notes stay
     store.putSeen(N.pricesShown(store.getSeen(), S.byId));
     clearTimeout(news.timer); news.timer = setTimeout(checkNews, 1500);
   }).catch(() => {});

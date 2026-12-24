@@ -25,7 +25,7 @@ test("everyday requests are read here, English and Spanish", () => {
     ["condo que acepta mascotas", { types: ["Condo"], petsOk: true }],
     ["homes I can afford at $2,500 a month", { payMax: 2500 }],
     ["cheap condos in Miami", { q: "Miami", sort: "priceAsc", types: ["Condo"] }],
-    ["homes for sale in Stuart FL", { q: "Stuart" }],
+    ["homes for sale in Stuart FL", { q: "Stuart, FL" }],
     ["houses in Jupiter", { q: "Jupiter", types: ["Single Family"] }],
   ]) { assert.deepEqual(p(text).patch, want, text); assert.equal(route(text), "phrase", text); }
 });

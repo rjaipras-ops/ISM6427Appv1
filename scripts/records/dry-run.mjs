@@ -7,6 +7,7 @@
 // Needs network access to itoured.com (public listing endpoints) and floridarevenue.com.
 // DOR files are cached in .records-cache/ (gitignored).
 
+import { fileURLToPath } from "node:url";
 import { loadConfig } from "./config/index.mjs";
 import { siteIndex, siteListing } from "./sources/listings.mjs";
 import { ensureCountyCsv } from "./sources/dor.mjs";
@@ -18,7 +19,7 @@ const COUNT = Number(args.count || 12);
 const SEED = Number(args.seed || 20261122);
 const COUNTY = "Palm Beach";
 const YEAR = 2026;
-const CACHE = new URL("../../.records-cache/dor/", import.meta.url).pathname;
+const CACHE = fileURLToPath(new URL("../../.records-cache/dor/", import.meta.url));
 
 // Small seeded shuffle so a dry run can be repeated on the same listings.
 function rng(seed) { let s = seed >>> 0; return () => ((s = (s * 1664525 + 1013904223) >>> 0) / 2 ** 32); }

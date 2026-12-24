@@ -1,7 +1,7 @@
 // Talking while touring (js/clips.js, js/journal.js): nothing said is lost, and it goes to the right home, room and account.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { addSaid, noteParts, reviewFrom, NOTE_KEEP } from "../js/journal.js";
+import { addSaid, saidFits, saidThere, noteParts, reviewFrom, NOTE_KEEP } from "../js/journal.js";
 import { clipSender } from "../js/clips.js";
 
 test("what's said goes under its room, and nothing already there is lost", () => {
@@ -70,4 +70,36 @@ test("busy: waits as long as the service says, and the page can offer typing mea
   await s.send("ann"); assert.deepEqual([s.waits, s.send.busy], [[42e3], true]);
   await s.send("ann"); assert.deepEqual([s.waits[1], s.clips.length], [3600e3, 1]); // off for now: the clip stays
   await s.send("ann"); assert.deepEqual([s.notes, s.send.busy], [["H1 one"], false]);
+});
+
+/* ---------- the third outside audit (Dec 24, 2026): a recording goes only once its words are kept ---------- */
+function notes(clips, start = "") { // like setup(), with a real note, storage that can be full, and the words kept with the clip
+  const s = { clips, note: start, safe: true, waits: [], heard: 0 };
+  s.send = clipSender({
+    list: async () => [...s.clips].sort((a, b) => a.id - b.id), drop: async (id) => { s.clips = s.clips.filter((c) => c.id !== id); }, hold: async (c) => { s.clips = [...s.clips.filter((x) => x.id !== c.id), c]; },
+    toText: async () => `${++s.heard} ` + "word ".repeat(100).trim(), wanted: () => true, changed: () => {}, wait: (f, ms) => { s.waits.push(ms); return 1; }, stop: () => {},
+    add: async (c, t) => { if (!(c.text && saidThere(s.note, t))) { if (!saidFits(s.note, t, c.room)) return "full"; s.note = addSaid(s.note, t, c.room); } return s.safe ? null : "unsaved"; },
+  });
+  return s;
+}
+test("no room left in the note: nothing is cut off, the words wait, and go in once there's room, without asking again", async () => {
+  const s = notes([clip("1"), clip("2"), clip("3")], "x".repeat(7600)); // room for none of them
+  assert.equal(await s.send("ann"), false);
+  assert.equal(s.note.length, 7600);
+  assert.deepEqual(s.clips.map((c) => [c.id, c.why, c.data, c.text.length]), [["1", "full", null, 501], ["2", "full", null, 501], ["3", "full", null, 501]]);
+  s.note = "x".repeat(6900); // shortened: two fit now
+  assert.equal(await s.send("ann"), false);
+  assert.match(s.note, /\n1 word[^]*\n2 word/); assert.deepEqual(s.clips.map((c) => c.id), ["3"]);
+  s.note = ""; assert.equal(await s.send("ann"), true);
+  assert.deepEqual([s.clips.length, s.heard], [0, 3]);
+});
+test("neither the browser nor the account could save the words: the clip keeps them, and they're written once", async () => {
+  const s = notes([clip("1")]); s.safe = false;
+  assert.equal(await s.send("ann"), false);
+  assert.deepEqual([s.clips[0].why, s.waits], ["unsaved", [60e3]]);
+  s.safe = true; assert.equal(await s.send("ann"), true); // later, on the same page: not twice
+  assert.equal(s.note.match(/1 word/g).length, 1); assert.equal(s.clips.length, 0);
+  const again = notes([clip("1")]); again.safe = false; await again.send("ann");
+  again.note = ""; again.safe = true; // the page was closed: what was only in memory is gone
+  assert.equal(await again.send("ann"), true); assert.match(again.note, /1 word/); assert.equal(again.heard, 1);
 });

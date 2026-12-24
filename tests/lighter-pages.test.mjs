@@ -1,5 +1,6 @@
 // Less to download: Spanish only for Spanish visitors, scripts made smaller when Netlify builds the site, and one request
 // instead of three for a home's flood zone, parks, roads and schools.
+import { fileURLToPath } from "node:url";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdtempSync, mkdirSync, readFileSync, writeFileSync, readdirSync, cpSync } from "node:fs";
@@ -13,7 +14,7 @@ const { originalLines } = await import("../scripts/where.mjs");
 
 test("the smaller files are the same names, valid, smaller, and a broken file is left alone without stopping", async () => {
   const root = tmp("site-");
-  for (const d of ["js", "css"]) cpSync(new URL(`../${d}`, import.meta.url).pathname, join(root, d), { recursive: true });
+  for (const d of ["js", "css"]) cpSync(fileURLToPath(new URL(`../${d}`, import.meta.url)), join(root, d), { recursive: true });
   writeFileSync(join(root, "js/broken.js"), "export const x = {;\n");
   const files = filesOf(root), said = [];
   const { before, after } = await build(root, (t) => said.push(t));

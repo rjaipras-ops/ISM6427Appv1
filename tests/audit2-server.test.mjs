@@ -401,3 +401,19 @@ test("a tour request past its time is never given out, and goes with the daily c
   assert.deepEqual([await S.getJSON("leads/item/old1"), await S.getJSON("leads/item/old2")], [null, null]);
   assert.equal((await L.getLead("new1")).consent.given, true);
 });
+
+/* ---------- the third audit (Dec 24, 2026), finding 2 ---------- */
+test("the seller stops showing the address, or the listing: the sync clears the saved copies of its pages", async () => {
+  await fresh(rec("P"), rec("Q", { UnparsedAddress: "2 Main Street, Miami, FL 33101" }));
+  await S.del("withdrawn-homes");
+  const mlsFetch = globalThis.fetch, sent = [];
+  Object.assign(process.env, { NETLIFY_PURGE_API_TOKEN: "t", SITE_ID: "s" });
+  globalThis.fetch = async (u, o) => (/api\/v1\/purge/.test(u) ? (sent.push(JSON.parse(o.body).cache_tags), new Response(null, { status: 202 })) : mlsFetch(u, o));
+  try {
+    await sync(); assert.deepEqual(sent, []); // an ordinary change clears nothing
+    set("P", { InternetAddressDisplayYN: false }); set("Q", { InternetEntireListingDisplayYN: false }); await sync();
+    assert.deepEqual(sent.map((x) => x.sort()), [["city-miami", "home-P", "home-Q"]]);
+    assert.deepEqual(Object.keys(await S.getJSON("hidden-homes")), ["P"]); assert.deepEqual(Object.keys(await S.getJSON("withdrawn-homes")), ["Q"]);
+    await sync(); assert.equal(sent.length, 1); // told once
+  } finally { globalThis.fetch = mlsFetch; delete process.env.NETLIFY_PURGE_API_TOKEN; delete process.env.SITE_ID; }
+});

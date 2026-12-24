@@ -20,6 +20,13 @@ test("a price drop is news until it has been shown, and stays noted after that",
   r = run(r.seen, [b], ids, []); assert.ok(r.seen.homes[a.ListingId]); assert.equal(run(r.seen, [a, b], ids, []).homes.get(a.ListingId).from, 500000);
   assert.deepEqual(Object.keys(run(r.seen, [a, b], [b.ListingId], []).seen.homes), [b.ListingId]);
 });
+test("up, shown, and back to the first price: nothing to tell, and no dot that stays on", () => {
+  const a = home(T - 9e8, 1, 300000), ids = [a.ListingId], by = new Map([[a.ListingId, a]]);
+  let r = run({}, [a], ids, []); a.ListPrice = 330000; r = run(r.seen, [a], ids, []); let seen = pricesShown(r.seen, by);
+  a.ListPrice = 300000; r = run(seen, [a], ids, []); assert.deepEqual([r.fresh, r.homes.size], [0, 0]);
+  seen = pricesShown(r.seen, by); assert.equal(seen.homes[a.ListingId][2], 300000); // the Saved page notes the latest price also then
+  a.ListPrice = 290000; assert.equal(run(seen, [a], ids, []).fresh, 1);
+});
 test("new homes in a saved search: only those entered since it was opened, and only where they can be told", () => {
   const qs = "q=Miami&priceMax=500000", old = home(T - 1e8, 1, 400000), a = home(T + 1e6, 2, 400000), dear = home(T + 1e6, 3, 900000);
   let r = run({}, [old], [], [qs]); assert.equal(r.fresh, 0);

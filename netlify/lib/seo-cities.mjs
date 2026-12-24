@@ -8,6 +8,7 @@ import { esc, money, slugify, siteUrl, listingPath, contentPage, publishedReview
 import { defaults, matches, cutPct, applyFlood, applyPlaces, setPhraseKeys, PHRASE_FILTERS } from "../../js/filters.js";
 import { openHouseFrom, openThisWeek, slotDay, slotTime } from "../../js/openhouse.js";
 import { savedOpenHouses } from "./openhouses.mjs";
+import { heldFromPages } from "./visibility.mjs";
 import { loadFlood } from "./flood.mjs";
 import { loadPlaces, compact } from "./places.mjs";
 import { searchRemarksAny } from "./remarks.mjs";
@@ -98,7 +99,7 @@ async function cityData() {
     cities.set(g.slug, { slug: g.slug, name: g.name, county: g.county, all, homes, pages, stats: {
       median: median(homes.map((l) => l.ListPrice)), ppsf: median(homes.filter((l) => l.LivingArea > 200).map((l) => l.ListPrice / l.LivingArea)),
       min: homes.reduce((a, l) => Math.min(a, l.ListPrice), Infinity), max: homes.reduce((a, l) => Math.max(a, l.ListPrice), 0),
-      cuts: homes.filter((l) => l.demo.PriceReduced).length, open: homes.filter((l) => openThisWeek(l.demo.OpenHouse)).length,
+      cuts: homes.filter((l) => l.demo.PriceReduced).length,
       // (days on market can be out of date on a listing nobody has touched for a while: about 4 in 100)
       fresh: homes.filter((l) => l.demo.DaysOnMarket != null && l.demo.DaysOnMarket <= 7 && Date.now() - Date.parse(l.ModificationTimestamp) < 9 * 864e5).length,
       dry: known.length >= 20 && known.length >= homes.length * READY ? Math.round((100 * known.filter((l) => l.demo.FloodZone === "X").length) / known.length) : null,
@@ -128,9 +129,11 @@ async function buildCities() {
     for (const l of c.homes) types[l.PropertyType || ""] = (types[l.PropertyType || ""] || 0) + 1;
     const pages = Object.fromEntries(Object.entries(c.pages).map(([s, found]) => [s, { n: found.length, mid: median(found.map((l) => l.ListPrice)),
       list: keep((FILTER_PAGES[s].sort ? found : [...found].sort(byChange)).slice(0, CITY_PAGE_LISTINGS)) }]));
+    // Every open house's times and price, so a page can count the ones still to come when it's made.
+    const opens = c.homes.filter((l) => l.demo.OpenHouse).map((l) => [l.demo.OpenHouse, l.ListPrice, l.NoPin ? 1 : 0]);
     const about = { slug: c.slug, name: c.name, county: c.county, homes: c.homes.length };
     head.cities.push({ ...about, pages: Object.keys(pages) });
-    shards[shardOf(c.slug)].cities[c.slug] = { ...about, all: c.all.length, types, stats: c.stats, pages, reviewed: keep(reviewed),
+    shards[shardOf(c.slug)].cities[c.slug] = { ...about, all: c.all.length, types, stats: c.stats, opens, pages, reviewed: keep(reviewed),
       newest: keep(c.all.filter((l) => !has.has(l)).sort(byChange).slice(0, CITY_PAGE_LISTINGS)), rows: homes };
   }
   return { head, shards };
@@ -148,14 +151,20 @@ const recent = (d) => (d && Date.now() - d.at < CITIES_MAX_AGE ? d : null);
 const cityHead = async () => recent(await getJSON("cities/index").catch(() => null)) || (await refreshCities()).head;
 /** One city, ready to show, or null (unknown, or too few homes). */
 async function cityOf(slug) {
-  const i = shardOf(slug), shard = recent(await getJSON(`cities/${i}`).catch(() => null)) || (await refreshCities()).shards[i];
+  const i = shardOf(slug), [saved, held] = await Promise.all([getJSON(`cities/${i}`).catch(() => null), heldFromPages()]);
+  const shard = recent(saved) || (await refreshCities()).shards[i];
   const c = Object.hasOwn(shard.cities, slug) ? shard.cities[slug] : null;
   if (!c) return null;
-  const made = new Map(), list = (keys) => keys.map((k) => {
+  // Open houses end: the ones still to come are counted now, and with fewer than 10 there is no page of them.
+  const opens = c.opens.filter(([oh]) => openThisWeek(oh)), onMap = opens.filter(([, , noPin]) => !noPin), pages = { ...c.pages };
+  if (onMap.length < MIN_FILTER_LISTINGS) delete pages["open-houses"];
+  else if (pages["open-houses"]) pages["open-houses"] = { ...pages["open-houses"], n: onMap.length, mid: median(onMap.map(([, price]) => price)) };
+  // (nor is a home whose seller has stopped showing its address, or all of it, since then)
+  const made = new Map(), list = (keys) => keys.filter((k) => !held.has(k)).map((k) => {
     if (!made.has(k)) { const [row, open] = c.rows[k], l = rowToListing(k, row); l.ListingId ||= l.ListingKey; l.demo.OpenHouse = open || null; made.set(k, l); }
     return made.get(k);
   });
-  return { ...c, asOf: shard.asOf, reviewed: list(c.reviewed), newest: () => list(c.newest), listOf: (f) => list(c.pages[f].list) };
+  return { ...c, pages, stats: { ...c.stats, open: opens.length }, asOf: shard.asOf, reviewed: list(c.reviewed), newest: () => list(c.newest), listOf: (f) => list(c.pages[f].list) };
 }
 
 /** Every address of these pages, for the sitemap. */

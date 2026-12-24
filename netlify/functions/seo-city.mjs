@@ -1,5 +1,6 @@
 // GET /fl, /fl/<city>, /fl/<city>/<filter> and the same under /es (Spanish) — indexable city pages (lib/seo-cities.mjs).
 import { PAGE_HEADERS, FRESH } from "../lib/page-headers.mjs";
+import { cityTag } from "../lib/purge.mjs";
 import { renderCityIndex, renderCityPage, renderCityFilterPage } from "../lib/seo-cities.mjs";
 
 export default async (req) => {
@@ -17,6 +18,7 @@ export default async (req) => {
   if (html.includes("<b>★ ")) Object.assign(headers, FRESH);
   // Open houses end: that page is kept an hour.
   else if (filter === "open-houses") headers["Netlify-CDN-Cache-Control"] = "public, durable, s-maxage=3600, stale-while-revalidate=3600";
+  if (city) headers["Netlify-Cache-Tag"] = cityTag(city); // cleared at once when a seller stops showing an address (lib/sync.mjs)
   return new Response(html, { headers });
 };
 

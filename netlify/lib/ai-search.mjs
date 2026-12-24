@@ -9,9 +9,10 @@
 //   AI_SEARCH_DAILY_LIMIT / AI_SEARCH_PER_VISITOR  optional caps (defaults below).
 
 import { createHash } from "node:crypto";
-import { getJSON, setJSON, updateJSON, flDay } from "./store.mjs";
+import { getJSON, updateJSON, flDay } from "./store.mjs";
+import { takePlace } from "./limits.mjs";
 import { tally, geminiTokens, isResting, rest } from "./ai-usage.mjs";
-import { BLOCKED } from "../../js/nlsearch.js";
+import { BLOCKED, signsToWords } from "../../js/nlsearch.js";
 import { OPT_KEYS } from "../../js/filters.js";
 import { reasonWithTools, SECOND_LOOK, LOOKUPS } from "./reasoner.mjs";
 import { SEARCH_TOOLS, makeToolRunner, descriptionSafetyNet, needsCloserLook } from "./search-tools.mjs";
@@ -44,7 +45,7 @@ Allowed keys (omit any that the request doesn't mention; never guess):
 - "types": array from ${JSON.stringify(HOME_TYPES)}. "house" means Single Family; "land", "lot for sale", "vacant lot" or "build my own home" means Land; "duplex", "investment property" or "income property" means Multi-Family. Omit if the buyer just says "home", "property" or "listing", or only asks for acreage (that is a lot size, not a type).
 - "priceMin", "priceMax": dollars (numbers). "under 500k" -> priceMax 500000.
 - "payMax": maximum total monthly payment in dollars.
-- "bedsMin", "bathsMin": minimum counts (whole numbers).
+- "bedsMin", "bathsMin": minimum counts (whole numbers). The MLS counts a half bath as one, so "2.5 baths" is bathsMin 3.
 - "sqftMin", "sqftMax": living area in square feet.
 - "lotMin", "lotMax": lot size in square feet (1 acre = 43560). "big yard" -> lotMin 10890 (a quarter acre). "acreage", "on acreage" or "some land" -> lotMin 43560 (1 acre) unless a size is given; "5 acres" -> lotMin 217800.
 - "yearMin", "yearMax": year built.
@@ -161,6 +162,8 @@ export function guardPatch(patch, texts, current = {}) {
   const negated = (phrase) => String(phrase).toLowerCase().split(/\s+/).filter((w) => w.length >= 3).some((w) =>
     new RegExp(`\\b(no|not|without|non|avoid|hate|exclude|sin|nada de)\\b[\\s-]+(?:\\w+[\\s-]+){0,2}${w.replace(/[^a-z0-9]/g, "")}`, "i").test(said));
   if (out.keyword && negated(out.keyword)) delete out.keyword;
+  // "in Miami, FL" is the city itself (js/filters.js placeMatches); "Miami" alone also finds Miami Beach and the rest around it.
+  if (/^[a-z .'-]+$/i.test(out.q || "") && new RegExp(`\\b${out.q.replace(/\./g, "\\.")},? +(?:FL|Florida)\\b`, "i").test(said)) out.q += ", FL";
   if (out.softQ) {
     const keep = out.softQ.split("|").filter((p) => !negated(p));
     if (keep.length) out.softQ = keep.join("|"); else { delete out.softQ; delete out.softLabel; }
@@ -240,10 +243,11 @@ async function remember(t, { patch, unsupported, ideas, declined, second }) {
 
 /** How the first reading went today (Admin): counts and the last error. Codes only, never the request text. */
 async function noteResult(ok, code = null) {
-  const key = `ai-search/results-${flDay()}`;
-  const r = (await getJSON(key).catch(() => null)) || { ok: 0, failed: 0 };
-  if (ok) r.ok += 1; else { r.failed += 1; r.lastError = { at: new Date().toISOString(), code }; }
-  await setJSON(key, r).catch(() => {});
+  await updateJSON(`ai-search/results-${flDay()}`, (now) => {
+    const r = now || { ok: 0, failed: 0 };
+    if (ok) r.ok += 1; else { r.failed += 1; r.lastError = { at: new Date().toISOString(), code }; }
+    return r;
+  }).catch(() => {});
 }
 export async function aiSearchStatus() {
   const r = (await getJSON(`ai-search/results-${flDay()}`).catch(() => null)) || { ok: 0, failed: 0 };
@@ -253,20 +257,12 @@ export async function aiSearchStatus() {
 }
 
 /** Daily caps so the feature can't run up a bill: one total, one per visitor. */
-async function underLimit(visitor) {
-  const key = `ai-search/usage-${flDay()}`;
-  const u = (await getJSON(key).catch(() => null)) || { total: 0, by: {} };
-  const id = createHash("sha256").update(String(visitor || "unknown")).digest("hex").slice(0, 12);
-  if (u.total >= DAILY_LIMIT() || (u.by[id] || 0) >= PER_VISITOR()) return false;
-  u.total += 1; u.by[id] = (u.by[id] || 0) + 1;
-  await setJSON(key, u).catch(() => {});
-  return true;
-}
+const underLimit = (visitor) => takePlace(`ai-search/usage-${flDay()}`, { total: DAILY_LIMIT(), each: PER_VISITOR(), visitor });
 
 /** @returns {{ok:true, patch, unsupported, declined} | {ok:false, reason, status}} */
 export async function aiSearch(text, visitor) {
   if (!aiSearchEnabled()) return { ok: false, reason: "off", status: 503 };
-  const t = clean(text, 300);
+  const t = clean(signsToWords(text), 300); // (clean drops < and >: "> $500k" and "< $500k" would be the same request)
   if (t.length < 3) return { ok: false, reason: "empty", status: 400 };
   const have = await known(t);
   if (have) return { ok: true, ...have, known: true };

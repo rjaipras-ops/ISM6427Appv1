@@ -771,6 +771,8 @@ export function putTour(tour, who = accountId()) {
   if (!t) return false;
   return writeTours({ ...d, rows: mergeTours(d.rows, [t]), unsent: [...new Set([...d.unsent, t.id])] }, own(KEYS_TOURS, who));
 }
+/** Will this home's notes still be there after the page is closed: in this browser's storage, or on the account? */
+export const tourSafe = (id, who = accountId()) => !toursInMemory[own(KEYS_TOURS, who)] || (Boolean(who) && !toursOf(who).unsent.includes(id));
 /** Where the notes are: "account", "waiting" (on this device, the account doesn't have the last change yet) or "device" (not signed in). */
 export const toursKept = (who = accountId()) => (!who ? "device" : toursOf(who).unsent.length ? "waiting" : "account");
 export const toursSending = () => Boolean(toursSync && toursSync.who === accountId());

@@ -18,6 +18,7 @@
 // Environment: SPARK_API_BEARER_TOKEN, RECORDS_UPLOAD_SECRET (both GitHub Actions secrets),
 // optional RECORDS_UPLOAD_URL. With --no-upload the report is written to .records-cache/ instead.
 
+import { fileURLToPath } from "node:url";
 import { salesStats } from "./market.mjs";
 import { gzipSync } from "node:zlib";
 import { mkdir, writeFile } from "node:fs/promises";
@@ -33,7 +34,7 @@ import { buildLastSale, previousSales, LASTSALE_SOURCE } from "./sources/lastsal
 
 const COUNTIES = ["Palm Beach", "Broward", "Miami-Dade"];
 const YEAR = Number(process.env.RECORDS_TAX_YEAR || 2026);
-const CACHE = new URL("../../.records-cache/dor/", import.meta.url).pathname;
+const CACHE = fileURLToPath(new URL("../../.records-cache/dor/", import.meta.url));
 const UPLOAD_URL = process.env.RECORDS_UPLOAD_URL || "https://itoured.com/api/records/upload";
 const noUpload = process.argv.includes("--no-upload");
 const today = () => new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York" }).format(new Date());
@@ -114,7 +115,7 @@ async function main() {
   const body = gzipSync(JSON.stringify(report));
   if (noUpload) {
     await mkdir(CACHE, { recursive: true });
-    const f = new URL(`../../.records-cache/report-${report.date}.json`, import.meta.url).pathname;
+    const f = fileURLToPath(new URL(`../../.records-cache/report-${report.date}.json`, import.meta.url));
     await writeFile(f, JSON.stringify(report, null, 1));
     console.log(`Report written locally (${report.items.length} items).`);
   } else {

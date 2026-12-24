@@ -15,16 +15,30 @@ export const today = () => useOn(flDay());
 
 /**
  * Counts the requests one job makes and saves them in one go. `name`: search, chat, leads (Gemini), reasonGroq, reasonGemini.
- * sent(): a request went out. ok(model, tokensIn, tokensOut), refused(status) say how it went. save() once at the end.
+ * sent(): a request went out; or take(limit): the same, saved before it goes, false when the day's `limit` is reached or it
+ * can't be saved. ok(model, tokensIn, tokensOut), refused(status) say how it went. save() once at the end.
  */
 export function tally(name) {
   const n = { requests: 0, failed: 0, limited: 0, usd: 0 };
+  let taken = 0;
   return {
     sent() { n.requests++; },
+    async take(limit) {
+      let ok = false;
+      await updateJSON(dayKey(flDay()), (now) => {
+        const d = now || {}, x = (d[name] ||= {});
+        ok = (x.requests || 0) < limit;
+        if (!ok) return undefined;
+        x.requests = (x.requests || 0) + 1;
+        return d;
+      }).catch(() => { ok = false; });
+      if (ok) taken++;
+      return ok;
+    },
     ok(model, input, output) { const p = PRICES[model]; if (p) n.usd += ((Number(input) || 0) * p[0] + (Number(output) || 0) * p[1]) / 1e6; },
     refused(status) { if (status === 429) n.limited++; else n.failed++; },
     async save(extra = {}) {
-      if (!n.requests) return;
+      if (!n.requests && !taken) return;
       await updateJSON(dayKey(flDay()), (now) => {
         const d = now || {}, x = (d[name] ||= {});
         for (const [k, v] of Object.entries(n)) if (v) x[k] = k === "usd" ? micro((x[k] || 0) + v) : (x[k] || 0) + v;

@@ -143,6 +143,8 @@ export function streetOf(rec, type = mapType(rec.PropertySubType, rec.PropertyTy
   if (!UNIT_TYPES.has(type) || !/[a-z0-9]/i.test(unit) || /^(?:0+|n\/?a|none|no|sfh?)$/i.test(unit) || unit.length > 12) return line;
   const has = homeParts(line), bare = unit.toLowerCase().replace(/[^a-z0-9]/g, "").replace(/^0+(?=\d)/, "");
   const said = `${has?.street || ""} ${has?.unit || ""}`.trim().split(" ");
+  // "100 Ocean Dr Bldg 2" with unit 4B (or "2-4B"): the building and the unit are both needed.
+  if (has?.bldg && bare !== has.unit) return `${line} #${unit.replace(new RegExp(`^${has.unit}\\s*[-/ ]\\s*(?=\\w)`, "i"), "")}`;
   if (!has || has.unit || bare === has.num || said.at(-1) === bare || said.slice(-2).join("") === bare) return line;
   return `${line} #${unit}`;
 }

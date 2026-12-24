@@ -9,7 +9,10 @@ export const KINDS = { note: "Just a note", good: "Good point", odor: "Odor conc
   layout: "Layout concern", light: "Light concern", cost: "Cost concern", other: "Other concern" };
 
 const plain = (s) => String(s || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[’]/g, "'");
-export const aboutPeople = (s) => BLOCKED.test(plain(s));
+// "The stairs are unsafe" is about the home; "it feels unsafe" and "an unsafe street" aren't.
+const DANGER = /\b(?:(?:un)?safe(?:ly|r|st)?|dangerous|peligros[oa]s?|insegur[oa]s?)\b/g, PLACE = /\b(?:neighbou?r\w*|area|street|community|block|zona|barrio|vecin\w*|calle|comunidad|crimen?|crime)\b/;
+const PART = /\b(?:stairs?|staircase|steps?|railings?|wiring|electric\w*|outlets?|deck|balcony|roof|ceiling|floors?|pool|driveway|dock|escaleras?|barandas?|barandilla|cables|electric\w*|enchufes?|balcon|techo|pisos?|piscina|muelle)\b/;
+export const aboutPeople = (s) => { const t = plain(s); return BLOCKED.test(PART.test(t) && !PLACE.test(t) ? t.replace(DANGER, " ") : t); };
 
 // Concerns, most telling first.
 const BAD = [
@@ -33,7 +36,7 @@ function found(re, s) {
 /** The label a sentence probably deserves (a key of KINDS). "note" when it isn't clear, or it's about people. */
 export function suggest(sentence) {
   const s = plain(sentence).replace(/^(?:outside|living room|kitchen|bedrooms|bathrooms|street and noise|exterior|sala|cocina|habitaciones|banos|calle y ruido): /, "");
-  if (BLOCKED.test(s)) return NOTE;
+  if (aboutPeople(s)) return NOTE;
   const good = found(GOOD, s), bads = BAD.map(([k, re]) => [k, found(re, s)]).filter(([, f]) => f);
   const bad = bads.find(([, f]) => f === "yes")?.[0];
   if (bad && good === "yes") return NOTE; // "beautiful kitchen but an old roof": both, so theirs to say

@@ -12,8 +12,8 @@
 //   ASSISTANT_DAILY_LIMIT    replies a day for the whole site (default 600)
 //   ASSISTANT_PER_VISITOR    replies a day per visitor (default 40)
 
-import { createHash } from "node:crypto";
-import { getJSON, setJSON, flDay } from "./store.mjs";
+import { getJSON, flDay } from "./store.mjs";
+import { takePlace } from "./limits.mjs";
 import { FILTER_GUIDE, sanitize, parseJSON, guardPatch } from "./ai-search.mjs";
 import { reasonWithTools, SECOND_LOOK, LOOKUPS } from "./reasoner.mjs";
 import { SEARCH_TOOLS, makeToolRunner, descriptionSafetyNet, needsCloserLook } from "./search-tools.mjs";
@@ -104,15 +104,7 @@ export function describeFilters(current) {
   return Object.keys(patch).length ? JSON.stringify(patch) : "none (all South Florida homes for sale)";
 }
 
-async function underLimit(visitor) {
-  const key = `assistant/usage-${flDay()}`;
-  const u = (await getJSON(key).catch(() => null)) || { total: 0, by: {} };
-  const id = createHash("sha256").update(String(visitor || "unknown")).digest("hex").slice(0, 12);
-  if (u.total >= DAILY_LIMIT() || (u.by[id] || 0) >= PER_VISITOR()) return false;
-  u.total += 1; u.by[id] = (u.by[id] || 0) + 1;
-  await setJSON(key, u).catch(() => {});
-  return true;
-}
+const underLimit = (visitor) => takePlace(`assistant/usage-${flDay()}`, { total: DAILY_LIMIT(), each: PER_VISITOR(), visitor });
 
 class Busy extends Error {}
 

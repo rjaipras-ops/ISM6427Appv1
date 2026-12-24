@@ -27,7 +27,17 @@ function toMoney(num, unit, { assumeThousands = false } = {}) {
 }
 
 // Searching by who lives somewhere (or by safety) isn't something a brokerage site may do.
-export const BLOCKED = /\b(safe(st|r)?|safety|(low |no |high )?crime|dangerous|sketchy|ghetto|family[- ]friendly|good for (families|kids|children)|no (kids|children)|adults? only|kid[- ]friendly|(white|black|hispanic|latino|asian|jewish|christian|muslim|catholic|ethnic|immigrant|gay|lgbtq?|english[- ]speaking)( \w+)? (people|neighbou?rs?|neighbou?rhoods?|areas?|families|communit(y|ies)|residents)|church(es)?|synagogues?|mosques?|temples?)\b/;
+const PEOPLE_EN = String.raw`white|black|hispanic|latin[oa]|asian|jewish|christian|muslim|catholic|ethnic|immigrant|foreign|gay|lgbtq?|english[- ]speaking`;
+const PEOPLE_ES = String.raw`blanc[oa]s?|negr[oa]s?|hispan[oa]s?|latin[oa]s?|asiatic[oa]s?|judi[oa]s?|cristian[oa]s?|musulman(?:es|a|as)?|catolic[oa]s?|inmigrantes?|extranjer[oa]s?|gays?`;
+// ("seguro" alone is insurance, and "puerta segura" a lock: in Spanish only a place or the people make it about safety.)
+const PLACE_ES = String.raw`(?:zona|area|barrio|vecindario|vecindad|comunidad|ciudad|calle|colonia|lugar|sector|urbanizacion)s?`;
+export const BLOCKED = new RegExp(String.raw`\b(?:(?:un)?safe(?:st|r|ly)?|safety|(?:low |no |high )?crimes?|criminals?|dangerous|sketchy|ghetto|family[- ]friendly|good for (?:families|kids|children)|no (?:kids|children)|adults? only|kid[- ]friendly`
+  + String.raw`|(?:${PEOPLE_EN})(?: \w+)? (?:people|neighbou?rs?|neighbou?rhoods?|areas?|families|communit(?:y|ies)|residents)`
+  + String.raw`|(?:people|neighbou?rs?|neighbou?rhood|area|families|community|residents)(?: here| there| nearby)? (?:is|are|was|were|seems?|looks?|feels?)(?: (?:all|mostly|very|too|mainly|pretty|largely))? (?:${PEOPLE_EN})s?`
+  + String.raw`|church(?:es)?|synagogues?|mosques?|temples?`
+  + String.raw`|peligros[oa]s?|insegur[oa]s?|inseguridad|(?:el |la )?(?:crimen|criminalidad|delincuencia|delincuentes?)|iglesias?|sinagogas?|mezquitas?|templos?|sin (?:ninos|hijos)|solo adultos`
+  + String.raw`|${PLACE_ES}(?: (?:es|son|esta|parece|se siente|muy|mas|bastante|poco|no|super|tan|bien|residencial|que|sea)){0,4} segur[oa]s?|segur[oa]s? (?:${PLACE_ES})|(?:buen[oa]s?|ideal|perfect[oa]s?) para (?:las |los )?(?:familias|ninos)`
+  + String.raw`|(?:gente|vecin[oa]s|familias|personas|${PLACE_ES})(?: (?:es|son|de|muy|mas|casi todos|todos|mayormente)){0,3} (?:${PEOPLE_ES}))\b`);
 
 const FEATURES = [
   // [pattern, filter key, label]
@@ -116,6 +126,8 @@ const ES_PHRASES = [
   [/\b(?:comunidad )?cerrada\b/g, "gated"], [/\b(?:muelle|embarcadero)\b/g, "dock"], [/\bventanas de impacto\b/g, "impact windows"],
   [/\bconstrucci n nueva|construccion nueva|nueva construcci n\b/g, "new construction"], [/\bjuec?ejuicios?\b|\bejecuci n hipotecaria\b/g, "foreclosure"],
   [/\bventas? corta?s?\b/g, "short sale"], [/\buna planta\b|\bun piso\b(?! [0-9])/g, "single story"],
+  // (after the ones above that say "sin" themselves) "sin piscina", "que no tenga piscina"
+  [/\b(?:que )?no (?:tenga|tengan|quiero|queremos|necesito|necesitamos)(?: una?)?\b/g, "no"], [/\bsin\b/g, "no"],
 ];
 
 const STOP = new Set(("find show me give get see list listings listing homes home houses house properties property places place for sale with and a an the in that have has having i we want need looking look search "
@@ -132,7 +144,9 @@ const STOP = new Set(("find show me give get see list listings listing homes hom
 // rank homes instead of removing them. Matched on the cleaned text (apostrophes and accents become spaces).
 const OPT_RE = /\b(?:would be (?:nice|great|good|ideal|a plus|a bonus)|(?:it )?d be nice|nice to have|nice if|ideally|preferably|preferred|i d prefer|if possible|optional(?:ly)?|bonus(?! rooms?\b)(?: if| points)?|a plus|plus if|even better(?: if)?|not (?:a )?must|not (?:a )?deal ?breaker|not required|not necessary|maybe|if (?:it )?(?:has|comes with)|opcional(?:es|mente)?|idealmente|de preferencia|preferiblemente|si es posible|ser a (?:bueno|ideal)|no es necesario|no es obligatorio)\b/;
 const MUST_RE = /\b(?:must|need|needs|required|requires|has to|have to|essential|necesito|obligatori)/;
-const prep = (text) => ` ${String(text || "").toLowerCase().replace(/[^a-z0-9 $,./+%\-]/g, " ").replace(/(\d),(?=\d{3})/g, "$1").replace(/,/g, " ").replace(/\s+/g, " ")} `
+/** "> $500k" and "≤ 2,000 sq ft" in words: the signs are dropped with the other punctuation later. */
+export const signsToWords = (text) => String(text || "").replace(/\s*(?:>\s*=?|≥|&gt;)\s*(?=\$?\s?\d)/g, " over ").replace(/\s*(?:<\s*=?|≤|&lt;)\s*(?=\$?\s?\d)/g, " under ");
+const prep = (text) => ` ${signsToWords(text).toLowerCase().replace(/[^a-z0-9 $,./+%\-]/g, " ").replace(/(\d),(?=\d{3})/g, "$1").replace(/,/g, " ").replace(/\s+/g, " ")} `
   .replace(/(\bsq\.? ?)?\b(saint|ft|pt|mt)\b\.?/g, (w, sq, a) => (sq ? w : CANON[a])); // "sq ft" stays (no lookbehind: iPhones before iOS 16.4 can't read it)
 /** The parts of a request that are "nice to have". "pool, ideally a dock and impact windows" -> [" a dock and impact
  *  windows "]; "pool, a dock would be nice" -> [" a dock "]; "nice to have: dock, solar" -> [" dock ", " solar "]. */
@@ -195,7 +209,7 @@ export function parseSearch(text, { cities = [], counties = [], now = new Date()
   t = t.replace(new RegExp(OPT_RE.source, "g"), " "); // "ideally", "would be nice" aren't description keywords
 
   let m;
-  const blocked = BLOCKED.test(t);
+  const blocked = BLOCKED.test(t) || BLOCKED.test(String(text || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "")); // (accents are spaces in t)
   if (blocked) t = t.replace(new RegExp(BLOCKED.source, "g"), " ");
   // The buyer describing their own (or family's) age is not a search filter: drop it, so "I'm over 55"
   // isn't read as a price and "I'm a senior" doesn't become a keyword or a 55+ filter.
@@ -219,10 +233,17 @@ export function parseSearch(text, { cities = [], counties = [], now = new Date()
   // ----- location: ZIP, city, county (before numbers are read as prices) -----
   // Cities first, longest name first, so "Port St. Lucie" isn't read as St. Lucie County and
   // "West Palm Beach" isn't read as Palm Beach.
-  if ((m = take(/\b(3[0-4]\d{3})\b/))) { patch.q = m[1]; understood.push(`ZIP ${m[1]}`); }
+  // ("$33,000", "under 33000": a price, not a ZIP)
+  m = [...t.matchAll(/(\$ ?|\b(?:under|below|less than|up to|max(?:imum)?(?: of| price)?|no more than|budget(?: of| is)?|cheaper than|over|above|more than|at least|min(?:imum)?(?: of| price)?|starting at|priced at) )?\b(3[0-4]\d{3})\b(?! ?(?:k|sq|sf|square)\b)/g)]
+    .find((x) => !x[1] && String(text).includes(x[2]));
+  if (m) { t = t.replace(m[0], " "); patch.q = m[2]; understood.push(`ZIP ${m[2]}`); }
   if (!patch.q) {
     const city = [...cities].filter((c) => c && c.length > 2).sort((a, b) => b.length - a.length).find((c) => placeRe(c).test(t));
-    if (city) { t = t.replace(placeRe(city), " "); patch.q = city; understood.push(city); }
+    if (city) {
+      // "in Miami, FL" is the city itself, as when it's typed alone (filters.js placeMatches); "in Miami" also finds Miami Beach.
+      const fl = new RegExp(`${placeRe(city).source}\\s+(?:fl|florida)\\b`), only = fl.test(t);
+      t = t.replace(only ? fl : placeRe(city), " "); patch.q = only ? `${city}, FL` : city; understood.push(patch.q);
+    }
   }
   // Short names locals use ("Delray", "PSL", "WPB"), when the full name is in the listings.
   if (!patch.q) {
@@ -347,9 +368,10 @@ export function parseSearch(text, { cities = [], counties = [], now = new Date()
   // ----- beds / baths -----
   const NUM = String.raw`(\d+(?:\.\d)?|one|two|three|four|five|six)`;
   const num = (s) => WORD_NUM[s] ?? parseFloat(s);
-  if ((m = take(/\b(\d)\s?\/\s?(\d)(?:\.5)?\b/))) hit({ bedsMin: +m[1], bathsMin: +m[2] }, `${m[1]}+ beds, ${m[2]}+ baths`);
+  // The MLS counts a half bath as one: a home with 2.5 baths is listed with 3, so "2.5 baths" asks for 3 or more.
+  if ((m = take(/\b(\d)\s?\/\s?(\d(?:\.5)?)\b/))) { const b = Math.ceil(+m[2]); hit({ bedsMin: +m[1], bathsMin: b }, `${m[1]}+ beds, ${b}+ baths`); }
   if ((m = take(new RegExp(String.raw`\b${NUM}\s?\+?\s?(?:or more )?(?:bed ?rooms?|beds?|br|bd|bdrm)s?\b`)))) { const n = Math.floor(num(m[1])); if (n >= 1 && n <= 10) hit({ bedsMin: n }, `${n}+ beds`); }
-  if ((m = take(new RegExp(String.raw`\b${NUM}\s?\+?\s?(?:or more )?(?:full )?(?:bath ?rooms?|baths?|ba)\b`)))) { const n = Math.floor(num(m[1])); if (n >= 1 && n <= 10) hit({ bathsMin: n }, `${n}+ baths`); }
+  if ((m = take(new RegExp(String.raw`\b${NUM}\s?\+?\s?(?:or more )?(?:full )?(?:bath ?rooms?|baths?|ba)\b`)))) { const n = Math.ceil(num(m[1])); if (n >= 1 && n <= 10) hit({ bathsMin: n }, `${n}+ baths`); }
 
   // ----- size, lot, year, garage, stories -----
   const SQ = String.raw`(?:sq\.? ?ft\.?|sqft|square (?:feet|foot)|sf)`;

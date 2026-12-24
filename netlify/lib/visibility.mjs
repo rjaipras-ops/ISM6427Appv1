@@ -21,6 +21,7 @@ import { homeKey, reviewHomeKey, unitUnknown } from "../../js/homekey.js";
 import { fetchStatuses } from "./spark.mjs";
 
 export const HOMES_KEY = "reviews/homes", HIDDEN_KEY = "hidden-homes";
+export const WITHDRAWN_KEY = "withdrawn-homes"; // { listing id: when } the seller stopped showing the listing at all, kept a day (sync.mjs)
 const COL = Object.fromEntries(INDEX_FIELDS.map((f, i) => [f, i])), FLAGS = INDEX_FIELDS.length;
 const OFF = 1 << INDEX_FLAGS.indexOf("CommentsOff"), HIDDEN = 1 << INDEX_FLAGS.indexOf("AddressHidden");
 const ASK_EVERY = 3600e3, ASK_AGAIN = 10 * 60e3; // under contract: asked every hour; after a failed answer: 10 minutes
@@ -148,6 +149,9 @@ function settle(homes, asked, answers, now) {
     }
   }
 }
+
+/** Listings that a page worked out earlier may not show any more: the address was hidden since, or the whole listing. */
+export const heldFromPages = async () => { const [a, b] = await Promise.all([getJSON(HIDDEN_KEY), getJSON(WITHDRAWN_KEY)]); return new Set([...Object.keys(a || {}), ...Object.keys(b || {})]); };
 
 /** Part of every sync run: which listings hide their address (`newHidden`: home keys seen in this run). */
 export async function saveHidden(index, newHidden = {}) {
