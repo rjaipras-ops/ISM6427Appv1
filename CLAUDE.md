@@ -68,7 +68,10 @@ commit 7569754, pending the owner's IDX research. See knowledge/idx-compliance-e
   - Safety and people wording blocked in Spanish too ("seguro" alone is insurance); "the stairs are unsafe" is about the home.
   - Searches: "Miami, FL" with filters is the city itself; > and <; "sin piscina"; 2.5 baths is 3 (the MLS counts a half bath as one); "$33,000" isn't a ZIP.
   - Open-house pages count only those still to come; the dot on Saved goes out when a price is back where it was; tests run on Windows.
-  After the deploy: run the AI test set, and look for "[purge]" warnings in the function logs (only there when an address was hidden).
+  Look for "[purge]" warnings in the function logs (only there when an address was hidden).
+Checked live: smoke test all passed on three screens, the changed searches, one real AI search with the new rules. The first city page after the
+deploy took 17 s (it works out the saved copy, once); after that 0.4 to 1.5 s, also several at once. When a deploy changes how cities are saved, open one
+city page right after it. AI test set not run yet (it had run the same day): another day.
 Before that, Dec 24 2026:
 - Saving fixed for when Netlify's storage answers something else than 412 to a refused save (owner's screenshot, Dec 23: Admin > Site
   health > Storage said "Couldn't save health"): netlify/lib/store.mjs setIf goes by the service's own status code
