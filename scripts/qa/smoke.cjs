@@ -230,6 +230,20 @@ const errs = (p) => { const e = p.errs.splice(0); return e.length ? e.slice(0, 2
     }
     await c.close();
   }
+  // A slow phone: a search, or a tap on Near me, made before the page is ready is done once it is.
+  for (const what of ["search", "near"]) {
+    const c = await b.newContext({ ...devices["Galaxy S9+"], geolocation: { latitude: 26.3683, longitude: -80.1289, accuracy: 15 }, permissions: ["geolocation"] });
+    const n = await c.newPage();
+    await n.route("**/api/idx/starter*", async (r) => { await new Promise((d) => setTimeout(d, 2500)); r.continue().catch(() => {}); });
+    await n.goto(base, { waitUntil: "commit" }); await n.waitForSelector("#moreBtn"); await n.waitForTimeout(400);
+    if (await n.evaluate(() => !!window.itEarly && !window.itEarly.done)) { // (not on the live site until it's deployed)
+      if (what === "near") await n.tap("#nearBtn"); else { await n.fill("#q", "3 beds in Boca Raton"); await n.press("#q", "Enter"); }
+      await n.waitForFunction((w) => (w === "near" ? /near you/ : /Boca Raton/).test(document.querySelector("#listTitle").textContent) && /^[\d,]+ homes/.test(document.querySelector("#resultCount").textContent), what, { timeout: 25000 }).catch(() => {});
+      const t = await n.evaluate(() => `${document.querySelector("#listTitle").textContent}, ${document.querySelector("#resultCount").textContent}`);
+      check(`[early] ${what === "near" ? "Near me tapped" : "a search made"} while the page loads isn't lost`, what === "near" ? /near you/.test(t) : /Boca Raton/.test(t), t);
+    }
+    await c.close();
+  }
   // Search engines: robots.txt must be readable (Google stops visiting when it isn't) and let them in.
   const robots = await p.goto(base + "robots.txt").then((r) => r.text()).catch(() => "");
   check("[google] robots.txt lets search engines in", /^User-agent: \*\nAllow: \/\n/m.test(robots) && /\nSitemap: https:/.test(robots), robots.slice(0, 80));

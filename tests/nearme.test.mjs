@@ -77,3 +77,25 @@ test("everything it says has Spanish", async () => {
     "The nearest one that fits your search is about 6.2 miles away.", "The homes on iToured are mostly in South Florida. The nearest one that fits your search is about 1,065 miles away.",
     "Your location is approximate (it can be off by about 3 mi), so distances are too.", "15 min from you (showing homes by distance instead)", "Homes for sale near you", "near me"]) assert.ok(translate(t), t);
 });
+const VAGUE = [ // around the visitor too, unless the search names a place
+  ["near me within 10 miles", 10, "", undefined], ["10 mile radius", 10, "", true], ["homes within 10 miles", 10, "homes", true], ["3 beds within 2 miles", 2, "3 beds", true],
+  ["homes in my area", null, "homes", true], ["condos nearby", null, "condos", undefined], ["townhomes close by", null, "townhomes", true], ["condos near by under 300k", null, "condos under 300k", true],
+  ["casas cerca", null, "casas", true], ["casas en mi zona", null, "casas", true], ["casas a la venta en mi barrio", null, "casas a la venta", true], ["casas en un radio de 5 millas a la redonda", 5, "casas", true],
+];
+for (const [t, miles, rest, vague] of VAGUE) test(`"${t}"`, () => { const r = nearMe(t); assert.equal(r.miles, miles); assert.equal(r.rest, rest); assert.equal(r.vague, vague); });
+for (const t of ["within 25 miles of Miami", "5 miles from Boca Raton", "10 mile radius of Stuart", "homes in this area", "stores nearby", "casas cerca del mar", "condos close by the ocean", "a 10 millas de Miami"])
+  test(`"${t}" isn't around the visitor`, () => assert.equal(nearMe(t), null));
+test("other searches that were misread", () => {
+  const p = (t) => parseSearch(t, { cities: ["Stuart", "Boca Raton"], counties: [] });
+  assert.deepEqual(p("days on market under 7").patch, { domMax: 7 }); assert.deepEqual(p("under 30 days on the market in Stuart").patch, { q: "Stuart", domMax: 30 });
+  const over = p("over 90 days on market"); assert.deepEqual(over.patch, {}); assert.match(over.skipped[0], /90 days/);
+  assert.deepEqual(p("under half a million").patch, { priceMax: 500000 }); assert.equal(p("half acre").patch.lotMin, 21780);
+  assert.notEqual(routeSearch(p("5 miles from Boca Raton"), "5 miles from Boca Raton", { ai: true }), "text"); assert.equal(routeSearch(p("5 Mile Road"), "5 Mile Road", { ai: true }), "text");
+  assert.equal(routeSearch(p("123 Main Street"), "123 Main Street", { ai: true }), "text");
+});
+test("a condo with 36 or 909 garage spaces: not in garage searches, said on the page in both languages", async () => {
+  const { dataIssues } = await import("../js/datacheck.js"); await import("../js/i18n-es.js"); const { translate } = await import("../js/i18n.js");
+  const g = (n, type = "Condo") => home("g", 1, { PropertyType: type, demo: { GarageSpaces: n } });
+  assert.equal(matches(g(909), { ...defaults(), garageMin: 2 }), false); assert.equal(matches(g(2), { ...defaults(), garageMin: 2 }), true); assert.equal(matches(g(16, "Single Family"), { ...defaults(), garageMin: 3 }), true);
+  const [note] = dataIssues(g(909)).filter((x) => x.key === "garage"); assert.ok(translate(note.note), note.note); assert.ok(!dataIssues(g(2)).some((x) => x.key === "garage"));
+});

@@ -180,6 +180,7 @@ async function init() {
   window.addEventListener("hashchange", route);
   window.addEventListener("hashchange", () => $("#account")?.classList.remove("open"));
   route();
+  doEarly();
   if (S.user?.isAdmin) optOut();
   initOptionalFeatures();
   initAssistant();
@@ -193,6 +194,15 @@ async function init() {
     if (starterShown()) { keywordKeys(); motivatedKeys(); await Promise.all([ensureSchoolGrades(), ensureFloodZones(), ensurePlaces(), ensureLastSale(), ensurePhraseKeys(), kw.pending, motivated.pending]).catch(() => {}); }
     applyFull(full);
   }, 0));
+}
+// What the visitor did before the page was ready (index.html itEarly): a search, or a tap on Near me or Filters.
+function doEarly() {
+  const e = window.itEarly || {}, box = $("#q");
+  e.done = true;
+  if ($("#view-search").hidden) return;
+  if (e.next === "search" && box.value.trim()) $("#searchForm").dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+  else if (e.next === "nearBtn" || e.next === "moreBtn") $(`#${e.next}`).click();
+  else if (e.typed) box.dispatchEvent(new Event("input", { bubbles: true }));
 }
 // Is the small first-homes file worth showing? Yes for the default search, a listing link, and a search the server can
 // answer (an ad link's city, price, type...); not for a search that needs more data than it has, or a page that lists
@@ -541,13 +551,15 @@ function drawHistogram(lo = S.f.priceMin, hi = S.f.priceMax) {
   });
 }
 
+let qTyping = false; // words in the search box that haven't been searched yet
 // Push state -> controls.
 function syncControls() {
   const f = S.f;
   // While the buyer is typing, leave the box alone when it already says the same thing: rewriting it would
   // drop a space they just typed ("9671 " -> "9671") and move the cursor to the end.
-  const qBox = $("#q");
-  if (!(document.activeElement === qBox && qBox.value.trim() === String(f.q || "").trim())) qBox.value = f.q;
+  // The same for words not searched yet ("3 beds in Stu"): the full listings file arriving isn't a reason to take them away.
+  const qBox = $("#q"), early = window.itEarly;
+  if (!(document.activeElement === qBox && (qTyping || qBox.value.trim() === String(f.q || "").trim())) && !(early?.typed && !early.done)) qBox.value = f.q;
   const sort = $("#sort"), nearest = $("option[value=near]", sort); // "Nearest first" is there only while it means something
   if (f.nearMi != null && !nearest) sort.insertAdjacentHTML("afterbegin", `<option value="near">Nearest first</option>`);
   else if (f.nearMi == null) nearest?.remove();
@@ -1193,7 +1205,7 @@ function wireEvents() {
   const searchRoute = (r, text) => routeSearch(r, text, { ai: aiSearch.enabled, finds: () => S.partial || S.listings.some((l) => placeMatches(l, text)) });
   let qTimer;
   $("#q").addEventListener("input", (e) => {
-    clearTimeout(qTimer); nearSeq++;
+    clearTimeout(qTimer); nearSeq++; qTyping = !!e.target.value.trim();
     const text = e.target.value.trim();
     qTimer = setTimeout(() => {
       if (nearMe(text)) { showSearchNote({ hint: true }); return; }
@@ -1208,6 +1220,7 @@ function wireEvents() {
     e.preventDefault();
     clearTimeout(qTimer);
     let text = $("#q").value.trim(); // (read first: the box is refilled when the full file arrives)
+    qTyping = false;
     nearSeq++;
     if (S.partial) { // place names need every home: wait for the full file
       $("#q").blur(); $("#resultCount").textContent = "Loading all homes…";
@@ -1219,8 +1232,8 @@ function wireEvents() {
     $("#q").blur(); // closes the phone keyboard so the results show (a later tap on the box lists recent searches)
     if (location.hash.startsWith("#/home")) location.hash = "#/";
     // "near me": the browser says where that is; the rest of the words are read as always (and only the rest goes to the AI).
-    const me = nearMe(text);
-    let near = null, r = parseSearch(me ? me.rest : text, searchPlaces());
+    let me = nearMe(text), near = null, r = parseSearch(me ? me.rest : text, searchPlaces());
+    if (me?.vague && (r.patch.q || r.patch.commuteQ || r.patch.counties)) { me = null; r = parseSearch(text, searchPlaces()); } // "Stuart, 10 mile radius" isn't around the visitor
     if (me) {
       text = me.rest;
       insight.how = "phrase";
@@ -2755,7 +2768,7 @@ function renderDetail(l) {
         <p class="d-price">${fmt$(l.ListPrice)}${d.PriceReduced ? ` <s style="font-size:16px;color:var(--ink-3);font-weight:500">${fmt$(d.OriginalListPrice)}</s>` : ""}</p>
         ${d.Auction ? `<p class="d-auction"><b>Auction.</b> ${openingBid(d.PublicRemarks) ? "The description gives this price as the suggested opening bid. The sale price is set by bidding." : "The sale price is set by bidding, so it may end up above this price."}</p>` : ""}
         <div class="d-facts">${factsHTML(l, "detail")}</div>
-        <p class="d-addr" translate="no">${esc(l.UnparsedAddress)}</p>
+        <h1 class="d-addr" translate="no">${esc(l.UnparsedAddress)}</h1>
         <div class="addr-actions">
           ${l.AddressHidden ? "" : `<button class="linkbtn" type="button" data-copy-addr="${esc(l.UnparsedAddress)}">Copy address</button><span aria-hidden="true">·</span>`}
           ${l.NoPin ? "" : `<a class="linkbtn" href="#/map/${esc(l.ListingId)}">View on iToured map</a><span aria-hidden="true">·</span>`}

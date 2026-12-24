@@ -422,7 +422,7 @@ body.dock-open .mobile-map-btn, body.dock-open .asst-bubble { display: none; }
 .d-price { font-size: 34px; font-weight: 700; letter-spacing: -.02em; margin: 0; }
 .d-facts { display: flex; gap: 22px; font-size: 17px; margin: 4px 0 6px; }
 .d-facts b { font-size: 20px; }
-.d-addr { font-size: 17px; color: var(--ink-2); margin: 0; -webkit-user-select: all; user-select: all; } /* one tap or long-press selects the whole address */
+.detail-grid .d-addr { font-family: inherit; font-size: 17px; font-weight: 400; line-height: inherit; letter-spacing: normal; color: var(--ink-2); margin: 0; -webkit-user-select: all; user-select: all; } /* one tap or long-press selects the whole address */
 .addr-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin: 6px 0 4px; font-size: 14px; color: var(--ink-3); }
 .addr-actions .linkbtn { font-size: 14px; padding: 6px 0; min-height: 32px; }
 .status-line { display: flex; gap: 10px; align-items: center; margin: 10px 0 0; font-size: 14px; color: var(--ink-2); flex-wrap: wrap; }

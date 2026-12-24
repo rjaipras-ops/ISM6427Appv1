@@ -111,6 +111,13 @@
   </nav>
 
   <!-- Search + filter bar (Realtor.com-style) -->
+  <!-- A slow phone shows the page a few seconds before js/app.js is ready. A search, a tap on Near me or on Filters made meanwhile is kept, and done then (app.js doEarly). -->
+  <script>try { (function () {
+    var e = window.itEarly = {};
+    document.addEventListener("input", function (x) { if (!e.done && x.target.id === "q") e.typed = true; }, true);
+    document.addEventListener("submit", function (x) { if (!e.done && x.target.id === "searchForm") { x.preventDefault(); e.next = "search"; } }, true);
+    document.addEventListener("click", function (x) { var b = !e.done && x.target.closest && x.target.closest("#nearBtn, #moreBtn"); if (b) e.next = b.id; }, true);
+  })(); } catch (e) {}</script>
   <section class="searchbar" aria-label="Search and filters">
     <!-- The search box and its saved/recent searches list. On phones the list takes its own space, so the filters
          below move down instead of being covered (owner report, Dec 18). -->

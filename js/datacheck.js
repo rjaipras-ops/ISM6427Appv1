@@ -4,6 +4,7 @@
 
 import { auctionDate } from "./remarks.js";
 import { hoaOdd } from "./payment.js";
+import { garageOdd } from "./filters.js";
 
 const YEAR = new Date().getFullYear();
 const stories = (n) => `${n} stor${n > 1 ? "ies" : "y"}`;
@@ -18,6 +19,9 @@ export const DATA_CHECKS = [
   { key: "hoaHigh", label: "HOA fee looks wrong",
     test: hoaOdd,
     note: (l) => `The listing gives an HOA fee of $${Number(l.demo.AssociationFee).toLocaleString("en-US")} a month, which looks too high for this home (maybe a yearly fee, or a typo). The monthly cost estimate leaves it out.` },
+  { key: "garage", label: "Garage spaces look wrong",
+    test: garageOdd,
+    note: (l) => `The listing gives ${Number(l.demo.GarageSpaces).toLocaleString("en-US")} garage spaces, which looks like the whole building's (or a typo). This home isn't used in garage searches.` },
   { key: "lot", label: "Lot size unclear",
     test: (l) => l.demo?.LotSizeListedAcres != null && !l.demo?.LotSizeSquareFeet,
     note: "The lot size in the listing doesn't fit the price (likely an entry error)." },

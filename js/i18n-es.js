@@ -585,6 +585,7 @@ export const PATTERNS = [
   [/^Price dropped (\$[\d,]+) since (.+)$/, "Bajó $1 desde el $2"], [/^Price went up (\$[\d,]+) since (.+)$/, "Subió $1 desde el $2"],
   [/^([\d,]+) new$/, (m, n) => `${n} nueva${n === "1" ? "" : "s"}`],
   [/^Show all (\d+) counties$/, "Mostrar los $1 condados"],
+  [/^The listing gives ([\d,]+) garage spaces, which looks like the whole building's \(or a typo\)\. This home isn't used in garage searches\.$/, "El anuncio da $1 plazas de garaje, que parecen las de todo el edificio (o un error). Esta casa no se usa en las búsquedas por garaje."],
   [/^Within ([\d.]+) mi of you$/, "A $1 mi o menos de usted"], [/^about ([\d.,]+) mi away$/, "a unas $1 mi"],
   [/^Your location is approximate \(it can be off by about (\d+) mi\), so distances are too\.$/, "Su ubicación es aproximada (puede variar unas $1 mi), así que las distancias también."],
   [/^(\d+) min from you \(showing homes by distance instead\)$/, "a $1 min de usted (se muestran las casas por distancia)"],

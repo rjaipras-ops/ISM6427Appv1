@@ -51,6 +51,13 @@ own phone before a batch goes live.
    Tests: tests/nearme.test.mjs, smoke check "[near] ..." (skipped while the live site doesn't have it).
 2. Pins that don't match (found while testing, already on the live site): a search made while the map was still putting up its first pins kept thousands of the old ones
    ("Stuart": 733 homes, pins for 4,249). js/app.js renderMarkers empties the unfinished batch.
+3. From our own audit (owner, Dec 24: "run an audit and see if there is anything else to fix"):
+   - Before the page is ready (a few seconds on a slow phone), a search, a tap on Near me or on Filters was lost, on the live site too. Kept and done as soon as it's ready
+     (index.html itEarly, js/app.js doEarly); half-typed words stay when the full list arrives. Smoke checks "[early] ...".
+   - Near me also reads "homes nearby", "in my area", "within 10 miles", "near me within 10 miles", "casas cerca", "en mi zona" (js/nlsearch.js NEAR_VAGUE), unless the search
+     names a place. "Days on market under 7" was read as a $7,000 price; "5 miles from Boca Raton" as a street address; "half a million" is read without AI.
+   - Condos and townhouses with more than 6 garage spaces (56, one says 909) are left out of garage searches and get a "Check with the listing agent" note (js/filters.js garageOdd).
+   - The address is the main heading (h1) of listing pages inside the app, for screen readers. Looks the same.
 
 Not a site change (already active, no deploy needed): the daily site check on GitHub
 (.github/workflows/site-check.yml) runs the smoke test against itoured.com at 11:23 UTC, opens or updates a

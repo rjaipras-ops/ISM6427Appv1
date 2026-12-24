@@ -337,7 +337,7 @@ export function matches(l, f, summary, kwKeys, motivatedKeys) {
   if (f.domMax != null && d.DaysOnMarket > f.domMax) return false;
   if (f.stories === "single" && d.StoriesTotal !== 1) return false;
   if (f.stories === "multi" && d.StoriesTotal < 2) return false;
-  if (f.garageMin != null && d.GarageSpaces < f.garageMin) return false;
+  if (f.garageMin != null && (d.GarageSpaces < f.garageMin || garageOdd(l))) return false;
   if (f.floorPos || f.floorMin != null || f.floorMax != null) {
     const fl = floorInfo(l);
     if (!fl) return false;
@@ -407,6 +407,8 @@ export function matches(l, f, summary, kwKeys, motivatedKeys) {
 }
 
 /** A size that can't be right (a $72,000 mobile home of "60,000 sq ft"): shown as given, but it doesn't lead a sort by size. */
+/** A condo or townhouse with 9, 36 or 909 garage spaces: the building's, or a typo. */
+export const garageOdd = (l) => /^(Condo|Townhouse)$/.test(l.PropertyType) && l.demo?.GarageSpaces > 6;
 const sizeOdd = (l) => l.LivingArea >= 6000 && l.PricePerSqFt < 60 && l.PropertyType !== "Multi-Family";
 export function sortListings(rows, sort, summaries) {
   const r = [...rows];

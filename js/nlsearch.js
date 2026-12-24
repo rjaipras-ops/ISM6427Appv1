@@ -162,7 +162,7 @@ const ES_PHRASES = [
 
 const STOP = new Set(("find show me give get see list listings listing homes home houses house properties property places place for sale with and a an the in that have has having i we want need looking look search "
   + "please at least or more of to near around is are which any some all my our us on it this these those something anything be can you would like there who where do does also but only just "
-  + "really nearby close by within miles neighborhood neighbourhood community communities area areas payment payments story stories built bedroom bedrooms bathroom bathrooms nice good great if even better must required requires essential not no without minimum maximum max min under over above below than less up price priced cost costs asking "
+  + "what whats s now right really nearby close by within miles neighborhood neighbourhood community communities area areas payment payments story stories built bedroom bedrooms bathroom bathrooms nice good great if even better must required requires essential not no without minimum maximum max min under over above below than less up price priced cost costs asking "
   // Spanish filler words (the Spanish site sends the same box here)
   + "casa casas hogar vivienda viviendas propiedad propiedades con en de del la el los las un una unos unas para que quiero queremos busco buscamos buscando necesito y o mi mis por venta "
   + "precio precios costo costos cuesta cuestan cueste cuesten valor "
@@ -234,18 +234,34 @@ const NEAR_ME = [
   new RegExp(String.raw`\b(?:mas )?cerca(?:n[oa]s?)?(?: de| a)? ${MI}`), /\b(?:cerca|alrededor) de donde estoy\b/,
   /\b(?:use )?my (?:current )?location\b/, /\b(?:usar )?mi ubicacion\b/, /^\s*(?:homes?|houses?|condos?|listings?|properties|casas?) nearby\s*$|^\s*nearby(?= (?:homes?|houses?|condos?|townhouses?|listings?|properties)\b)/,
 ];
+// Less certain ways to say it, used when the search names no place of its own: "homes nearby", "in my area", "within 10 miles", "casas cerca".
+const HOMES = String.raw`(?:homes?|houses?|condos?|townhouses?|townhomes?|villas?|listings?|properties|land|casas?|apartamentos?|propiedades|condominios?)(?: for sale| en venta)?`;
+const FAR = String.raw`(miles?|mi|kilometers?|km|millas?|kilometros?)(?![a-z])`;
+const NEAR_VAGUE = [
+  /\b(?:in|around|near|en|cerca de) (?:my|mi) (?:area|neighbou?rhood|zona|barrio|vecindario)(?![a-z])/,
+  new RegExp(String.raw`\b(?:with ?in|dentro de)(?: about| un radio de)? ${NUM}[- ]?${FAR}(?: radius)?(?! ?(?:of|from|to|de|del)\b)`),
+  new RegExp(String.raw`\b(?:in |en )?(?:an? |un radio de )?${NUM}[- ]?${FAR} (?:radius|a la redonda)(?! ?(?:of|from|around|de|del)\b)`),
+  new RegExp(String.raw`\b(?=${HOMES} (?:near ?by|close ?by|around here|cerca)(?: *$| (?:with|under|below|con|hasta|bajo)\b))`),
+];
 export function nearMe(text) {
   const raw = String(text || "").normalize("NFC");
   // Same length as what was typed, so what's left keeps its accents, signs and spelling.
   const t = Array.from(raw.toLowerCase(), (c) => (c.length > 1 ? " ".repeat(c.length) : c === "’" || c === "'" ? " " : c.normalize("NFD")[0])).join("");
   if (t.length !== raw.length) return null;
-  for (const re of NEAR_ME) {
+  for (const re of [...NEAR_ME, ...NEAR_VAGUE]) {
     const m = re.exec(t); if (!m) continue;
+    const vague = NEAR_VAGUE.includes(re);
+    if (vague && !m[0]) { // "condos nearby": the word itself goes, the kind of home stays
+      const w = /\b(?:near ?by|close ?by|around here|cerca)\b/.exec(t.slice(m.index)), at = m.index + w.index;
+      return { miles: null, minutes: null, rest: `${raw.slice(0, at)} ${raw.slice(at + w[0].length)}`.replace(/\s+/g, " ").trim(), vague };
+    }
     const n = m[1] ? WORD_NUM[m[1]] || ES_NUM[m[1]] || Number(m[1]) || null : null, unit = m[2] || "";
     const timed = /^min/.test(unit), miles = n && !timed ? Math.round((/^k/.test(unit) ? n / 1.609 : n) * 10) / 10 : null;
     const keep = /nearby/.test(m[0]) && !m[1] ? raw.slice(m.index, m.index + m[0].length).replace(/nearby/i, " ") : " ";
     const rest = `${raw.slice(0, m.index)}${keep}${raw.slice(m.index + m[0].length)}`.replace(/\s+/g, " ").replace(/^[\s,;]+|[\s,;]+$/g, "");
-    return { miles: miles ? Math.min(100, Math.max(0.5, miles)) : null, minutes: timed ? n : null, rest };
+    const far = !vague && !n ? nearMe(rest) : null; // "near me within 10 miles": the distance said apart
+    if (far?.vague && far.miles) return { ...far, vague: undefined };
+    return { miles: miles ? Math.min(100, Math.max(0.5, miles)) : null, minutes: timed ? n : null, rest, ...(vague ? { vague } : {}) };
   }
   return null;
 }
@@ -254,7 +270,7 @@ export function routeSearch(r, text, { ai = false, finds = () => false } = {}) {
   // "homes in Stuart" as typed would match Homestead Ave in Martin County: it's a request, not a name.
   const asks = /^(?:(?:show|find) me )?(?:homes?|houses?|properties|listings|casas?|propiedades)\b.*? (?:in|near|en|for sale|en venta)\b/i.test(text.trim());
   if (asks && (ai || r.patch.q)) return r.patch.q && !r.left.length ? "phrase" : ai ? "ai" : "phrase";
-  if (r.words < 2 || /^\d+\s/.test(text.trim()) || finds()) return "text"; // a street address stays one, on the market or not
+  if (r.words < 2 || /^\d+\s(?!(?:miles?|mi|millas?|km|min(?:ute|uto)?s?)\s(?:from|of|to|de|del)\s)/i.test(text.trim()) || finds()) return "text"; // a street address stays one, on the market or not
   if (r.patch.q && !r.left.length) return "phrase";
   return ai ? "ai" : r.patch.q ? "phrase" : "text";
 }
@@ -273,6 +289,7 @@ export function parseSearch(text, { cities = [], counties = [], now = new Date()
   // Common Spanish requests (the Spanish site uses the same box), read as their English versions. Accented
   // letters are already spaces here ("baños" -> "ba os", "más" -> "m s").
   for (const [re, en] of ES_PHRASES) t = t.replace(re, en);
+  t = t.replace(/\bhalf (?:a )?million\b/g, "500k").replace(/\b(?:a )?quarter (?:of a )?million\b/g, "250k");
   t = eachNot(t);
   // Two amounts side by side are prices, not ZIPs: "land between 32000 and 34000", "terrenos de 32000 a 34000", "32000-34000".
   // (Two that both look like real ZIPs, "from 33101 to 33139", stay as they are.)
@@ -301,6 +318,13 @@ export function parseSearch(text, { cities = [], counties = [], now = new Date()
   t = t.replace(/\b(?:i m|im|i am|we re|we are|my (?:wife|husband|partner|parents?|mom|dad|mother|father) (?:is|are))\s+(?:a |an )?(?:over |almost |nearly )?(?:\d{2}(?: years old| yrs old)?|seniors?|retired|retirees?|older|elderly)\b/g, " ")
     .replace(/\b(?:over|55 and over|55 and older) ?(?:55)? (?=communit|homes? |housing|condos? |developments?)/g, (s) => (/55/.test(s) ? "55 plus " : s))
     .replace(/\bover (?:55|60|62|65)(?! ?(?:k|thousand|grand|\d|,))\b(?!\s*(?:communit|homes?|housing|condos?|developments?))/g, " ");
+
+  // ----- "days on market under 30", "under 30 days on market" (before 30 is read as a price) -----
+  if ((m = take(/\bdays on (?:the )?market (?:is |of )?(?:under|less than|below|up to|at most|fewer than|max(?:imum)?) (\d{1,3})\b|\b(?:under|less than|below|up to|at most|fewer than|max(?:imum)?) (\d{1,3}) days on (?:the )?market\b/))) {
+    const d = Number(m[1] ?? m[2]); if (d >= 1 && d <= 365) hit({ domMax: d }, `Listed in the last ${d} day${d > 1 ? "s" : ""}`);
+  } else if ((m = take(/\bdays on (?:the )?market (?:is )?(?:over|more than|above|at least) (\d{1,3})\b|\b(?:over|more than|above|at least) (\d{1,3}) days on (?:the )?market\b/))) {
+    skipped.push(`over ${m[1] ?? m[2]} days on the market (the site can only ask for newer listings)`); settled++;
+  }
 
   // ----- commute: "within 30 minutes of downtown Miami", "20 minute drive to Boca Raton" -----
   if ((m = take(/\b(?:within|under|less than|up to|max(?:imum)?)?\s?(\d{1,2}|half an hour|an hour)\s?(?:min(?:ute)?s?|mins)?\s?(drive|driving|bike|biking|walk|walking)?\s?(?:of|from|to)\s+([a-z][a-z0-9 .'-]{2,40}?)(?=\s*(?:$|,|\band\b|\bwith\b|\bunder\b))/))) {
