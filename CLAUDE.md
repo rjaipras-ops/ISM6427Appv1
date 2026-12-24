@@ -66,6 +66,8 @@ The 15 findings of the fifth outside audit (Codex, Dec 24, on 25375ca); tests/au
 - City and filter pages count without homes just taken off, and close under the minimum. Saved cities have a new part (tally: 19 to 22 MB in all). Tests never reach the network, and run on Node 24.
 - The two small notes under the reviews no longer touch.
 The saved cities from before keep working (checked from a cold start); the new part comes with the next round, every 3 hours.
+Checked live: smoke test all passed on three screens, four of the changed searches (no AI used), city pages 0.5 to 1.4 s from the first one on, the first sync finished without errors
+(12:40 UTC). Not checked yet: a real voice note, signed-in saving, Admin > Site health > Storage (need the owner), "[purge]" in the function logs, the AI test set (another day).
 Before that, Dec 24 2026, third:
 Our own audit (Dec 24, on 77bcc54); tests/audit4.test.mjs, tests/session-storage.test.mjs.
 - MLS text (street address, home type, county, status) goes into the page as text, not as page code (js/art.js, js/app.js). Nothing in the feed used it.
