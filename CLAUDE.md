@@ -87,6 +87,8 @@ The 24 findings of the fourth outside audit (Codex, Dec 24, on 77bcc54); tests/a
   "no condos" showed only condos; "sin apartamentos" meant no HOA.
 - Email alerts (still off) search with the page's own fields. Recent searches stay open for the keyboard. Box hints in Spanish.
 Open one city page right away after deploying it (the saved cities are in a new place, so the first page works them out). AI test set on a day it hasn't run yet.
+Checked live: smoke test all passed on three screens, the changed searches and the calculator. First city page 16 s (rebuilt once), then 0.3 to 0.5 s.
+Not checked yet: a real voice note, signed-in saving, Admin > Site health > Storage (need the owner), the AI test set (another day).
 Before that, Dec 24 2026, second:
 - City pages open at once on a fresh server copy (found right after the Dec 24 deploy: 12 s for the first one, and each time costs compute). The cities are
   worked out every 3 hours (netlify/functions/cities-scheduled.mjs) and saved small as cities/<0-63>; same content on all 902 pages. When timing server
