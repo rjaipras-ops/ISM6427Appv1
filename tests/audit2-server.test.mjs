@@ -14,7 +14,7 @@ const { runSync } = await import("../netlify/lib/sync.mjs");
 const R = await import("../netlify/lib/reviews.mjs");
 const SEO = await import("../netlify/lib/seo.mjs");
 const L = await import("../netlify/lib/leads.mjs");
-const { getParcel } = await import("../netlify/lib/detail.mjs");
+const { getParcel, MATCH_VERSION } = await import("../netlify/lib/detail.mjs");
 const { normalizeListing } = await import("../netlify/lib/normalize.mjs");
 const { INDEX_SCHEMA, INDEX_FIELDS } = await import("../netlify/lib/index-format.mjs");
 const { saveSettings } = await import("../netlify/lib/moderation.mjs");
@@ -297,7 +297,7 @@ test("the stricter address setting wins over a page saved minutes ago", async ()
   assert.match(before.UnparsedAddress, /1 Main/);
   set("P", { InternetAddressDisplayYN: false }); await sync();
   await S.setJSON("listing/P", { fetchedAt: ago(30), listing: before }); // saved again by a page opened at that moment
-  await S.setJSON("parcel/P", { at: ago(5), v: 4, status: "matched", parcel: { address: "1 MAIN ST" } });
+  await S.setJSON("parcel/P", { at: ago(5), v: MATCH_VERSION, status: "matched", parcel: { address: "1 MAIN ST" } });
   assert.deepEqual(await getParcel("P"), { status: "no_match", parcel: null });
   assert.equal(await S.getJSON("parcel/P"), null);
   const now = await get();
@@ -405,7 +405,7 @@ test("a tour request past its time is never given out, and goes with the daily c
 /* ---------- the third audit (Dec 24, 2026), finding 2 ---------- */
 test("the seller stops showing the address, or the listing: the sync clears the saved copies of its pages", async () => {
   await fresh(rec("P"), rec("Q", { UnparsedAddress: "2 Main Street, Miami, FL 33101" }));
-  await S.del("withdrawn-homes");
+  await S.del("off-pages");
   const mlsFetch = globalThis.fetch, sent = [];
   Object.assign(process.env, { NETLIFY_PURGE_API_TOKEN: "t", SITE_ID: "s" });
   globalThis.fetch = async (u, o) => (/api\/v1\/purge/.test(u) ? (sent.push(JSON.parse(o.body).cache_tags), new Response(null, { status: 202 })) : mlsFetch(u, o));
@@ -413,7 +413,7 @@ test("the seller stops showing the address, or the listing: the sync clears the 
     await sync(); assert.deepEqual(sent, []); // an ordinary change clears nothing
     set("P", { InternetAddressDisplayYN: false }); set("Q", { InternetEntireListingDisplayYN: false }); await sync();
     assert.deepEqual(sent.map((x) => x.sort()), [["city-miami", "home-P", "home-Q"]]);
-    assert.deepEqual(Object.keys(await S.getJSON("hidden-homes")), ["P"]); assert.deepEqual(Object.keys(await S.getJSON("withdrawn-homes")), ["Q"]);
+    assert.deepEqual(Object.keys(await S.getJSON("hidden-homes")), ["P"]); const off = await S.getJSON("off-pages"); assert.deepEqual([Object.keys(off.homes).sort(), off.purge], [["P", "Q"], {}]);
     await sync(); assert.equal(sent.length, 1); // told once
   } finally { globalThis.fetch = mlsFetch; delete process.env.NETLIFY_PURGE_API_TOKEN; delete process.env.SITE_ID; }
 });

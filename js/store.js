@@ -981,6 +981,15 @@ export async function loadListingDetail(key) {
   return checkLot(await res.json());
 }
 
+/** Are these details older than what the listings file says about the home now (address hidden, new price, reviews turned off)? */
+export function detailsOutdated(details, row) {
+  if (!details || !row) return false;
+  const was = Date.parse(details.ModificationTimestamp) || 0, now = Date.parse(row.ModificationTimestamp) || 0;
+  const differ = (k) => Boolean(details[k]) !== Boolean(row[k]);
+  return now > was || (row.AddressHidden && !details.AddressHidden) || (row.CommentsOff && !details.CommentsOff)
+    || (now === was && (details.ListPrice !== row.ListPrice || differ("AddressHidden") || differ("CommentsOff")));
+}
+
 /** Public parcel records for an MLS listing: { status, parcel }. */
 export async function loadParcel(key) {
   const res = await fetch(`/api/idx/parcel/${encodeURIComponent(key)}`);

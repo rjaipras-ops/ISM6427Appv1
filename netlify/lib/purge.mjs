@@ -4,10 +4,11 @@
 import { slugify } from "./seo.mjs";
 export const cityTag = (city) => `city-${slugify(city)}`, homeTag = (key) => `home-${key}`; // a city by its name or its slug
 
-/** True when Netlify took the request. Never throws: the copies then go at their usual time. */
+/** True when Netlify took the request, false when it didn't (ask again: visibility.mjs clearPages), null where there is nothing to clear. */
 export async function purgePages(tags) {
   const token = process.env.NETLIFY_PURGE_API_TOKEN, site = process.env.SITE_ID || globalThis.Netlify?.context?.site?.id;
-  if (!tags.length || !token || !site) return false;
+  if (!tags.length) return null;
+  if (!token || !site) { if (process.env.NETLIFY_BLOBS_CONTEXT) console.warn("[purge] no token here: the copies go at their usual time"); return null; }
   try {
     const res = await fetch("https://api.netlify.com/api/v1/purge", { method: "POST", signal: AbortSignal.timeout(4000),
       headers: { "Content-Type": "application/json; charset=utf8", Authorization: `Bearer ${token}` }, body: JSON.stringify({ site_id: site, cache_tags: [...new Set(tags)] }) });

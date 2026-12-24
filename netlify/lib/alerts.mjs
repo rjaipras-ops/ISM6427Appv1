@@ -9,10 +9,13 @@
 import { getJSON, updateJSON, listKeys, readIndex, flDay } from "./store.mjs";
 import { signText, checkText } from "./auth.mjs";
 import { getSavedIds, getSavedSearches } from "./saved.mjs";
-import { rowToListing, siteUrl, esc } from "./seo.mjs";
+import { siteUrl, esc } from "./seo.mjs";
+import { savedOpenHouses } from "./openhouses.mjs";
+import { INDEX_FIELDS, INDEX_FLAGS } from "./index-format.mjs";
 import { savedNews, pricesShown, searchOpened } from "../../js/savednews.js";
 import { annotateArea, setCities, chipsFor, fromQuery } from "../../js/filters.js";
 import { translate } from "../../js/i18n.js";
+import { decodeIndex } from "../../js/decode.js";
 import "../../js/i18n-es.js";
 
 const env = (k) => (process.env[k] || "").trim();
@@ -70,7 +73,9 @@ export async function runAlerts({ budgetMs = 20000, pause = 250 } = {}) {
   }
   out.people = people.length;
   if (!people.length) return out;
-  const listings = Object.entries(await readIndex()).map(([k, row]) => { const l = rowToListing(k, row); l.ListingId ||= k; return l; });
+  // The same homes, with the same fields, as the page searches in (js/decode.js): addresses and places, open houses, clean sizes.
+  const [index, openHouses] = [await readIndex(), await savedOpenHouses()], at = INDEX_FIELDS.indexOf("ListingId");
+  const listings = decodeIndex({ fields: [...INDEX_FIELDS, "_flags"], flags: INDEX_FLAGS, openHouses, rows: Object.entries(index).map(([k, row]) => (row[at] ? row : row.map((v, i) => (i === at ? k : v)))) });
   if (!listings.length) return out; // the listings can't be read: nothing is known to have changed
   annotateArea(listings);
   setCities(listings);

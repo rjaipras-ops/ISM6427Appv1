@@ -43,14 +43,14 @@ test("2. an address the seller hides is gone from pages worked out before, and s
   const idx = {}; for (let i = 1; i <= 20; i++) idx[String(100 + i)] = home(String(100 + i));
   await S.setIndex(idx); await S.setState({ mode: "live", version: 1, lastSyncTimestamp: new Date().toISOString() });
   for (const p of ["/fl/stuart", "/fl/stuart/price-cuts", "/es/fl/stuart"]) { const r = await city(p); assert.match(r.html, /101 Main St/); assert.match(r.html, /102 Main St/); assert.equal(r.tag, "city-stuart"); }
-  const { saveHidden, WITHDRAWN_KEY } = await import("../netlify/lib/visibility.mjs");
+  const { saveHidden, noteOff } = await import("../netlify/lib/visibility.mjs");
   idx["101"] = home("101", { InternetAddressDisplayYN: false });
+  await noteOff(["101", "102"]); // (the real sync: tests/audit5.test.mjs)
   await S.setIndex(idx); await S.setState({ mode: "live", version: 2 }); await saveHidden(idx);
-  await S.setJSON(WITHDRAWN_KEY, { 102: Date.now() });
   for (const p of ["/fl/stuart", "/fl/stuart/price-cuts", "/es/fl/stuart"]) { const { html } = await city(p); assert.doesNotMatch(html, /10[12] Main St|\/homes\/10[12]-/); assert.match(html, /103 Main St/); }
 });
 test("2. clearing Netlify's copies: asked once with each tag, and never a reason to fail", async () => {
-  assert.equal(await purgePages(["home-1"]), false); // no token: nothing sent
+  assert.equal(await purgePages(["home-1"]), null); // no token: nothing sent
   Object.assign(process.env, { NETLIFY_PURGE_API_TOKEN: "t", SITE_ID: "s" });
   const sent = []; globalThis.fetch = async (url, o) => { sent.push([url, JSON.parse(o.body)]); return new Response(null, { status: sent.length === 1 ? 202 : 429 }); };
   assert.equal(await purgePages(["home-1", "city-stuart", "city-stuart"]), true);
@@ -131,7 +131,7 @@ test("14. a price isn't a ZIP, and a ZIP isn't a price", () => {
 test("13. open houses that ended are not counted, and with too few there is no page", async () => {
   const idx = {}, homes = {}, t = Date.now(), min = (ms) => Math.round((t + ms) / 6e4);
   for (let i = 1; i <= 20; i++) { const k = String(100 + i); idx[k] = home(k, { ListPrice: 200000 + i * 1000 }); if (i <= 11) homes[k] = [[min(i * 3600e3 - 1800e3), min(i * 3600e3)]]; }
-  await S.setIndex(idx); await S.setState({ mode: "live", version: 9 }); await S.setJSON("openhouses", { homes }); await S.del("hidden-homes"); await S.del("withdrawn-homes");
+  await S.setIndex(idx); await S.setState({ mode: "live", version: 9 }); await S.setJSON("openhouses", { homes }); await S.del("hidden-homes"); await S.del("off-pages");
   await (await import("../netlify/lib/seo-cities.mjs")).refreshCities();
   const real = Date.now, at = (h) => { Date.now = () => t + h * 3600e3; };
   try {

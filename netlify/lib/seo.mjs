@@ -12,7 +12,7 @@
 import { checkLot } from "../../js/lotsize.js";
 import { addressOf, hasCity } from "../../js/place.js";
 import { slotDay, slotTime } from "../../js/openhouse.js";
-import { readIndex, indexTag } from "./store.mjs";
+import { readIndex, indexTag, indexReadAt } from "./store.mjs";
 import { reviewsNow, isPublic, reviewHomeKey } from "./reviews.mjs";
 import { listedAs } from "./visibility.mjs";
 import { homeKey, homeSlug, unitUnknown } from "../../js/homekey.js";
@@ -312,7 +312,9 @@ export async function cityGroups() {
   const tag = await indexTag();
   if (cityMemo?.tag === tag) return cityMemo.groups;
   const groups = new Map();
-  for (const [key, row] of Object.entries(await readIndex())) {
+  const index = await readIndex();
+  groups.from = indexReadAt(); // what left the site after this moment is still in here (visibility.mjs heldFromPages)
+  for (const [key, row] of Object.entries(index)) {
     const l = rowToListing(key, row);
     if (!l.City || l.AddressHidden || !l.ListPrice || mispriced(l)) continue;
     const slug = slugify(l.City);

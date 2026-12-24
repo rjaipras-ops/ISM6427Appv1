@@ -6,6 +6,8 @@
 // occupant's name. `toParcel(..., { includeOwner: false })` leaves the owner out;
 // the county property-appraiser link (Links.appraiser) shows it on the county's site.
 
+import { homeParts, streetLine } from "../../js/homekey.js";
+
 export const PARCEL_LAYER =
   "https://services9.arcgis.com/Gh9awoU677aKree0/arcgis/rest/services/Florida_Statewide_Cadastral/FeatureServer/0/query";
 
@@ -159,8 +161,16 @@ const SUFFIX = new Set(["ST", "STREET", "AVE", "AVENUE", "AV", "RD", "ROAD", "DR
 const norm = (s) => String(s || "").toUpperCase().replace(/[^A-Z0-9 ]/g, " ").replace(/\s+/g, " ").trim();
 const ordinal = (w) => w.replace(/^(\d+)(ST|ND|RD|TH)$/, "$1");
 
+/** Which building an address or a county record names ("BLDG 2", or the 2 of "100 OCEAN DR 2 4B"), or "". */
+function buildingOf(text) {
+  const said = String(text || "").match(/\b(?:bldg|building)\b\.?\s*(?:#|no\.?(?=\s*\d))?\s*([\w-]+)/i)?.[1];
+  const parts = said ? null : (homeParts(text)?.unit || "").split(" ");
+  return norm(said || (parts.length > 1 ? parts.slice(0, -1).join("") : "")).replace(/\s/g, "").replace(/^0+/, "");
+}
+const hasUnit = (row) => Boolean(homeParts(fullSitus(row))?.unit);
+
 export function addressKey(l) {
-  let street = norm(String(l.StreetAddress).replace(/\s(#\s?\w[\w-]*|Unit \w+|Apt \w+|Lot \w+)$/i, ""));
+  let street = norm(String(l.StreetAddress).replace(/\b(bldg|building)\b\.?\s*#\s*/i, "$1 ").replace(/\s(#\s?\w[\w-]*|Unit \w+|Apt \w+|Lot \w+)$/i, ""));
   // MLS addresses often put the unit right after the street type with no "#":
   // "1515 E BROWARD BOULEVARD 323", "2100 VAN BUREN STREET 322", "100 OCEAN DR N 4B".
   let trailingUnit = "";
@@ -199,14 +209,22 @@ export function pickParcel(l, rows) {
       const last = toks[toks.length - 1].replace(/^0+/, "");
       return last === u || toks.slice(-2).join("").replace(/^0+/, "") === u;
     });
-    const hitIds = new Map(hit.map((r) => [r.PARCEL_ID, r]));
+    // Unit 4B of building 3 isn't unit 4B of building 2.
+    const mine = buildingOf(l.StreetAddress), named = mine ? hit.filter((r) => { const b = buildingOf(fullSitus(r)); return !b || b === mine; }) : hit;
+    if (hit.length && !named.length) return { status: "unit_not_found", candidates: cands.length };
+    const exact = mine ? named.filter((r) => buildingOf(fullSitus(r)) === mine) : [];
+    const hitIds = new Map((exact.length ? exact : named).map((r) => [r.PARCEL_ID, r]));
     if (hitIds.size === 1) return { status: "matched", parcel: [...hitIds.values()][0] };
     return { status: hit.length ? "ambiguous" : "unit_not_found", candidates: cands.length };
   }
   const uniq = new Map(cands.map((r) => [r.PARCEL_ID, r]));
+  // A condo whose unit isn't given: any unit's record, or the whole building's, may be another home's.
+  if (l.PropertyType === "Condo" && (uniq.size > 1 || hasUnit(cands[0]))) return { status: "ambiguous", candidates: uniq.size };
   if (uniq.size === 1) return { status: "matched", parcel: [...uniq.values()][0] };
+  // The record of the address itself ("100 MAIN ST") next to those of its units ("100 MAIN ST B"). Never one of the units.
   const sorted = [...uniq.values()].sort((a, b) => norm(fullSitus(a)).length - norm(fullSitus(b)).length);
-  if (norm(fullSitus(sorted[0])).length < norm(fullSitus(sorted[1])).length) return { status: "matched", parcel: sorted[0] };
+  const own = norm(fullSitus(sorted[0]));
+  if (!hasUnit(sorted[0]) && sorted.slice(1).every((r) => norm(fullSitus(r)).startsWith(`${own} `))) return { status: "matched", parcel: sorted[0] };
   return { status: "ambiguous", candidates: uniq.size };
 }
 
@@ -298,6 +316,14 @@ function sameHouse(listing, row) {
   const b = (norm(row.PHY_ADDR1).match(/^(\d+)/) || [])[1];
   return listing.AddressHidden || !a || !b || a === b;
 }
+/** ...and so does the street. Roads have several names ("Federal Hwy", "US 1"), so when the names differ the parcel must be where the listing is. */
+async function sameStreet(listing, row, shape) {
+  const street = (t) => new Set(norm(streetLine(String(t || "").replace(/\s(?:#|unit |apt ).*$/i, ""))).split(" ").slice(1).map(ordinal).filter((w) => w && !DIRS.has(w) && !SUFFIX.has(w)));
+  const a = street(listing.StreetAddress), b = street(row.PHY_ADDR1);
+  if (listing.AddressHidden || !a.size || !b.size || [...a].some((w) => b.has(w))) return true;
+  const rings = await shape();
+  return Boolean(rings && shapeFits(rings, listing.Longitude, listing.Latitude));
+}
 
 /** Where the record shows a unit, it agrees with the listing's (an MLS number can belong to another unit). */
 function sameUnit(listing, row) {
@@ -306,7 +332,8 @@ function sameUnit(listing, row) {
   const b = strip(addressKey({ StreetAddress: fullSitus(row) }).unit);
   // Counties sometimes prefix the unit with letters: the listing's "1" is Key West's "R1".
   const prefixed = (x, y) => x.length > y.length && x.endsWith(y) && /^[A-Z]+$/.test(x.slice(0, -y.length));
-  return !a || !b || a === b || prefixed(a, b) || prefixed(b, a);
+  const x = buildingOf(listing.StreetAddress), y = buildingOf(fullSitus(row));
+  return (!x || !y || x === y || !a) && (!a || !b || a === b || prefixed(a, b) || prefixed(b, a));
 }
 
 /** A parcel known only by its number (the state layer lacks it, e.g. Miami-Dade condo units): links only. */
@@ -330,8 +357,9 @@ async function addressMatch(listing, rows) {
 export async function lookupParcel(listing, { includeOwner = true } = {}) {
   const want = parcelKey(listing.ParcelNumber);
   const mlsId = want.length >= 8 ? want : "";
+  const shapes = new Map(), shapeOf = (row) => shapes.get(row) || shapes.set(row, parcelShape(row.CO_NO, row.PARCEL_ID).catch(() => null)).get(row);
   const finish = async (row, matchedBy) => {
-    const shape = await parcelShape(row.CO_NO, row.PARCEL_ID).catch(() => null);
+    const shape = await shapeOf(row);
     return { status: "matched", parcel: { ...toParcel(listing, row, { shape, includeOwner }), MatchedBy: matchedBy } };
   };
   if (mlsId) {
@@ -346,7 +374,7 @@ export async function lookupParcel(listing, { includeOwner = true } = {}) {
       rows = await parcelsAt(listing.Longitude, listing.Latitude);
       hit = rows.find(isIt);
     }
-    if (hit && sameHouse(listing, hit) && sameUnit(listing, hit)) return finish(hit, "mls_parcel");
+    if (hit && sameHouse(listing, hit) && sameUnit(listing, hit) && (await sameStreet(listing, hit, () => shapeOf(hit)))) return finish(hit, "mls_parcel");
     if (!hit) {
       // Not in the state layer. A house matched by address is more trustworthy than a number
       // nobody can confirm (it may be mistyped). For a condo unit, the layer often has only the

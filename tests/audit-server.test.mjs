@@ -17,7 +17,7 @@ const { saveSettings } = await import("../netlify/lib/moderation.mjs");
 const { saveTours, getTours } = await import("../netlify/lib/journal.mjs");
 const { updateSaved, getSavedIds } = await import("../netlify/lib/saved.mjs");
 const L = await import("../netlify/lib/leads.mjs");
-const { getParcel } = await import("../netlify/lib/detail.mjs");
+const { getParcel, MATCH_VERSION } = await import("../netlify/lib/detail.mjs");
 const { runSync } = await import("../netlify/lib/sync.mjs");
 const { INDEX_FIELDS, INDEX_FLAGS, INDEX_SCHEMA } = await import("../netlify/lib/index-format.mjs");
 const reviewsFn = (await import("../netlify/functions/reviews.mjs")).default;
@@ -114,7 +114,7 @@ test("reviews of a home the seller opted out of go to nobody but their author", 
 test("a hidden address: the county record saved earlier isn't given out, and is removed", async () => {
   await S.setIndex({ K9: row({}, ["AddressHidden"]), K8: row() });
   await S.setState({ mode: "live", version: 3 });
-  for (const k of ["K8", "K9"]) await S.setJSON(`parcel/${k}`, { at: ago(5), v: 4, status: "matched", parcel: { address: "9 SECRET ST" } });
+  for (const k of ["K8", "K9"]) await S.setJSON(`parcel/${k}`, { at: ago(5), v: MATCH_VERSION, status: "matched", parcel: { address: "9 SECRET ST" } });
   assert.deepEqual(await getParcel("K9"), { status: "no_match", parcel: null });
   assert.equal(await S.getJSON("parcel/K9"), null);
   assert.equal((await getParcel("K8")).status, "matched");

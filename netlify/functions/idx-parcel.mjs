@@ -2,6 +2,7 @@
 // Returns { status: "pending" } if the county server is slow; the scheduled sync
 // finishes the lookup and the next request gets it.
 import { getParcel } from "../lib/detail.mjs";
+import { homeTag } from "../lib/purge.mjs";
 
 export default async (req, context) => {
   const key = String(context.params?.key || new URL(req.url).pathname.split("/").pop() || "");
@@ -9,7 +10,7 @@ export default async (req, context) => {
   try {
     const r = await getParcel(key);
     return Response.json(r, { headers: r.status === "pending" ? { "Cache-Control": "no-store" }
-      : { "Cache-Control": "public, max-age=600", "Netlify-CDN-Cache-Control": "public, durable, s-maxage=600" } });
+      : { "Cache-Control": "public, max-age=600", "Netlify-CDN-Cache-Control": "public, durable, s-maxage=600", "Netlify-Cache-Tag": homeTag(key) } }); // (cleared at once when the seller hides the address)
   } catch (e) {
     console.error("[IDX] parcel error", key, e.message);
     return Response.json({ status: "error", parcel: null }, { status: 502 });

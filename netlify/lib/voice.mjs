@@ -41,14 +41,24 @@ export function spokenText(data) {
 }
 
 // One document a day: how many recordings and seconds (in all, and by account), the last hour's [time, seconds], and how they
-// went. Counts only, never words or which home.
+// went. Counts only, never words or which home. Groq's hour doesn't start over at midnight, so in the first hour of a day the
+// document begins with what the day before still has in it.
 export const usageKey = (d = flDay()) => `voice/usage-${d}`;
 const MIN = 60e3, HOUR = 3600e3;
+const empty = () => ({ total: 0, by: {}, sec: 0, bySec: {}, recent: [] });
+/** What still counts from before midnight: { recent, until }. */
+async function carried(t = Date.now()) {
+  const before = flDay(-1 / 24); // the day it was an hour ago
+  if (before === flDay()) return {};
+  const u = await getJSON(usageKey(before));
+  return u ? { recent: (u.recent || []).filter(([at]) => t - at < HOUR), until: u.until || 0 } : {};
+}
 /** Takes a place for a recording of `sec` seconds: { at, sec }, or { over: "user" | "site" | "busy", wait: seconds }. */
 async function takeTurn(userId, sec) {
-  let out = { at: Date.now(), sec };
-  await updateJSON(usageKey(), (now) => {
-    const u = { total: 0, by: {}, sec: 0, bySec: {}, recent: [], ...now }, L = LIMITS(), t = Date.now();
+  const key = usageKey();
+  let out = null;
+  await carried().then((from) => updateJSON(key, (now) => {
+    const u = { ...empty(), ...(now || from) }, L = LIMITS(), t = Date.now();
     u.recent = u.recent.filter(([at]) => t - at < HOUR);
     const inMinute = u.recent.filter(([at]) => t - at < MIN);
     let hour = u.recent.reduce((n, [, s]) => n + s, 0), wait = 0;
@@ -57,20 +67,26 @@ async function takeTurn(userId, sec) {
     wait = Math.max(wait, (u.until || 0) - t);
     const over = (u.by[userId] || 0) >= L.userClips || (u.bySec[userId] || 0) + sec > L.user ? "user" : u.total >= L.clips || u.sec + sec > L.day ? "site" : wait > 0 ? "busy" : null;
     if (over) { out = { over, wait: over === "busy" ? Math.ceil(wait / 1e3) : 3600 }; return undefined; }
-    out = { at: t, sec };
+    out = { at: t, sec, key };
     u.total += 1; u.by[userId] = (u.by[userId] || 0) + 1;
     u.sec += sec; u.bySec[userId] = (u.bySec[userId] || 0) + sec;
     u.recent.push([t, sec]);
     return u;
-  }).catch(() => { out = { over: "busy", wait: 60 }; }); // not counted, so not sent: the phone keeps the recording and tries again
+  })).catch(() => { out = { over: "busy", wait: 60 }; }); // not counted, so not sent: the phone keeps the recording and tries again
   return out;
 }
 /**
  * How it went. `real`: the recording's true length in seconds. `back`: Groq didn't take it, so it uses up nobody's day.
  * `wait`: Groq said how long to leave it alone.
  */
-const settle = (userId, turn, { ok = false, code = null, real = null, back = false, wait = 0 } = {}) => updateJSON(usageKey(), (now) => {
-  const u = { total: 0, by: {}, sec: 0, bySec: {}, recent: [], ...now };
+async function settle(userId, turn, how) {
+  await settleDay(userId, turn, how);
+  if (turn.key === usageKey()) return; // (midnight passed meanwhile: counted on the day it was sent, and today's document waits too)
+  await updateJSON(usageKey(), (now) => (!now ? undefined : { ...now, until: Math.max(now.until || 0, how.wait > 0 ? Date.now() + how.wait * 1e3 : 0),
+    recent: how.back ? (now.recent || []).filter(([at, s]) => at !== turn.at || s !== turn.sec) : now.recent || [] })).catch(() => {});
+}
+const settleDay = (userId, turn, { ok = false, code = null, real = null, back = false, wait = 0 }) => updateJSON(turn.key, (now) => {
+  const u = { ...empty(), ...now };
   const i = u.recent.findIndex(([at, s]) => at === turn.at && s === turn.sec), used = back ? 0 : real == null ? turn.sec : Math.max(LEAST_SECONDS, Math.ceil(real));
   if (back) { u.total = Math.max(0, u.total - 1); u.by[userId] = Math.max(0, (u.by[userId] || 0) - 1); }
   u.sec = Math.max(0, u.sec + used - turn.sec); u.bySec[userId] = Math.max(0, (u.bySec[userId] || 0) + used - turn.sec);

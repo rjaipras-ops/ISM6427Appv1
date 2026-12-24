@@ -3,6 +3,8 @@ import { PAGE_HEADERS, FRESH } from "../lib/page-headers.mjs";
 import { homeTag } from "../lib/purge.mjs";
 import { findListing, listingPath, renderListingPage, renderGonePage, siteUrl, publishedReviews, reviewsForListing, reviewPageForListing } from "../lib/seo.mjs";
 import { listingExtras } from "../lib/listing-extras.mjs";
+import { heldFromPages } from "../lib/visibility.mjs";
+import { indexReadAt } from "../lib/store.mjs";
 
 let shell = { at: 0, html: null };
 async function appShell(req) {
@@ -19,7 +21,7 @@ export default async (req) => {
   // Kept an hour, and at most 10 more while a new one is made: MLS data on a page may be 12 hours old at most.
   const headers = { ...PAGE_HEADERS, "Cache-Control": "public, max-age=300", "Netlify-CDN-Cache-Control": "public, durable, s-maxage=3600, stale-while-revalidate=36000" };
   if (!m) return new Response(renderGonePage(html), { status: 404, headers });
-  const l = await findListing(m[1]);
+  const l = await findListing(m[1]), from = indexReadAt();
   if (!l) {
     // Off the market: its tour reviews live on at the home's permanent review page.
     const page = await reviewPageForListing(m[1]).catch(() => null);
@@ -33,6 +35,11 @@ export default async (req) => {
     publishedReviews().then((pr) => reviewsForListing(l, pr)).catch(() => []),
     listingExtras(l).catch(() => ({})),
   ]);
+  // Last of all: did this home, or one listed under "nearby", leave the site or hide its address while the page was made?
+  const held = await heldFromPages(from).catch(() => null);
+  if (!held || (held.has(l.ListingKey) && !l.AddressHidden)) // the plain app for now: it asks for the listing as it is this minute
+    return new Response(html, { status: 503, headers: { ...PAGE_HEADERS, "Cache-Control": "no-store", "Retry-After": "300" } });
+  if (extras.nearby) extras.nearby = extras.nearby.filter(([key]) => !held.has(key));
   // Cleared at once when the seller of this home, or of one listed under "nearby", stops showing the address (lib/sync.mjs).
   headers["Netlify-Cache-Tag"] = [l.ListingKey, ...(extras.nearby || []).map(([key]) => key)].map(homeTag).join(",");
   // Reviews can stop being shown when a seller asks: copies of pages with reviews are kept for minutes, not a day.

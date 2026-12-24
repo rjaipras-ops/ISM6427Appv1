@@ -94,6 +94,9 @@ export const MOTIVATED_PHRASES = ["motivated", "bring all offers", "bring your o
 const UNIT_ADDRESS = /(?:#\s*\w+|\b(?:unit|apt|suite)\s+\w+|\b(?:avenue|ave|street|st|drive|dr|court|ct|boulevard|blvd|place|pl|way|terrace|ter|lane|ln|circle|cir|road|rd|parkway|pkwy|trail|trl|path|loop|run|point|cove|plaza|square)(?:\s+(?:[nsew]|[ns][ew]|north|south|east|west))?\s+(?:[a-z]{1,2}-?)?\d{1,5}(?:-?[a-z]|-\d+)?)$/i;
 const NUMBERED_ROAD = /\b(?:county|state|us|service)\s+(?:road|rd)\s+\w+$/i; // "88 County Road 12" (no lookbehind: older iPhones can't read it)
 export const isUnitAddress = (street) => { const s = String(street || "").trim(); return UNIT_ADDRESS.test(s) && !NUMBERED_ROAD.test(s); };
+/** The middle value of the positive numbers in `a`; between the two middle ones when their number is even. */
+export const median = (a) => { const s = a.filter((x) => x > 0).sort((x, y) => x - y), m = s.length >> 1; return !s.length ? null : s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; };
+
 /**
  * Compares each home's price per sq ft with the median for the same ZIP and home type (falling
  * back to city + type), and saves the difference on the listing as `areaDiff` (percent; negative =
@@ -116,14 +119,14 @@ export function annotateArea(listings) {
     const v = l.ListPrice / l.LivingArea;
     add(kz[i], v); add(kc[i], v);
   });
-  const median = new Map();
-  for (const [k, v] of groups) if (v.length >= MIN) { v.sort((a, b) => a - b); median.set(k, v[v.length >> 1]); }
+  const medians = new Map();
+  for (const [k, v] of groups) if (v.length >= MIN) medians.set(k, median(v));
   for (let i = 0; i < listings.length; i++) {
     const l = listings[i];
     if (!kz[i]) continue;
-    const m = median.get(kz[i]) ?? median.get(kc[i]);
+    const m = medians.get(kz[i]) ?? medians.get(kc[i]);
     if (!m) continue;
-    l.areaMedian = { ppsf: Math.round(m), by: median.has(kz[i]) ? `ZIP ${String(l.PostalCode).slice(0, 5)}` : l.City };
+    l.areaMedian = { ppsf: Math.round(m), by: medians.has(kz[i]) ? `ZIP ${String(l.PostalCode).slice(0, 5)}` : l.City };
     l.areaDiff = Math.round(((l.ListPrice / l.LivingArea) / m - 1) * 100);
   }
 }

@@ -198,11 +198,13 @@ export function padIndexRows(index) {
 // Read-only copy for pages and APIs: a warm function instance keeps it until the next sync bumps
 // the version, instead of downloading and parsing ~50,000 listings on every request.
 // (Never modify the object it returns; the sync uses getIndex()/setIndex().)
-let indexMemo = null;
+let indexMemo = null; // { tag, index, at: when it was read }
+/** When readIndex() read the listings it gives now (what changed later isn't in them). */
+export const indexReadAt = () => indexMemo?.at || 0;
 export async function readIndex() {
   const st = await getState();
   const tag = `${st.mode}-${st.version || 0}`;
-  if (indexMemo?.tag !== tag) indexMemo = { tag, index: await getIndex() };
+  if (indexMemo?.tag !== tag) { const at = Date.now(); indexMemo = { tag, index: await getIndex(), at }; }
   return indexMemo.index;
 }
 export async function indexTag() { const st = await getState(); return `${st.mode}-${st.version || 0}`; }

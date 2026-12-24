@@ -3,9 +3,9 @@
 // Every number is counted from the listings and the public data the site already has. A filter page exists only where
 // the city has enough matching homes and, for flood zones and busy roads, where most of its homes have been checked.
 // Not translated, as on the rest of the site: listing text, office names, addresses and the BeachesMLS notice.
-import { indexTag, getState, readIndex, getJSON, setJSON } from "./store.mjs";
+import { indexTag, getState, readIndex, indexReadAt, getJSON, setJSON, updateJSON } from "./store.mjs";
 import { esc, money, slugify, siteUrl, listingPath, contentPage, publishedReviews, reviewsForListing, avgRating, cityGroups, rowToListing } from "./seo.mjs";
-import { defaults, matches, cutPct, applyFlood, applyPlaces, setPhraseKeys, PHRASE_FILTERS } from "../../js/filters.js";
+import { defaults, matches, median, cutPct, applyFlood, applyPlaces, setPhraseKeys, PHRASE_FILTERS } from "../../js/filters.js";
 import { openHouseFrom, openThisWeek, slotDay, slotTime } from "../../js/openhouse.js";
 import { savedOpenHouses } from "./openhouses.mjs";
 import { heldFromPages } from "./visibility.mjs";
@@ -18,7 +18,6 @@ const MIN_CITY_LISTINGS = 15, MIN_FILTER_LISTINGS = 10, CITY_PAGE_LISTINGS = 120
 export const FEATURED_CITIES = ["Miami", "Fort Lauderdale", "Boca Raton", "West Palm Beach", "Hollywood", "Miami Beach", "Coral Springs",
   "Pembroke Pines", "Delray Beach", "Boynton Beach", "Pompano Beach", "Jupiter", "Port St. Lucie", "Hialeah", "Homestead"];
 const n = (v) => Number(v).toLocaleString("en-US");
-const median = (a) => { const s = a.filter((x) => x > 0).sort((x, y) => x - y); return s.length ? s[Math.floor(s.length / 2)] : null; };
 const es = (lang) => lang === "es";
 const TYPES_ES = { Condo: ["condominio", "condominios"], "Single Family": ["casa independiente", "casas independientes"], Townhouse: ["townhouse", "townhouses"], "Multi-Family": ["multifamiliar", "multifamiliares"], "Mobile/Manufactured": ["casa móvil", "casas móviles"], Land: ["terreno", "terrenos"] };
 const TYPES_EN = { Condo: ["condo", "condos"], "Single Family": ["single-family home", "single-family homes"], Townhouse: ["townhouse", "townhouses"], "Multi-Family": ["multi-family property", "multi-family properties"], "Mobile/Manufactured": ["mobile home", "mobile homes"], Land: ["lot", "lots"] };
@@ -105,15 +104,18 @@ async function cityData() {
       dry: known.length >= 20 && known.length >= homes.length * READY ? Math.round((100 * known.filter((l) => l.demo.FloodZone === "X").length) / known.length) : null,
     } });
   }
+  cities.from = groups.from;
   memo = { tag, at: Date.now(), cities };
   return cities;
 }
 
 /* ---------------- worked out every 3 hours, and saved small ---------------- */
 // Working out every city takes a new server copy about 12 seconds (the whole listings file, 24 MB). So the scheduled
-// function (cities-scheduled.mjs) does it every 3 hours and saves what the pages show: "cities/index" (names and counts)
-// and "cities/<0-63>" (each city's numbers and the listings on its pages, as rows of the listings file). A page reads one
-// of those. Without them, or when they're too old, the page works it out itself and saves it for the next one.
+// function (cities-scheduled.mjs) does it every 3 hours and saves what the pages show, in one of two places in turn, "a"
+// and "b": "cities/<a|b>/index" (names and counts) and "cities/<a|b>/<0-63>" (each city's numbers and the listings on its
+// pages, as rows of the listings file). "cities/now" says which place is complete and is changed last, so a page never
+// mixes two rounds, also when saving was cut off halfway. A page reads that and one part. Without them, or when they're too
+// old, one server works it out and saves it for everybody ("cities/lease") while the others wait for it.
 const SHARDS = 64, CITIES_MAX_AGE = 3.9 * 3600e3; // (and 8 hours at the edge, seo-city.mjs: MLS data at most 12 hours old)
 const shardOf = (slug) => { let h = 0; for (const c of slug) h = (h * 31 + c.charCodeAt(0)) % 9973; return h % SHARDS; };
 const byChange = (a, b) => String(b.ModificationTimestamp || "").localeCompare(String(a.ModificationTimestamp || ""));
@@ -121,7 +123,9 @@ const byChange = (a, b) => String(b.ModificationTimestamp || "").localeCompare(S
 /** Works out every city: { head, shards }, as saved. */
 async function buildCities() {
   const [cities, index, reviews, st] = [await cityData(), await readIndex(), await publishedReviews(), await getState().catch(() => null)];
-  const head = { at: Date.now(), asOf: st?.lastSyncTimestamp || null, cities: [] }, shards = Array.from({ length: SHARDS }, () => ({ at: head.at, asOf: head.asOf, cities: {} }));
+  // (`from`: when these listings were read. One that left the site after that is left out when a page is made.)
+  const head = { at: Date.now(), asOf: st?.lastSyncTimestamp || null, from: Math.min(cities.from, indexReadAt()), cities: [] };
+  const shards = Array.from({ length: SHARDS }, () => ({ at: head.at, asOf: head.asOf, from: head.from, cities: {} }));
   for (const c of cities.values()) {
     if (c.all.length < MIN_CITY_LISTINGS || !c.homes.length) continue;
     const homes = {}, keep = (list) => list.filter((l) => index[l.ListingKey]).map((l) => { homes[l.ListingKey] ||= l.demo.OpenHouse ? [index[l.ListingKey], l.demo.OpenHouse] : [index[l.ListingKey]]; return l.ListingKey; });
@@ -138,28 +142,63 @@ async function buildCities() {
   }
   return { head, shards };
 }
-let building = null;
-/** Works out and saves every city. Returns { head, shards }. */
-export const refreshCities = () => (building ||= (async () => {
-  const b = await buildCities();
-  if (!b.head.cities.length) return b; // the listings can't be read: keep what's saved
-  await Promise.all(b.shards.map((s, i) => setJSON(`cities/${i}`, s)));
-  await setJSON("cities/index", b.head);
-  return b;
-})().finally(() => { building = null; }));
+const NOW = "cities/now", LEASE = "cities/lease", LEASE_MS = 45e3, WAIT_MS = 15e3;
 const recent = (d) => (d && Date.now() - d.at < CITIES_MAX_AGE ? d : null);
-const cityHead = async () => recent(await getJSON("cities/index").catch(() => null)) || (await refreshCities()).head;
+const pointer = () => getJSON(NOW).catch(() => null);
+/** One saved part ("index", or a number) of the complete round, or null when there is none, or it's too old. */
+async function savedPart(part) {
+  for (let i = 0; i < 2; i++) { // (twice: two rounds may have been saved since the pointer was read)
+    const now = recent(await pointer());
+    if (!now) return null;
+    const d = await getJSON(`cities/${now.slot}/${part}`).catch(() => null);
+    if (d?.at === now.at) return d;
+  }
+  return null;
+}
+/** Works out and saves every city, unless another server is doing it: then waits for that one. */
+async function refreshOnce() {
+  const mine = `${Date.now()}-${Math.random()}`, before = (await pointer())?.at || 0;
+  const free = (l) => !(l && l.until > Date.now());
+  // (When the lease can't be saved nothing else can be either: worked out for this page only.)
+  const lease = await updateJSON(LEASE, (l) => (free(l) ? { by: mine, until: Date.now() + LEASE_MS } : undefined)).catch(() => null);
+  if (lease && lease.by !== mine) {
+    for (const stop = Date.now() + WAIT_MS; Date.now() < stop;) {
+      await new Promise((r) => setTimeout(r, 400));
+      const now = await pointer();
+      if (now && now.at > before && recent(now)) {
+        const [head, ...shards] = await Promise.all(["index", ...Array(SHARDS).keys()].map((k) => getJSON(`cities/${now.slot}/${k}`)));
+        if ([head, ...shards].every((d) => d?.at === now.at)) return { head, shards, saved: false };
+      }
+    }
+    return { ...(await buildCities()), saved: false }; // the other one didn't finish: for this page only
+  }
+  try {
+    const b = await buildCities();
+    if (!lease || !b.head.cities.length) return { ...b, saved: false }; // the listings can't be read: keep what's saved
+    const slot = (await getJSON(NOW))?.slot === "a" ? "b" : "a";
+    await Promise.all([setJSON(`cities/${slot}/index`, b.head), ...b.shards.map((s, i) => setJSON(`cities/${slot}/${i}`, s))]);
+    // Took too long, and another server has begun: its round counts, and it may be writing in the same place.
+    if ((await getJSON(LEASE))?.by !== mine) return { ...b, saved: false };
+    await setJSON(NOW, { slot, at: b.head.at, asOf: b.head.asOf });
+    return { ...b, saved: true };
+  } finally { if (lease) await updateJSON(LEASE, (l) => (l?.by === mine ? { by: null, until: 0 } : undefined)).catch(() => {}); }
+}
+let building = null;
+/** Works out and saves every city. Returns { head, shards, saved }. */
+export const refreshCities = () => (building ||= refreshOnce().finally(() => { building = null; }));
+const cityHead = async () => (await savedPart("index")) || (await refreshCities()).head;
 /** One city, ready to show, or null (unknown, or too few homes). */
 async function cityOf(slug) {
-  const i = shardOf(slug), [saved, held] = await Promise.all([getJSON(`cities/${i}`).catch(() => null), heldFromPages()]);
-  const shard = recent(saved) || (await refreshCities()).shards[i];
+  const i = shardOf(slug), shard = (await savedPart(i)) || (await refreshCities()).shards[i];
   const c = Object.hasOwn(shard.cities, slug) ? shard.cities[slug] : null;
   if (!c) return null;
   // Open houses end: the ones still to come are counted now, and with fewer than 10 there is no page of them.
   const opens = c.opens.filter(([oh]) => openThisWeek(oh)), onMap = opens.filter(([, , noPin]) => !noPin), pages = { ...c.pages };
   if (onMap.length < MIN_FILTER_LISTINGS) delete pages["open-houses"];
   else if (pages["open-houses"]) pages["open-houses"] = { ...pages["open-houses"], n: onMap.length, mid: median(onMap.map(([, price]) => price)) };
-  // (nor is a home whose seller has stopped showing its address, or all of it, since then)
+  // Nor is a home that has left the site since then, or whose seller stopped showing its address. Asked last of all, after
+  // everything else was read, so what happened meanwhile counts too.
+  const held = await heldFromPages(shard.from);
   const made = new Map(), list = (keys) => keys.filter((k) => !held.has(k)).map((k) => {
     if (!made.has(k)) { const [row, open] = c.rows[k], l = rowToListing(k, row); l.ListingId ||= l.ListingKey; l.demo.OpenHouse = open || null; made.set(k, l); }
     return made.get(k);
@@ -225,9 +264,9 @@ export async function renderCityIndex(lang = "en") {
 
 /** /fl/<city> — the city's numbers, its filter pages and its homes, reviewed ones first. Null for unknown cities. */
 export async function renderCityPage(slug, lang = "en") {
-  const c = await cityOf(slug);
+  const reviews = await publishedReviews(), c = await cityOf(slug); // (in this order: nothing is waited for after cityOf)
   if (!c) return null;
-  const S = es(lang), s = c.stats, reviews = await publishedReviews(), rv = (l) => reviewsForListing(l, reviews).length, where = `${c.name}, FL`;
+  const S = es(lang), s = c.stats, rv = (l) => reviewsForListing(l, reviews).length, where = `${c.name}, FL`;
   // Reviews are asked again now: one can have been taken down or held since the city was worked out.
   const reviewed = c.reviewed.filter(rv), newest = c.newest();
   const lots = c.all - c.homes;
@@ -269,9 +308,10 @@ const showing = (shown, all, lang) => (all > shown ? `<p class="muted">${es(lang
 
 /** /fl/<city>/<filter>. Null when the city has too few of them or its homes haven't been checked for it. */
 export async function renderCityFilterPage(slug, filter, lang = "en") {
-  const c = Object.hasOwn(FILTER_PAGES, filter) ? await cityOf(slug) : null, found = c?.pages[filter];
+  if (!Object.hasOwn(FILTER_PAGES, filter)) return null;
+  const reviews = await publishedReviews(), c = await cityOf(slug), found = c?.pages[filter]; // (in this order: see renderCityPage)
   if (!found) return null;
-  const S = es(lang), T = FILTER_PAGES[filter][lang], reviews = await publishedReviews();
+  const S = es(lang), T = FILTER_PAGES[filter][lang];
   const count = S ? `${n(found.n)} casas` : `${n(found.n)} homes`, mid = found.mid, links = filterLinks(c, lang, filter), day = asOf(c.asOf, lang), open = filter === "open-houses";
   // (an open house that ended since the city was worked out is left out)
   const shown = c.listOf(filter).filter((l) => !open || openThisWeek(l.demo.OpenHouse));

@@ -48,12 +48,12 @@ export function translate(text) {
 /** Translates the text and labels under `root` (in place), skipping translate="no" content. */
 export function translateTree(root) {
   if (!isEs || !root) return;
-  const skip = (el) => el && el.closest && el.closest('[translate="no"], script, style, textarea, .admin-wrap, #view-admin');
+  const skip = (el) => el && el.closest && el.closest('[translate="no"], script, style, .admin-wrap, #view-admin');
   const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
   const nodes = [];
   for (let n = walker.nextNode(); n; n = walker.nextNode()) nodes.push(n);
   for (const n of nodes) {
-    if (skip(n.parentElement)) continue;
+    if (skip(n.parentElement) || n.parentElement?.closest("textarea")) continue; // (what someone typed; its placeholder is ours)
     const es = translate(n.nodeValue);
     // Only when it changes: words spelled the same in both languages ("No", "HOA") would loop.
     if (es != null && es !== n.nodeValue.trim()) n.nodeValue = n.nodeValue.replace(/\S[\s\S]*\S|\S/, es);

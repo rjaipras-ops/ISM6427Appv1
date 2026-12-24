@@ -27,17 +27,35 @@ function toMoney(num, unit, { assumeThousands = false } = {}) {
 }
 
 // Searching by who lives somewhere (or by safety) isn't something a brokerage site may do.
-const PEOPLE_EN = String.raw`white|black|hispanic|latin[oa]|asian|jewish|christian|muslim|catholic|ethnic|immigrant|foreign|gay|lgbtq?|english[- ]speaking`;
-const PEOPLE_ES = String.raw`blanc[oa]s?|negr[oa]s?|hispan[oa]s?|latin[oa]s?|asiatic[oa]s?|judi[oa]s?|cristian[oa]s?|musulman(?:es|a|as)?|catolic[oa]s?|inmigrantes?|extranjer[oa]s?|gays?`;
+const PEOPLE_EN = String.raw`white|black|hispanic|latin[oa]|asian|jewish|christian|muslim|catholic|ethnic|immigrant|foreign|gay|lgbtq?|english[- ]speaking|cuban|haitian|mexican|colombian|venezuelan|brazilian|puerto rican|dominican|jamaican|russian|chinese`;
+const PEOPLE_ES = String.raw`blanc[oa]s?|negr[oa]s?|hispan[oa]s?|latin[oa]s?|asiatic[oa]s?|judi[oa]s?|cristian[oa]s?|musulman(?:es|a|as)?|catolic[oa]s?|inmigrantes?|extranjer[oa]s?|gays?|cuban[oa]s?|haitian[oa]s?|mexican[oa]s?|colombian[oa]s?|venezolan[oa]s?|brasilen[oa]s?|puertorriquen[oa]s?|dominican[oa]s?|jamaiquin[oa]s?|rus[oa]s?|chin[oa]s?`;
 // ("seguro" alone is insurance, and "puerta segura" a lock: in Spanish only a place or the people make it about safety.)
-const PLACE_ES = String.raw`(?:zona|area|barrio|vecindario|vecindad|comunidad|ciudad|calle|colonia|lugar|sector|urbanizacion)s?`;
+const PLACE_ES = String.raw`(?:zona|area|barrio|vecindario|vecindad|comunidad|ciudad|calle|cuadra|colonia|lugar|sector|urbanizacion)s?`;
 export const BLOCKED = new RegExp(String.raw`\b(?:(?:un)?safe(?:st|r|ly)?|safety|(?:low |no |high )?crimes?|criminals?|dangerous|sketchy|ghetto|family[- ]friendly|good for (?:families|kids|children)|no (?:kids|children)|adults? only|kid[- ]friendly`
   + String.raw`|(?:${PEOPLE_EN})(?: \w+)? (?:people|neighbou?rs?|neighbou?rhoods?|areas?|families|communit(?:y|ies)|residents)`
-  + String.raw`|(?:people|neighbou?rs?|neighbou?rhood|area|families|community|residents)(?: here| there| nearby)? (?:is|are|was|were|seems?|looks?|feels?)(?: (?:all|mostly|very|too|mainly|pretty|largely))? (?:${PEOPLE_EN})s?`
+  + String.raw`|(?:people|neighbou?rs?|neighbou?rhood|area|families|community|residents|tenants|owners)(?: here| there| nearby)? (?:is|are|was|were|seems?|looks?|feels?)(?: (?:all|mostly|very|too|mainly|pretty|largely|predominantly))? (?:${PEOPLE_EN})s?`
+  + String.raw`|(?:block|street|town|city|development|subdivision) (?:is|was|seems?|looks?|feels?) (?:all|very|too) (?:${PEOPLE_EN})s?|(?:block|street|building|complex|town|city|development|subdivision) (?:is|was|seems?|looks?|feels?) (?:mostly|mainly|largely|predominantly) (?:${PEOPLE_EN})s?`
+  + String.raw`|robber(?:y|ies)|robbed|burglar(?:s|y|ies)?|burglari[sz]ed|break-in|break[- ]?ins|broken into|thefts?|thie(?:f|ves)|stolen|shootings?|muggings?|gangs|gang (?:activity|members?|violence)|drug (?:dealers?|dealing|activity)|violence|homicides?|murders?`
+  + String.raw`|robos?|asaltos?|hurtos?|ladron(?:es)?|pandillas?|tiroteos?|balaceras?|violencia|homicidios?|asesinatos?`
   + String.raw`|church(?:es)?|synagogues?|mosques?|temples?`
   + String.raw`|peligros[oa]s?|insegur[oa]s?|inseguridad|(?:el |la )?(?:crimen|criminalidad|delincuencia|delincuentes?)|iglesias?|sinagogas?|mezquitas?|templos?|sin (?:ninos|hijos)|solo adultos`
   + String.raw`|${PLACE_ES}(?: (?:es|son|esta|parece|se siente|muy|mas|bastante|poco|no|super|tan|bien|residencial|que|sea)){0,4} segur[oa]s?|segur[oa]s? (?:${PLACE_ES})|(?:buen[oa]s?|ideal|perfect[oa]s?) para (?:las |los )?(?:familias|ninos)`
-  + String.raw`|(?:gente|vecin[oa]s|familias|personas|${PLACE_ES})(?: (?:es|son|de|muy|mas|casi todos|todos|mayormente)){0,3} (?:${PEOPLE_ES}))\b`);
+  + String.raw`|(?:gente|vecin[oa]s|familias|personas|residentes|inquilinos|habitantes|propietarios|duen[oa]s|${PLACE_ES})(?: (?:es|son|de|muy|mas|casi todos|todos|mayormente|principalmente|en su mayoria)){0,3} (?:${PEOPLE_ES}))\b`);
+
+// Things that share a word with those rules: a safe in the closet, a safety lock, burglar bars, "the pool area".
+const HOME_THINGS = /\bsafety (?:locks?|latch(?:es)?|gates?|rails?|railings?|glass|bars?|chains?|nets?|fences?|covers?|switch(?:es)?|valves?|shut ?off)\b|\bsafe(?:ty)?[- ]deposit\b|\b(?:storm|hurricane|tornado)[- ]safe\b|\bsafe rooms?\b|\b(?:wall|floor|gun|fire ?proof|built[- ]in|hidden) safes?\b|\ba safe(?= (?:in|inside|behind|under|built|bolted|for valuables|that|with)\b|\s*[.!]?\s*$)|\bburglar[- ](?:alarms?|bars?|proof)\b|\banti[- ]theft\b/g;
+const ROOM_AREA = /\b(?:pool|patio|deck|lanai|laundry|dining|living|kitchen|garage|storage|stairs?|utility|closet|bar|grill|bbq|play|seating|sitting) areas?\b|\b(?:zona|area)s? de (?:la |el |las |los )?(?=(?:piscina|pool|garage|lavado|lavanderia|cocina|comedor|patio|garaje|escaleras?|estar|juegos|parrilla)\b)|\b(?:zona|area)s? del (?=(?:comedor|patio|garaje)\b)/g;
+// "The stairs are unsafe" is about the home; "it feels unsafe" and "an unsafe street" aren't. In a search, wanting something
+// "safe" is always about the place.
+const DANGER = /\b(?:(?:un)?safe(?:ly|r|st)?|dangerous|peligros[oa]s?|insegur[oa]s?)\b/g, HAZARD = /\b(?:unsafe(?:ly)?|dangerous|peligros[oa]s?|insegur[oa]s?)\b/g;
+const PLACE = /\b(?:neighbou?r\w*|area|street|community|block|zona|barrio|vecin\w*|calle|cuadra|comunidad|crimen?|crime)\b/;
+const PART = /\b(?:stairs?|staircase|steps?|railings?|wiring|electric\w*|outlets?|deck|balcony|roof|ceiling|floors?|pool|driveway|dock|escaleras?|barandas?|barandilla|cables|enchufes?|balcon|techo|pisos?|piscina|muelle)\b/;
+const plainText = (s) => String(s || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[’]/g, "'");
+/** Is this about who lives somewhere or how safe a place is? The same answer for notes, reviews and searches (`search`). */
+export function peopleOrSafety(text, { search = false } = {}) {
+  const t = plainText(text).replace(ROOM_AREA, (m) => m.replace(/\b(?:areas?|zonas?)\b/, " ")).replace(HOME_THINGS, " ");
+  return BLOCKED.test(PART.test(t) && !PLACE.test(t) ? t.replace(search ? HAZARD : DANGER, " ") : t);
+}
 
 const FEATURES = [
   // [pattern, filter key, label]
@@ -105,6 +123,8 @@ const SHORT_NAMES = [
 ];
 
 const ES_PHRASES = [
+  [/\b(\d[\d.]*) ?(?:metros cuadrados|mts2|m2)\b/g, (m, n) => `${Math.round(+n * 10.764)} sq ft`], [/\bpies? ?cuadrados?\b|\bpies2\b|\bft2\b/g, "sq ft"],
+  [/\b(?:sin|no)(?: tener)? (?:remates|subastas?)\b/g, "no auctions"], [/\b(?:sin|no)(?: tener)? (?:unidades|vecin[oa]s|apartamentos|departamentos|nadie|gente) (?:arriba|encima)\b|\bnadie (?:arriba|encima)\b/g, "no units above"],
   [/\b(\d+|una|un|dos|tres|cuatro|cinco|seis) (?:habitaciones|habitaci n|habitacion|cuartos?|rec maras?|recamaras?|dormitorios?)\b/g, (m, n) => `${ES_NUM[n] || n} beds`],
   [/\b(\d+(?:\.\d)?|un|uno|dos|tres|cuatro) (?:ba os|banos|ba o|bano)\b/g, (m, n) => `${ES_NUM[n] || n} baths`],
   [/\b(?:garaje|cochera) (?:para|de) (\d+|un|dos|tres|cuatro) (?:carros?|autos?|coches?|veh culos?|vehiculos?)\b/g, (m, n) => `${ES_NUM[n] || n} car garage`],
@@ -112,7 +132,7 @@ const ES_PHRASES = [
   [/\bmedio mill(?:on| n)\b/g, "500k"], [/\bun mill(?:on| n)\b/g, "1 million"], [/\bmill(?:ones|on| n)\b/g, "million"],
   [/\bentre (\$? ?\d[\d.]* ?(?:k|mil|m|million)?) y (?=\$? ?\d)/g, (m, a) => `between ${a} and `],
   [/\bdesde ((?:19|20)\d\d) hasta (?=(?:19|20)\d\d\b)/g, (m, a) => `${a} to `], [/\ba (?:menos de )?(\d+) min(?:utos)? de(l)? /g, (m, n, l) => `within ${n} minutes of ${l ? "el " : ""}`],
-  [/\b(?:de|desde) (\$? ?\d[\d.]* ?(?:k|mil|m|million)?) (?:a|hasta) (?=\$ ?\d|\d[\d.]* ?(?:k|mil|m|million)\b|\d{6})/g, (m, a) => `between ${a} and `],
+  [/\b(?:de|desde) (\$? ?\d[\d.]* ?(?:k|mil|m|million)?) (?:a|hasta) (?=\$ ?\d|\d[\d.]* ?(?:k|mil|m|million|sq ft)\b|\d{6})/g, (m, a) => `between ${a} and `],
   [/\bdesde(?: los)? (?=\$? ?\d)/g, "from "], [/\b(?:m nimo|minimo)(?: de)?\b/g, "at least"],
   [/\bconstruid[oa]s? en\b/g, "built in"], [/\bconstruid[oa]s?\b/g, "built"], [/\bentre ((?:19|20)\d\d) y (?=(?:19|20)\d\d)/g, (m, a) => `${a} to `], [/\bdespu(?: s|es) del?\b(?= ?(?:19|20)\d\d)/g, "after"], [/\bantes del?\b(?= ?(?:19|20)\d\d)/g, "before"],
   [/\b(?:por debajo de|m ximo|maximo)\b/g, "under"], [/\ba partir de\b(?= ?\$?\d)/g, "over"], [/\b(?:al mes|por mes|mensual(?:es)?)\b/g, "a month"],
@@ -203,6 +223,11 @@ export function parseSearch(text, { cities = [], counties = [], now = new Date()
   // Common Spanish requests (the Spanish site uses the same box), read as their English versions. Accented
   // letters are already spaces here ("baños" -> "ba os", "más" -> "m s").
   for (const [re, en] of ES_PHRASES) t = t.replace(re, en);
+  // Two amounts side by side are prices, not ZIPs: "land between 32000 and 34000", "terrenos de 32000 a 34000", "32000-34000".
+  // (Two that both look like real ZIPs, "from 33101 to 33139", stay as they are.)
+  const zips = (a, b) => [a, b].every((n) => /^3[2-4]\d{3}$/.test(n) && !n.endsWith("00"));
+  t = t.replace(/\b(between|from|de|desde|entre) (\$?) ?(\d{5,6}) ?(?:and|to|a|y|hasta|-) ?(\$?) ?(\d{5,6})\b(?! ?(?:sq|sf\b|square|acres?\b))/g, (m, w, s1, a, s2, b) => (!s1 && !s2 && zips(a, b) ? m : `between $${a} and $${b}`))
+    .replace(/\b(\d{2,3}[05]00) ?(?:to|a|-) ?(\d{2,3}[05]00)\b(?! ?(?:sq|sf\b|square|acres?\b))/g, "between $$$1 and $$$2");
   t = t.replace(/\b(\d|one|two|three|four|five|six)-(?=bed|bath|br\b|bd|car\b|stor)/g, "$1 "); // "3-bedroom"
   // A place name as typed; not part of a longer hyphenated name ("Miami" in "Miami-Dade") and not a county.
   const placeRe = (name, tail = "") => new RegExp(`\\b${norm(name).split(" ").join("[ .\\-]+")}\\.?${tail}(?![a-z0-9-])${tail ? "" : "(?!\\s+county)"}`);
@@ -218,7 +243,7 @@ export function parseSearch(text, { cities = [], counties = [], now = new Date()
   t = t.replace(new RegExp(OPT_RE.source, "g"), " "); // "ideally", "would be nice" aren't description keywords
 
   let m;
-  const blocked = BLOCKED.test(t) || BLOCKED.test(String(text || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "")); // (accents are spaces in t)
+  const blocked = peopleOrSafety(t, { search: true }) || peopleOrSafety(text, { search: true }); // (accents are spaces in t)
   if (blocked) t = t.replace(new RegExp(BLOCKED.source, "g"), " ");
   // The buyer describing their own (or family's) age is not a search filter: drop it, so "I'm over 55"
   // isn't read as a price and "I'm a senior" doesn't become a keyword or a 55+ filter.
@@ -243,7 +268,7 @@ export function parseSearch(text, { cities = [], counties = [], now = new Date()
   // Cities first, longest name first, so "Port St. Lucie" isn't read as St. Lucie County and
   // "West Palm Beach" isn't read as Palm Beach.
   // ("$33,000", "under 33000": a price, not a ZIP)
-  m = [...t.matchAll(/(\$ ?|\b(?:under|below|less than|up to|at most|max(?:imum)?(?: of| price)?|no more than|budget(?: of| is)?|cheaper than|over|above|more than|at least|min(?:imum)?(?: of| price)?|starting at|priced at) )?\b(3[0-4]\d{3})\b(?! ?(?:k|sq|sf|square)\b)/g)]
+  m = [...t.matchAll(/(\$ ?|\b(?:under|below|less than|up to|at most|max(?:imum)?(?: of| price)?|no more than|budget(?: of| is)?|cheaper than|over|above|more than|at least|min(?:imum)?(?: of| price)?|starting at|priced at) )?\b(3[0-4](?!000)\d{3})\b(?! ?(?:k|sq|sf|square)\b)/g)]
     .find((x) => !x[1] && String(text).includes(x[2]));
   if (m) { t = t.replace(m[0], " "); patch.q = m[2]; understood.push(`ZIP ${m[2]}`); }
   if (!patch.q) {
@@ -354,7 +379,15 @@ export function parseSearch(text, { cities = [], counties = [], now = new Date()
 
   // ----- HOA (before the monthly payment, so "HOA under 400 a month" isn't read as a payment) -----
   const PER_MONTH = String.raw`(?:\s?(?:\/|per |a |each )\s?(?:mo|month)\b)?`;
-  if (take(/\b(no|without|zero|w o)( an| any| monthly)? (hoa|h o a|association|condo|maintenance)( fees?| dues)?\b|\bhoa free\b|\bno fees?\b/)) hit({ hoaMax: 0 }, "No HOA fee");
+  const MORE = "(?:over|above|more than|at least|min(?:imum)?(?: of)?|greater than)";
+  if (take(/\b(no|without|zero|w o)( an| any| monthly)? (?:(?:hoa|h o a|association)( fees?| dues)?|(?:condo|maintenance) (?:fees?|dues))\b|\bhoa free\b|\bno fees?\b/)) hit({ hoaMax: 0 }, "No HOA fee");
+  else if ((m = take(new RegExp(String.raw`\b(?:hoa|association|condo fees?|maintenance)(?: fees?| dues)?\s?(?:is |of )?(?:between |from )?${MONEY}\s?(?:and|to|-)\s?${MONEY}${PER_MONTH}`)))) {
+    const [lo, hi] = [toMoney(m[1], m[2]), toMoney(m[3], m[4])].sort((a, b) => a - b);
+    hit({ hoaMax: hi }, `HOA up to ${money(hi)}/mo`); skipped.push(`HOA of at least ${money(lo)} (the site can only set a maximum)`); settled++;
+  } else if ((m = take(new RegExp(String.raw`\b(?:hoa|association|condo fees?|maintenance)(?: fees?| dues)?\s?(?:is |of )?${MORE}\s?${MONEY}${PER_MONTH}`)))
+    || (m = take(new RegExp(String.raw`\b${MORE}\s?${MONEY}${PER_MONTH} ?(?:hoa(?: fees?| dues)?|(?:association|condo|maintenance) (?:fees?|dues))\b`)))) {
+    skipped.push(`HOA over ${money(toMoney(m[1], m[2]))} (the site can only set a maximum)`); settled++; // (not a home price)
+  }
   else if ((m = take(new RegExp(String.raw`\b(?:low |cheap )?(?:hoa|association|condo fees?|maintenance)(?: fees?| dues)?\s?(?:is |of )?(?:under|below|less than|up to|max(?:imum)?(?: of)?|no more than)\s?${MONEY}${PER_MONTH}`)))) {
     const n = toMoney(m[1], m[2]); if (n != null) hit({ hoaMax: n }, `HOA up to ${money(n)}/mo`);
   } else if ((m = take(new RegExp(String.raw`\b(?:under|below|less than|up to|max(?:imum)?(?: of)?|no more than) \$?\s?(\d{2,4})${PER_MONTH} ?(?:hoa(?: fees?| dues)?|(?:association|condo|maintenance) (?:fees?|dues))\b`)))) {
@@ -512,6 +545,10 @@ export function parseSearch(text, { cities = [], counties = [], now = new Date()
   else if (take(/\b(city|skyline) views?\b/)) hit({ viewKind: "city" }, "City / skyline view");
 
   // ----- home type ("house" alone is a single-family home, as the AI reads it) -----
+  for (const [re, type] of TYPES) {
+    if (!take(new RegExp(String.raw`\b(?:no|not|without|w o|except|excluding)(?: an?| any)? (?:${re.source})`))) continue; // "no condos" isn't "condos"
+    skipped.push(`no ${type.toLowerCase()} (choose the home types you want in Filters)`); settled++;
+  }
   for (const [re, type] of TYPES) if (take(re)) { patch.types = [...(patch.types || []), type]; understood.push(type); filterHits++; }
   const house = /\b(?:(open|guest|club|pool|whole|carriage) )?houses?\b(?! (?:hunt|payment|boat))/; // not "open house", "guest house"
   if (!patch.types && (m = t.match(house)) && !m[1] && take(house)) hit({ types: ["Single Family"] }, "Single Family");

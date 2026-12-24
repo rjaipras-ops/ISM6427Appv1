@@ -109,6 +109,7 @@ const S = {
   feed: { mode: "demo", lastSyncTimestamp: null, version: 0 },
   // Details loaded per MLS listing (photos, remarks, office contact, public records).
   details: new Map(),
+  redo: new Set(), // homes whose saved details were dropped because a newer listings file changed them
 };
 
 /* ---------------- boot ---------------- */
@@ -233,10 +234,13 @@ let routeWhenFull = false;
 const phoneLink = () => (SITE.phone ? ` · <a href="tel:${esc(SITE.phone.replace(/[^0-9+]/g, ""))}">${esc(SITE.phone)}</a>` : "");
 // Tour requests are posted to Netlify Forms, which emails them to the agent. The agent's email
 // address is set in Netlify (Forms → notifications) and never appears in the site's code.
+let contactBy = null; // the account an open tour request or problem report belongs to (reviewAccountChanged)
 function contactAgent(subject, message, home = "") {
   const dlg = $("#contactModal");
   const f = $("#contactForm");
   f.reset();
+  contactBy = store.accountId();
+  f.request_id.value = newRequestId();
   $("#contactTitle").textContent = home ? "Request a tour" : "Contact us";
   $("#agentNote").hidden = true;
   f.subject.value = subject;
@@ -253,6 +257,7 @@ function reportProblem({ from = "footer", kind = "broken", what = "" } = {}) {
   const dlg = $("#problemModal"), f = $("#problemForm");
   if (!dlg) return;
   f.reset();
+  contactBy = store.accountId();
   f.kind.value = kind;
   f.what.value = what;
   f.dataset.from = from;
@@ -290,9 +295,13 @@ document.addEventListener("click", (e) => {
   reportProblem({ from: a.dataset.problem === "listing" ? "listing" : "footer", kind: a.dataset.problem === "listing" ? "listing" : "broken" });
 });
 
+// One request, one number: Netlify Forms and the backup may both get the same request (an answer that came too late, a second
+// tap on Send), and the owner should see it once (netlify/lib/leads.mjs).
+const newRequestId = () => [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, "0")).join("");
 async function submitContact(e) {
   e.preventDefault();
   const f = e.target;
+  f.request_id.value ||= newRequestId();
   if (!f.reportValidity()) return;
   const btn = f.querySelector("[type=submit]");
   btn.disabled = true;
@@ -349,6 +358,12 @@ function applyFeed(feed) {
   S.listings = feed.listings;
   setCities(S.listings);
   S.byId = new Map(S.listings.map((l) => [l.ListingId, l]));
+  S.feedNo = (S.feedNo || 0) + 1;
+  // Details opened earlier must not bring back what this file has changed (an address the seller hid, an old price).
+  for (const [id, x] of S.details) {
+    const l = S.byId.get(id);
+    if (l ? store.detailsOutdated(x.fields, l) || (l.AddressHidden && x.parcel) : !feed.starter) { S.details.delete(id); S.redo.add(id); }
+  }
   if (!feed.starter) annotateArea(S.listings); // price per sq ft vs. the area (seller signals); needs every home
   renderFeedBanner();
   renderFooter();
@@ -429,6 +444,8 @@ function refreshViews() {
   }
   const m = (location.hash || "").match(/^#\/home\/([\w-]+)/);
   if (m && S.feed.mode !== "demo" && !S.byId.has(m[1])) showGoneNotice();
+  else if (m && S.redo.has(m[1]) && !$("#photoModal")?.open) renderDetail(S.byId.get(m[1])); // the open home changed
+  S.redo.clear();
   $$(".feed-refreshed").forEach((e) => (e.textContent = fmtDateTime(S.feed.lastSyncTimestamp)));
 }
 function showGoneNotice() {
@@ -910,7 +927,7 @@ function showSearchNote(r) {
     ${r.updated ? `<p>iToured was just updated, so the page reloaded to apply your search.</p>` : ""}
     ${r.dropped?.length ? `<p class="nl-warn"><b>No homes matched everything, so these were left out:</b> ${r.dropped.map(esc).join("; ")}</p>` : ""}
     ${r.soft ? `<p><b>Shown first:</b> homes whose description mentions ${esc(r.soft)}. Nothing else is hidden; check each listing.</p>` : ""}
-    ${r.skipped.length ? `<p class="nl-warn"><b>Couldn't apply:</b> ${r.skipped.map(esc).join("; ")}</p>` : ""}
+    ${r.skipped.length ? `<p class="nl-warn"><b>Couldn't apply:</b> ${r.skipped.map((s) => `<span>${esc(s)}</span>`).join("; ")}</p>` : ""}
     ${blocked}
     <p class="nl-caveat">${r.ai
       ? `AI read your request and turned it into filters${r.second ? ", taking a second, closer look at the harder parts" : ""}. It can misread things, so check the filters and adjust if needed.`
@@ -1127,13 +1144,22 @@ function wireEvents() {
   q.addEventListener("click", () => { if ($("#recentPop").hidden) showRecent(); });
   q.addEventListener("input", () => showRecent(q.value));
   q.addEventListener("keydown", (e) => { if (e.key === "Escape") hideRecent(); });
-  q.addEventListener("blur", () => { recentHide = setTimeout(hideRecent, 150); });
+  // It stays open while the keyboard is in the box or in the list, and closes when it leaves both.
+  const pop = $("#recentPop"), leaving = () => { clearTimeout(recentHide); recentHide = setTimeout(() => { if (document.activeElement !== q && !pop.contains(document.activeElement)) hideRecent(); }, 150); };
+  q.addEventListener("blur", leaving);
+  pop.addEventListener("focusout", leaving);
+  pop.addEventListener("keydown", (e) => { if (e.key === "Escape") { e.stopPropagation(); q.focus(); hideRecent(); } });
   // pointerdown (before the box loses focus) so a tap on a search isn't lost.
   $("#recentPop").addEventListener("pointerdown", (e) => e.preventDefault());
   $("#recentPop").addEventListener("click", (e) => {
     if (e.target.closest("[data-recent-clear]")) { clearRecentSearches(); recentVisit.qs = null; renderRecentStrip(); showRecent(q.value === S.f.q ? "" : q.value); return; }
     const star = e.target.closest("[data-star-qs]");
-    if (star) { toggleSavedSearch(star.dataset.starQs); showRecent(q.value === S.f.q ? "" : q.value); return; }
+    if (star) {
+      const keys = pop.contains(document.activeElement), qs = star.dataset.starQs; // (the list is drawn again: the keyboard stays on this star)
+      toggleSavedSearch(qs); showRecent(q.value === S.f.q ? "" : q.value);
+      if (keys) ($$("[data-star-qs]", pop).find((x) => x.dataset.starQs === qs) || q).focus();
+      return;
+    }
     const b = e.target.closest("[data-run-qs], [data-run-text]");
     if (!b) return;
     hideRecent();
@@ -1893,7 +1919,7 @@ async function cardPhotoList(id) {
   if (!loading.has(`cp:${id}`)) {
     loading.add(`cp:${id}`);
     try {
-      const r = await store.loadListingDetail(id);
+      const r = await detailsNow(id);
       if (r && !r.gone) { const { Parcel, ...fields } = r; S.details.set(id, { ...(S.details.get(id) || {}), at: Date.now(), fields }); }
     } catch { /* keep the one photo */ } finally { loading.delete(`cp:${id}`); }
   }
@@ -2728,25 +2754,31 @@ function idxAttributionHTML(l, { compact = false } = {}) {
     zone, parks and roads): without those an opened home dropped out of the search it was found with (Dec 23, 2026). */
 function addDetails(l, extra) {
   const had = l.demo || {};
-  Object.assign(l, extra.fields, { Parcel: extra.parcel ?? l.Parcel });
+  Object.assign(l, extra.fields, { Parcel: l.AddressHidden || extra.fields?.AddressHidden ? null : extra.parcel ?? l.Parcel });
   if (extra.fields?.demo) l.demo = { ...had, ...extra.fields.demo, ...(had.FloodZoneFema ? { FloodZone: had.FloodZone, FloodZoneFema: had.FloodZoneFema } : {}) };
 }
 
 // Loads full details (all photos, remarks, office contact) and public records for an MLS listing.
 const loading = new Set();
+/** A home's details. When a new listings file came in meanwhile and says something newer, they're asked for again. */
+async function detailsNow(id) {
+  const no = S.feedNo, r = await store.loadListingDetail(id);
+  return !r.gone && no !== S.feedNo && store.detailsOutdated(r, S.byId.get(id)) ? store.loadListingDetail(id) : r;
+}
 async function loadMlsExtras(l) {
   const id = l.ListingId;
   const cached = S.details.get(id) || {};
   const stale = !cached.at || Date.now() - cached.at > (SITE.refreshMinutes || 5) * 60e3;
   const onThisListing = () => location.hash === `#/home/${id}`;
+  const home = () => S.byId.get(id) || l; // (a new listings file has its own copy of the home)
 
   if (stale && !loading.has(`d:${id}`)) {
     loading.add(`d:${id}`);
-    store.loadListingDetail(id).then((r) => {
+    detailsNow(id).then((r) => {
       if (r.gone) { handleGone(l); return; }
       const { Parcel, ...fields } = r;
       S.details.set(id, { ...(S.details.get(id) || {}), at: Date.now(), fields });
-      if (onThisListing() && !document.getElementById("photoModal")?.open) renderDetail(l);
+      if (onThisListing() && !document.getElementById("photoModal")?.open) renderDetail(home());
     }).catch(() => {
       if (onThisListing() && !cached.fields) $("#remarks") && ($("#remarks").textContent = "Listing details are temporarily unavailable. Please try again shortly.");
     }).finally(() => loading.delete(`d:${id}`));
@@ -2756,6 +2788,8 @@ async function loadMlsExtras(l) {
     loading.add(`p:${id}`);
     const retry = cached.parcelStatus === "pending";
     store.loadParcel(id).then((r) => {
+      const l = home();
+      if (l.AddressHidden) r = { status: "no_match", parcel: null }; // hidden while this was on its way: the record would give it away
       const entry = S.details.get(id) || {};
       S.details.set(id, { ...entry, parcel: r.parcel, parcelStatus: r.status });
       l.Parcel = r.parcel;
@@ -2770,7 +2804,7 @@ async function loadMlsExtras(l) {
         galleryMaps[0].fitBounds(poly.getBounds(), { padding: [30, 30], maxZoom: 20, animate: false } /* no zoom animation: the page can redraw (and remove this map) mid-animation, which made Leaflet throw */);
       }
       // County server was slow: try once more shortly.
-      if (r.status === "pending" && !retry) setTimeout(() => { S.details.get(id).parcelStatus = "pending"; loadMlsExtras(l); }, 10000);
+      if (r.status === "pending" && !retry) setTimeout(() => { const x = S.details.get(id); if (x) { x.parcelStatus = "pending"; loadMlsExtras(home()); } }, 10000);
     }).finally(() => loading.delete(`p:${id}`));
   }
 }
@@ -3464,7 +3498,8 @@ function reviewHTML(r) {
 /* ---------------- mortgage calc ---------------- */
 function renderCalc(l) {
   const el = $("#calc");
-  const st = { down: PAY_DEFAULTS.down, rate: S.f.payRate ?? PAY_DEFAULTS.rate, years: PAY_DEFAULTS.years };
+  const st = { down: S.f.payDown ?? PAY_DEFAULTS.down, rate: S.f.payRate ?? PAY_DEFAULTS.rate, years: PAY_DEFAULTS.years };
+  const usable = (box, v) => Number.isFinite(v) && v >= Number(box.min) && v <= Number(box.max);
   const draw = () => {
     const { pi, tax, ins, flood, hoa, total } = monthlyCost(l, { ...st, useListingTax: true });
     const { lot } = monthlyCost(l, { ...st, useListingTax: true });
@@ -3487,7 +3522,7 @@ function renderCalc(l) {
       <div class="cash-row"><span>Closing costs (2%–5%)</span><b>${fmt$(r(cLo))}–${fmt$(r(cHi))}</b></div>
       ${fees.map((x) => `<div class="cash-row cash-fee"><span>${x.amount ? "Fee in the description" : "Fee mentioned, amount not given"}</span><b>${x.amount ? fmt$(x.amount) : "?"}</b></div>`).join("")}
       <div class="cash-row cash-total"><span>Total at closing</span><b>${fmt$(r(downAmt + cLo + feeSum))}–${fmt$(r(downAmt + cHi + feeSum))}${fees.some((x) => !x.amount) ? "+" : ""}</b></div>
-      ${fees.length ? `<p class="cash-fee-note">From the listing description: ${fees.map((x) => `“${esc(x.text)}”`).join(" ")} Ask the listing agent what's due at closing and whether any of it is refundable.</p>` : ""}
+      ${fees.length ? `<p class="cash-fee-note">From the listing description: ${[...new Set(fees.map((x) => x.text))].map((x) => `“${esc(x)}”`).join(" ")} Ask the listing agent what's due at closing and whether any of it is refundable.</p>` : ""}
       <p class="muted cash-note"><span>Closing costs usually run 2% to 5% of the price; your lender's Loan Estimate has the real figure. The deposit you pay when the contract is signed counts toward this total, not on top of it.</span> <span>Source:</span> <a href="https://myhome.freddiemac.com/buying/understanding-costs" target="_blank" rel="noopener noreferrer">Freddie Mac</a></p>`;
   };
   el.innerHTML = `<h3>Monthly cost estimate</h3><div class="total"></div><div class="bar"></div><div class="legend"></div><div class="cash"></div>
@@ -3497,7 +3532,9 @@ function renderCalc(l) {
       <label>Loan term (yrs)<input type="number" min="5" max="40" step="5" value="${st.years}" data-k="years"></label>
     </div>
     ${S.rate ? `<p class="muted calc-rate">Rate: this week's average 30-year fixed rate, ${S.rate.rate30}% (Freddie Mac, week of ${esc(fmtDate(S.rate.asOf))}). Your rate depends on your credit and loan.</p>` : ""}`;
-  el.addEventListener("input", (e) => { const k = e.target.dataset.k; if (!k) return; const v = parseFloat(e.target.value); if (Number.isFinite(v)) { st[k] = v; draw(); } });
+  el.addEventListener("input", (e) => { const k = e.target.dataset.k; if (!k) return; const v = parseFloat(e.target.value); if (usable(e.target, v)) { st[k] = v; draw(); } });
+  // Left empty or out of range: the estimate keeps the last usable number, and the box shows it again.
+  el.addEventListener("change", (e) => { const k = e.target.dataset.k; if (k && !usable(e.target, parseFloat(e.target.value))) e.target.value = st[k]; });
   draw();
 }
 
@@ -3509,7 +3546,11 @@ let reviewBy = null; // the open form: { who: account id, or null while not sign
 /** Someone else is signed in now: a review another account started leaves the screen, and waits for that account. */
 function reviewAccountChanged(was = null) {
   const id = S.user?.id;
-  if (was && id && $("#contactModal").open) { const f = $("#contactForm"); f.name.value = S.user.displayName || ""; f.email.value = S.user.email || ""; }
+  // A tour request or problem report another account started: its name, phone, message and consent go, also when they only signed out.
+  if (contactBy && contactBy !== id) {
+    for (const m of ["#contactModal", "#problemModal"]) { $(`${m} form`)?.reset(); if ($(m)?.open) $(m).close(); }
+    contactBy = null;
+  } else if ($("#contactModal").open || $("#problemModal")?.open) contactBy = id || null;
   if ($("#reportModal").open) $("#reportModal").close();
   if (!reviewBy || !$("#reviewModal").open || !id) return; // (signed out: they can sign in again and go on)
   if (!reviewBy.who) reviewBy.who = id; // written as a guest, posted by who signs in

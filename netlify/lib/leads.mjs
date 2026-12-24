@@ -9,7 +9,7 @@
 //   leads/index        newest first: [{ id, at, status, name, home, county, priority, suggestion, language }]
 //   leads/item/<id>    the full request, consent record, triage and the owner's notes
 //   leads/settings     { myCounties: [...] } counties the owner handles personally
-//   leads/ai-<day>     AI drafts made that day (cap)
+//   leads/drafts-<day> AI drafts made that day (cap)
 //
 // Retention: LEAD_RETENTION_DAYS (default 1,825 = 5 years, longer than the 4-year limitation period
 // for phone and text consent claims, so the consent record is still there if it is ever needed).
@@ -21,7 +21,8 @@
 
 import { tally, geminiTokens } from "./ai-usage.mjs";
 import { createHash } from "node:crypto";
-import { getJSON, setJSON, updateJSON, listKeys, del } from "./store.mjs";
+import { takePlace } from "./limits.mjs";
+import { getJSON, updateJSON, listKeys, del, flDay } from "./store.mjs";
 
 export const STATUSES = { new: "New", contacted: "Contacted", touring: "Touring scheduled", referred: "Referred", closed: "Closed", not_a_lead: "Not a lead / spam" };
 const MAX_INDEX = () => Number(process.env.LEAD_MAX) || 20000;
@@ -42,7 +43,9 @@ export function leadFromSubmission(body) {
   const page = clip(d.page, 500);
   const key = (page.match(/#\/home\/([\w-]{1,64})/) || [])[1] || null;
   const at = Date.parse(p.created_at) ? new Date(p.created_at).toISOString() : new Date().toISOString();
-  const id = clip(p.id, 40).replace(/[^\w-]/g, "") || createHash("sha256").update(`${email}|${phone}|${at}`).digest("hex").slice(0, 24);
+  // The page's own number for the request comes first: Netlify Forms and the backup (lead.mjs) then store it once, together.
+  const own = /^[0-9a-f]{32}$/.test(d.request_id || "") ? `r-${d.request_id}` : "";
+  const id = own || clip(p.id, 40).replace(/[^\w-]/g, "") || createHash("sha256").update(`${email}|${phone}|${at}`).digest("hex").slice(0, 24);
   return {
     id, at, status: "new", notes: "",
     name, email, phone,
@@ -164,15 +167,13 @@ export function aiPrompt(lead, listing) {
   ].join("\n");
 }
 
+const draftKey = () => `leads/drafts-${flDay()}`;
 export const aiDraftEnabled = () => Boolean(process.env.GEMINI_API_KEY);
 
 /** AI-written reply body (owner clicked "Draft with AI"). Throws with a plain message if unavailable. */
 export async function aiReply(lead, listing, agent = {}) {
   if (!aiDraftEnabled()) throw new Error("AI drafts need GEMINI_API_KEY in Netlify.");
-  const key = `leads/ai-${new Date().toISOString().slice(0, 10)}`;
-  const used = Number(await getJSON(key).catch(() => 0)) || 0;
-  if (used >= AI_DAILY_CAP()) throw new Error("Today's AI drafts are used up. Use the standard reply or try tomorrow.");
-  await updateJSON(key, (n) => (Number(n) || 0) + 1);
+  if (!(await takePlace(draftKey(), { total: AI_DAILY_CAP() }))) throw new Error("Today's AI drafts are used up. Use the standard reply or try tomorrow.");
   const body = {
     systemInstruction: { parts: [{ text: AI_INSTRUCTIONS }] },
     contents: [{ role: "user", parts: [{ text: aiPrompt(lead, listing) }] }],
@@ -201,7 +202,7 @@ export async function aiReply(lead, listing, agent = {}) {
   } finally { await use.save(); }
 }
 /** For the admin page: today's drafts. */
-export const draftStatus = async () => ({ enabled: aiDraftEnabled(), used: Number(await getJSON(`leads/ai-${new Date().toISOString().slice(0, 10)}`).catch(() => 0)) || 0, dailyLimit: AI_DAILY_CAP() });
+export const draftStatus = async () => ({ enabled: aiDraftEnabled(), used: (await getJSON(draftKey()).catch(() => null))?.total || 0, dailyLimit: AI_DAILY_CAP() });
 
 /* ---------------- storage ---------------- */
 
@@ -222,22 +223,26 @@ const indexRow = (l) => ({ id: l.id, at: l.at, status: l.status, name: l.name, h
 
 /** Stores a new lead (idempotent per submission id). `listing` is a listingSnapshot or null. */
 export async function saveLead(lead, listing) {
-  const existing = await getJSON(`leads/item/${lead.id}`);
-  if (existing) { await addToList(existing); return existing; } // (a first try may have stopped before the list was saved)
   const { myCounties } = await getLeadSettings();
-  const full = { ...lead, listing, triage: triage(lead, listing, myCounties) };
-  await setJSON(`leads/item/${lead.id}`, full);
-  await addToList(full);
+  // In one step, so the two ways in can't both be first. When Netlify Forms had it too, an email was sent after all.
+  const full = await updateJSON(`leads/item/${lead.id}`, (was) => {
+    if (!was) return { ...lead, listing, triage: triage(lead, listing, myCounties) };
+    if (was.via !== "backup" || lead.via === "backup") return undefined;
+    const { via, ...rest } = was;
+    return rest;
+  });
+  await addToList(full); // (a first try may have stopped before the list was saved)
   return full;
 }
 /** Puts leads on the owner's list, newest first. Past MAX_INDEX the oldest go for good, not just off the list. */
 async function addToList(...leads) {
   let cut = [];
   await updateJSON("leads/index", (now) => {
-    const have = new Set((now || []).map((r) => r.id)), add = leads.filter((l) => !have.has(l.id));
+    const have = new Map((now || []).map((r) => [r.id, r])), add = leads.filter((l) => !have.has(l.id));
+    const emailed = new Set(leads.filter((l) => l.via !== "backup" && have.get(l.id)?.via === "backup").map((l) => l.id));
     cut = [];
-    if (!add.length) return undefined;
-    const rows = [...add.map(indexRow), ...(now || [])].sort((a, b) => String(b.at).localeCompare(String(a.at)));
+    if (!add.length && !emailed.size) return undefined;
+    const rows = [...add.map(indexRow), ...(now || []).map((r) => (emailed.has(r.id) ? (({ via, ...x }) => x)(r) : r))].sort((a, b) => String(b.at).localeCompare(String(a.at)));
     cut = rows.slice(MAX_INDEX());
     return rows.slice(0, MAX_INDEX());
   });

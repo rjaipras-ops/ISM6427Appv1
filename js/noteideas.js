@@ -1,7 +1,7 @@
 // "Help the next buyer?": what each sentence of a private tour note is about, worked out on this device by the rules below (no
 // AI, nothing sent). Only a suggestion: the buyer sees the label, can change it, and picks what goes into the review form.
 // English and Spanish. About the home, the street and the price, never the people (BLOCKED in js/nlsearch.js).
-import { BLOCKED } from "./nlsearch.js";
+import { peopleOrSafety } from "./nlsearch.js";
 import { reviewFrom } from "./journal.js";
 
 export const NOTE = "note";
@@ -9,10 +9,7 @@ export const KINDS = { note: "Just a note", good: "Good point", odor: "Odor conc
   layout: "Layout concern", light: "Light concern", cost: "Cost concern", other: "Other concern" };
 
 const plain = (s) => String(s || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[’]/g, "'");
-// "The stairs are unsafe" is about the home; "it feels unsafe" and "an unsafe street" aren't.
-const DANGER = /\b(?:(?:un)?safe(?:ly|r|st)?|dangerous|peligros[oa]s?|insegur[oa]s?)\b/g, PLACE = /\b(?:neighbou?r\w*|area|street|community|block|zona|barrio|vecin\w*|calle|comunidad|crimen?|crime)\b/;
-const PART = /\b(?:stairs?|staircase|steps?|railings?|wiring|electric\w*|outlets?|deck|balcony|roof|ceiling|floors?|pool|driveway|dock|escaleras?|barandas?|barandilla|cables|electric\w*|enchufes?|balcon|techo|pisos?|piscina|muelle)\b/;
-export const aboutPeople = (s) => { const t = plain(s); return BLOCKED.test(PART.test(t) && !PLACE.test(t) ? t.replace(DANGER, " ") : t); };
+export const aboutPeople = (s) => peopleOrSafety(s);
 
 // Concerns, most telling first.
 const BAD = [

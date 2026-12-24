@@ -1,7 +1,7 @@
 // Talking while touring (js/clips.js, js/journal.js): nothing said is lost, and it goes to the right home, room and account.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { addSaid, saidFits, saidThere, noteParts, reviewFrom, NOTE_KEEP } from "../js/journal.js";
+import { addSaid, saidFits, noteParts, reviewFrom, NOTE_KEEP } from "../js/journal.js";
 import { clipSender } from "../js/clips.js";
 
 test("what's said goes under its room, and nothing already there is lost", () => {
@@ -27,6 +27,7 @@ function setup(clips, answers, me = "ann", gone = []) {
   const s = { clips, notes: [], problems: [], waits: [], me, calls: 0 };
   s.send = clipSender({
     list: async (who) => s.clips.filter((c) => c.who === who), drop: async (id) => { s.clips = s.clips.filter((c) => c.id !== id); },
+    hold: async (c) => { s.clips = s.clips.map((x) => (x.id === c.id ? c : x)); },
     toText: async () => { s.calls++; const a = answers.shift(); if (typeof a === "function") return a(s); if (a instanceof Error) throw a; return a; },
     wanted: (c) => (c.who !== s.me ? null : !gone.includes(c.home.id)),
     add: (c, t) => s.notes.push(`${c.home.id} ${t}`), changed: (c, p) => { if (p) s.problems.push(p); },
@@ -74,11 +75,12 @@ test("busy: waits as long as the service says, and the page can offer typing mea
 
 /* ---------- the third outside audit (Dec 24, 2026): a recording goes only once its words are kept ---------- */
 function notes(clips, start = "") { // like setup(), with a real note, storage that can be full, and the words kept with the clip
-  const s = { clips, note: start, safe: true, waits: [], heard: 0 };
+  const s = { clips, note: start, safe: true, waits: [], heard: 0, said: new Set() };
   s.send = clipSender({
     list: async () => [...s.clips].sort((a, b) => a.id - b.id), drop: async (id) => { s.clips = s.clips.filter((c) => c.id !== id); }, hold: async (c) => { s.clips = [...s.clips.filter((x) => x.id !== c.id), c]; },
     toText: async () => `${++s.heard} ` + "word ".repeat(100).trim(), wanted: () => true, changed: () => {}, wait: (f, ms) => { s.waits.push(ms); return 1; }, stop: () => {},
-    add: async (c, t) => { if (!(c.text && saidThere(s.note, t))) { if (!saidFits(s.note, t, c.room)) return "full"; s.note = addSaid(s.note, t, c.room); } return s.safe ? null : "unsaved"; },
+    said: (id) => s.said.has(id),
+    add: async (c, t) => { if (!s.said.has(c.id)) { if (!saidFits(s.note, t, c.room)) return "full"; s.note = addSaid(s.note, t, c.room); s.said.add(c.id); } return s.safe ? null : "unsaved"; },
   });
   return s;
 }
@@ -100,6 +102,6 @@ test("neither the browser nor the account could save the words: the clip keeps t
   s.safe = true; assert.equal(await s.send("ann"), true); // later, on the same page: not twice
   assert.equal(s.note.match(/1 word/g).length, 1); assert.equal(s.clips.length, 0);
   const again = notes([clip("1")]); again.safe = false; await again.send("ann");
-  again.note = ""; again.safe = true; // the page was closed: what was only in memory is gone
+  again.note = ""; again.said.clear(); again.safe = true; // the page was closed: what was only in memory is gone
   assert.equal(await again.send("ann"), true); assert.match(again.note, /1 word/); assert.equal(again.heard, 1);
 });

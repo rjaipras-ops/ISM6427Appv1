@@ -2,25 +2,16 @@
 // emails the owner and then calls submission-created.mjs). If that post fails, the page sends the same fields
 // here, and the request is stored for the owner's Admin > Leads tab, so no request is lost. Private, owner only;
 // logs never include the person's details. No IP address is stored (only hashed for the daily limit).
-import { createHash, randomUUID } from "node:crypto";
+import { randomUUID } from "node:crypto";
 import { leadFromSubmission, listingSnapshot, saveLead } from "../lib/leads.mjs";
 import { getListingDetail } from "../lib/detail.mjs";
-import { getJSON, setJSON } from "../lib/store.mjs";
+import { flDay } from "../lib/store.mjs";
+import { takePlace } from "../lib/limits.mjs";
 import { sameOrigin, json } from "../lib/auth.mjs";
 
 const AUTOMATED = /bot|crawl|spider|slurp|headless|lighthouse|curl|wget|python|scrap|itoured-site-check/i;
 const DAILY_LIMIT = 300, PER_VISITOR = 8;
-const day = () => new Date().toISOString().slice(0, 10);
-
-async function underLimit(visitor) {
-  const key = `leads/usage-${day()}`;
-  const u = (await getJSON(key).catch(() => null)) || { total: 0, by: {} };
-  const id = createHash("sha256").update(String(visitor || "unknown")).digest("hex").slice(0, 12);
-  if (u.total >= DAILY_LIMIT || (u.by[id] || 0) >= PER_VISITOR) return false;
-  u.total += 1; u.by[id] = (u.by[id] || 0) + 1;
-  await setJSON(key, u).catch(() => {});
-  return true;
-}
+const underLimit = (visitor) => takePlace(`leads/usage-${flDay()}`, { total: DAILY_LIMIT, each: PER_VISITOR, visitor });
 
 export default async (req, context) => {
   if (req.method !== "POST" || !req.headers.get("origin") || !sameOrigin(req)) return json({ error: "Forbidden" }, { status: 403 });

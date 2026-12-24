@@ -27,3 +27,9 @@ test("one failed read of the storage is an error to try again, and forgotten onc
   assert.equal((await A.sessionUser(req(cookie)))?.id, "g_1");
   assert.equal(await A.sessionUser(req("toured_session=a.b")), null); // a made-up one is nobody
 });
+test("two servers starting at the same moment, with no secret yet, end up with the same one", async () => {
+  const { del } = await import("../netlify/lib/store.mjs"); await del("auth/secret");
+  const [one, two] = await Promise.all([1, 2].map((n) => import(`../netlify/lib/auth.mjs?server=${n}`)));
+  const [a, b] = await Promise.all([one, two].map((s, i) => s.sessionCookie(req(), { id: `g_${i}`, displayName: "Ana B.", email: "a@b.c" })));
+  assert.equal((await two.sessionUser(req(a.split(";")[0])))?.id, "g_0"); assert.equal((await one.sessionUser(req(b.split(";")[0])))?.id, "g_1");
+});

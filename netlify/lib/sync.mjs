@@ -20,19 +20,19 @@ import { firstPageUrl, fetchPage } from "./spark.mjs";
 import { normalizeListing, capDirections, recordHomeKey } from "./normalize.mjs";
 import { INDEX_SCHEMA } from "./index-format.mjs";
 import { RemarksWriter } from "./remarks.mjs";
-import { getState, setState, getIndex, setIndex, getJSON, setJSON, updateJSON, del, flDay } from "./store.mjs";
+import { getState, setState, getIndex, setIndex, getJSON, setJSON, del, flDay } from "./store.mjs";
 import { toRow, INDEX_FIELDS, INDEX_FLAGS } from "./index-format.mjs";
 const NOPIN_BIT = 1 << INDEX_FLAGS.indexOf("NoPin"), HIDDEN_BIT = 1 << INDEX_FLAGS.indexOf("AddressHidden");
 import { warmParcels, fetchParcelNumber } from "./detail.mjs";
-import { saveHidden, syncHomes, WITHDRAWN_KEY } from "./visibility.mjs";
+import { saveHidden, syncHomes, noteOff, clearPages, OFF_KEY } from "./visibility.mjs";
 import { cleanLeads } from "./leads.mjs";
 import { isWrongPoint, CHECKS_KEY } from "./geocheck.mjs";
-import { purgePages, cityTag, homeTag } from "./purge.mjs";
+import { cityTag, homeTag } from "./purge.mjs";
 import { refreshOpenHouses, OPEN_EVERY_MS, OPEN_KEY } from "./openhouses.mjs";
 
 const OVERLAP_MS = 5 * 60 * 1000;
 const INDEX_STREET = INDEX_FIELDS.indexOf("StreetAddress");
-const INDEX_CITY = INDEX_FIELDS.indexOf("City"), OFF_KEEP_MS = 864e5;
+const INDEX_CITY = INDEX_FIELDS.indexOf("City");
 const INDEX_LAT = INDEX_FIELDS.indexOf("Latitude"), INDEX_LNG = INDEX_FIELDS.indexOf("Longitude");
 const RUN_MAX_MS = 32000;
 // A daily check that would remove more homes than this (the larger of the two) has to be confirmed home by home. Homes
@@ -77,6 +77,13 @@ async function removeListing(index, key, remarks) {
   return true;
 }
 
+/** Clears the pages that Netlify still has to clear; the ones it doesn't take are tried again a minute later. */
+async function clearNow() {
+  const n = await clearPages().catch((e) => { log("pages not cleared:", e.message); return -1; });
+  if (n > 0) log(`${n} page tag(s) cleared: a seller stopped showing the address or the listing`);
+  else if (n < 0) log("pages not cleared yet: trying again in a minute");
+}
+
 /** Runs (part of) a sync. Returns a summary of what happened. */
 export async function runSync({ budgetMs, force = false, reason = "scheduled" } = {}) {
   const cfg = idxConfig();
@@ -93,7 +100,10 @@ export async function runSync({ budgetMs, force = false, reason = "scheduled" } 
     await setIndex({});
     state = freshState(mode);
   }
-  if (!force && !isDue(state, cfg)) return { skipped: true, reason: "not due", state };
+  if (!force && !isDue(state, cfg)) {
+    if (state.purgeDue) await clearNow(); // Netlify didn't take it last time
+    return { skipped: true, reason: "not due", state };
+  }
   // Another run is still working (Netlify stops one after 30 s): two at once read the same pages twice and undo each
   // other's progress (seen live on Dec 23, 2026).
   // (A forced run waits too, except while the site shows sample listings.)
@@ -153,7 +163,9 @@ export async function runSync({ budgetMs, force = false, reason = "scheduled" } 
   const geoChecks = (await getJSON(CHECKS_KEY)) || {}; // MLS map points found to be wrong (geocheck.mjs)
   const remarks = new RemarksWriter(); // searchable descriptions (see remarks.mjs)
   const stats = { fetched: 0, upserted: 0, removed: 0, pages: 0 }, hiddenKeys = {};
-  const withheld = []; // [listing, city, not on the site at all any more]: the seller stopped showing the address, or the listing
+  // Pages made earlier must leave these out (visibility.mjs noteOff): `off` every listing that hid its address or left the
+  // site, `withheld` [listing, city] the ones whose seller asked for it, so Netlify's saved copies are cleared too.
+  const withheld = [], off = new Set();
   // Listings whose MLS map point was found to be wrong (idx-geocheck-scheduled.mjs) stay on the site without a map pin
   // (NoPin flag): found by searching the address, never on the map. The next sync with a fixed point clears it.
   for (const [key, row] of Object.entries(index)) {
@@ -194,7 +206,7 @@ export async function runSync({ budgetMs, force = false, reason = "scheduled" } 
         if (l && l.demo.StandardStatus === ACTIVE) {
           if (isWrongPoint(geoChecks, key, l.Latitude, l.Longitude)) l.NoPin = true;
           // The seller stopped showing the address: the county record saved for it would still give it away.
-          if (l.AddressHidden && index[key] && !((index[key][index[key].length - 1] || 0) & HIDDEN_BIT)) { withheld.push([key, index[key][INDEX_CITY], false]); await del(`parcel/${key}`); }
+          if (l.AddressHidden && index[key] && !((index[key][index[key].length - 1] || 0) & HIDDEN_BIT)) { withheld.push([key, index[key][INDEX_CITY]]); off.add(key); await del(`parcel/${key}`); }
           if (l.AddressHidden) hiddenKeys[key] = recordHomeKey(rec); // kept on the server only (visibility.mjs)
           index[key] = toRow(l);
           await remarks.set(key, searchText(rec));
@@ -202,8 +214,8 @@ export async function runSync({ budgetMs, force = false, reason = "scheduled" } 
           // Drop any cached detail so photos/price changes show on next open.
           if (phase === "delta") changed.push(key);
         } else {
-          if (index[key] && rec.InternetEntireListingDisplayYN === false) withheld.push([key, index[key][INDEX_CITY], true]);
-          if (await removeListing(index, key, remarks)) stats.removed++; // off-market (Pending/Closed/Withdrawn/…) or no longer displayable
+          if (index[key] && rec.InternetEntireListingDisplayYN === false) withheld.push([key, index[key][INDEX_CITY]]);
+          if (await removeListing(index, key, remarks)) { stats.removed++; off.add(key); } // off-market (Pending/Closed/Withdrawn/…) or no longer displayable
         }
       }
       // 25 at a time: one by one, a page of 200 changed listings took a whole 17-second run.
@@ -239,7 +251,7 @@ export async function runSync({ budgetMs, force = false, reason = "scheduled" } 
         const last = new Set(before && before.run !== state.runStartedAt && Array.isArray(before.keys) ? before.keys : []);
         const sure = many(gone.length) ? gone.filter((key) => last.has(key)) : gone, unsure = gone.length - sure.length;
         const remove = many(unsure) || !many(gone.length) ? sure : gone;
-        for (const key of remove) if (await removeListing(index, key, remarks)) stats.removed++;
+        for (const key of remove) if (await removeListing(index, key, remarks)) { stats.removed++; off.add(key); }
         if (remove.length < gone.length) {
           error = `The daily check would remove ${unsure} of ${keys.length} homes; checking again before removing ${sure.length ? "those" : "any"}`;
           log(error);
@@ -285,6 +297,13 @@ export async function runSync({ budgetMs, force = false, reason = "scheduled" } 
   if (await takenOver()) return giveWay();
   state.version = Math.max(state.version || 0, (latest.version || 0) > baseVersion ? latest.version + 1 : 0); // (a home taken out meanwhile: detail.mjs purge)
   try { await remarks.flush(); } catch (e) { log("description index write failed:", e.message); }
+  // First of all, so no page can go on showing them. Without that note nothing is saved, and the next run does it all again.
+  let notes;
+  try { notes = off.size ? await noteOff([...off], withheld.flatMap(([key, city]) => [homeTag(key), cityTag(city)])) : await getJSON(OFF_KEY).catch(() => ({ purge: { "?": 0 } })); } catch (e) {
+    log("nothing saved, the listings that left the site couldn't be noted:", e.message);
+    return { ok: false, finished: false, state: latest };
+  }
+  state.purgeDue = Object.keys(notes?.purge || {}).length > 0;
   await setIndex(index);
   // Which tour reviews may be shown: whenever a listing changed, or it's time to ask the MLS about one again.
   if (stats.upserted || stats.removed || !state.homesAt || (state.homesDue && state.homesDue <= Date.now())) {
@@ -294,20 +313,14 @@ export async function runSync({ budgetMs, force = false, reason = "scheduled" } 
       state.homesAt = new Date().toISOString();
     } catch (e) { log("reviews' homes not updated:", e.message); state.homesAt = null; } // the next run tries again
   }
-  // Pages made before a seller stopped showing the address or the listing: not again from the saved cities (seo-cities.mjs),
-  // and not from the CDN's copies (nearby homes carry the tag as well).
-  if (withheld.length) {
-    const now = Date.now(), off = withheld.filter((x) => x[2]).map(([key]) => [key, now]);
-    if (off.length) await updateJSON(WITHDRAWN_KEY, (was) => Object.fromEntries([...Object.entries(was || {}).filter(([, at]) => now - at < OFF_KEEP_MS), ...off])).catch((e) => log("withdrawn listings not noted:", e.message));
-    await purgePages(withheld.flatMap(([key, city]) => [homeTag(key), cityTag(city)]));
-    log(`${withheld.length} listing(s) no longer show their address or themselves: their pages were cleared`);
-  }
   // Once a day: tour requests past the retention period.
   if (state.leadsCleaned !== flDay() && hardDeadline - Date.now() > 3000) {
     try { const n = await cleanLeads(); state.leadsCleaned = flDay(); if (n) log(`${n} tour request(s) past the retention period removed`); } catch (e) { log("tour requests not cleaned:", e.message); }
   }
   await setState(state);
   if (finished && phase === "reconcile") await del("reconcile-keys").catch(() => {}); // only now that the state says it's done
+  // Netlify's saved copies of the pages go last: what is made from now on is right.
+  if (state.purgeDue) await clearNow();
   // Spare time: look up public records that were too slow to load on request.
   const warmed = await warmParcels(deadline).catch(() => 0);
   if (warmed) log(`public records cached for ${warmed} queued listing(s)`);

@@ -56,10 +56,10 @@ const list = (v) => (Array.isArray(v) ? v.join(", ") : typeof v === "string" ? v
 const monthlyFee = (fee, freq) => {
   const f = Number(fee);
   if (!Number.isFinite(f) || f <= 0) return 0;
-  if (/annual|year/i.test(freq || "")) return Math.round(f / 12);
-  if (/quarter/i.test(freq || "")) return Math.round(f / 3);
-  if (/semi/i.test(freq || "")) return Math.round(f / 6);
-  return Math.round(f);
+  // ("Semi-Annually" has "annual" in it: the longer words first.)
+  const w = String(freq || "").toLowerCase(), months = /one[- ]?time|once/.test(w) ? 0 : /(?:semi|bi)[- ]?(?:annual|year)/.test(w) ? 6 : /annual|year/.test(w) ? 12 : /quarter/.test(w) ? 3
+    : /bi[- ]?month/.test(w) ? 2 : /semi[- ]?month/.test(w) ? 0.5 : /bi[- ]?week/.test(w) ? 12 / 26 : /week/.test(w) ? 12 / 52 : /dai|day/.test(w) ? 12 / 365 : /semi/.test(w) ? 6 : 1;
+  return months ? Math.round(f / months) : 0; // (paid once: not a monthly fee)
 };
 const daysSince = (iso) => (iso ? Math.max(0, Math.floor((Date.now() - new Date(iso).getTime()) / 864e5)) : null);
 const titleCase = (s) => String(s || "").toLowerCase().replace(/\b([a-z])/g, (m) => m.toUpperCase());

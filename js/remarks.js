@@ -13,13 +13,53 @@ const NO_FEE = /\bno\s+(\w+\s+){0,2}(joining|initiation|equity|membership|entran
 // The ones that make the price a poor guide to the cost (club communities): left out of "below area".
 const BIG_FEE = /\b(joining|initiation|equity|entrance)\s+(fee|fees|deposit)\b|\bmandatory (club |golf |social )?membership\b|\bequity membership\b/i;
 
-/** Sentences of the description that mention a fee due at purchase: [{ text, amount }]. */
+// "$500 per month", "$12,000/yr", "$1,015 MONTHLY": how many months one payment covers (null: nothing about a period follows).
+const EVERY = /^\s*(?:\/|\(?\s*(?:per|a|each|every|paid|billed|due)\s+)?\s*(semi[- ]?annual(?:ly)?|bi[- ]?annual(?:ly)?|annual(?:ly)?|year(?:ly)?|yr|annum|quarter(?:ly)?|qtr|mo(?:nth(?:ly)?|ntly)?|month(?:s)?)\b/i;
+const months = (w) => (/^(?:semi|bi)/i.test(w) ? 6 : /^(?:annu|y)/i.test(w) ? 12 : /^q/i.test(w) ? 3 : 1);
+const perHowMany = (after) => { const m = String(after).match(EVERY); return m ? { months: months(m[1]), length: m[0].length } : null; };
+// An amount that is something else: the HOA fee, the price, a credit...
+const OTHER_MONEY = /\b(?:hoa|h\.o\.a\.?|maintenance|dues|pric(?:e|ed)|asking|listed|reduced|tax(?:es)?|credit|rent|rents|rented|value[d]?|deposit)\b[^$]{0,24}$/i;
+const feeKind = (w) => (/transfer/i.test(w) ? "transfer" : /capital/i.test(w) ? "capital" : "club"); // "joining", "initiation" and "equity" fees are the club's
+
+/**
+ * The fees due at purchase that the description mentions: [{ text, amount }] (text: the sentence). A fee said twice counts
+ * once, different fees each count, one paid every month or year isn't due at purchase, and `amount` is null when it isn't
+ * given or two different ones are.
+ */
 export function upfrontFees(text) {
-  // Sentences that give an amount first ("$125,000 Joining Fee due at closing").
-  const hits = sentences(text).filter((s) => FEE.test(s) && !NO_FEE.test(s)).map((s) => ({ text: s.slice(0, 260), amount: money(s) }));
-  // When one gives an amount, the others are usually the same fee described again ("mandatory membership community").
-  const priced = hits.filter((h) => h.amount);
-  return priced.length ? priced.slice(0, 2) : hits.slice(0, 1);
+  const found = [];
+  for (const s of sentences(text)) {
+    if (!FEE.test(s) || NO_FEE.test(s)) continue;
+    const terms = [...s.matchAll(new RegExp(FEE.source, "gi"))].map((m) => ({ from: m.index, to: m.index + m[0].length, name: m[0].toLowerCase().replace(/^mandatory /, "").replace(/ (?:fee|deposit|contribution|assessment)s?$/, "") }));
+    const sums = [...s.matchAll(/\$\s?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?\s?(?:k|m)?\b/gi)].map((m) => {
+      const to = m.index + m[0].length, every = perHowMany(s.slice(to));
+      return { from: m.index, to: to + (every?.length || 0), amount: money(m[0]), every, other: OTHER_MONEY.test(s.slice(0, m.index).split(/ and |;|, /i).pop()) };
+    });
+    // Each amount belongs to the fee it stands next to.
+    const pairs = terms.flatMap((t) => sums.map((x) => ({ t, x, gap: x.from >= t.to ? s.slice(t.to, x.from) : s.slice(x.to, t.from) }))).sort((a, b) => a.gap.length - b.gap.length);
+    for (const { t, x, gap } of pairs) {
+      if (t.x || x.t || gap.length > 120) continue;
+      if (x.every || x.other) { // an HOA fee or yearly dues: only this fee's when nothing else stands between them
+        if (x.every && !/\b(?:and|plus|hoa|maintenance|dues)\b|[;,]/i.test(gap) && gap.split(/\s+/).length <= 5) { t.x = x; x.t = t; }
+        continue;
+      }
+      t.x = x; x.t = t;
+    }
+    for (const t of terms) {
+      if (t.x?.every) continue;
+      if (/\b(?:annual|yearly|monthly|quarterly)(?: \w+)? $/i.test(s.slice(0, t.from))) continue;
+      found.push({ text: s.slice(0, 260), amount: t.x?.amount ?? null, kind: feeKind(t.name), name: t.name });
+    }
+  }
+  const out = [];
+  for (const f of found) {
+    const same = out.filter((x) => x.kind === f.kind);
+    if (!f.amount) { if (!found.some((x) => x.kind === f.kind && x.amount) && !same.length) out.push(f); continue; } // the same fee described again
+    if (same.some((x) => x.amount === f.amount)) continue;
+    const again = same.find((x) => x.name === f.name); // one fee, two amounts (by membership type, or changed): not known which
+    if (again) again.amount = null; else if (!same.some((x) => x.amount === null)) out.push(f);
+  }
+  return out.slice(0, 3).map(({ text: t, amount }) => ({ text: t, amount }));
 }
 /** A club joining / initiation / equity fee or mandatory membership (index flag demo.UpfrontFee). */
 export const hasBigUpfrontFee = (text) => sentences(text).some((s) => BIG_FEE.test(s) && !NO_FEE.test(s));
@@ -27,7 +67,7 @@ export const hasBigUpfrontFee = (text) => sentences(text).some((s) => BIG_FEE.te
 // Lot rent: a manufactured home in a rented-lot park, or a home on leased land (land lease condos and houses).
 const LOT = /\b(lot|space|site|park|land|ground)\s+(rent|rental|lease)s?\b|\bland[- ]lease\b|\bleased land\b/i;
 const NO_LOT = /\bno\s+(monthly\s+)?(lot|space|land|ground)\s+(rent|lease)\b|\bnot a land[- ]?lease\b|\bno land[- ]lease\b|\b(you |buyer |owner )?owns? (the |your )?(land|lot)\b|\bland (is )?(included|owned)\b|\bresident[- ]owned\b|\bfee simple\b/i;
-/** Lot rent or a land lease the description mentions: { amount|null, text } or null. */
+/** Lot rent or a land lease the description mentions: { amount (a month) or null, text } or null. */
 export function lotRent(text) {
   const t = String(text || "");
   if (!LOT.test(t) || NO_LOT.test(t)) return null;
@@ -38,10 +78,13 @@ export function lotRent(text) {
   const at = s.search(LOT);
   if (!/\bcredit|\bmonths? (of )?(free )?(lot|land|space)/i.test(s)) {
     let best = 41;
-    for (const m of s.matchAll(/\$\s?(\d{1,2},\d{3}|\d{3,4})(?:\.\d\d)?\b|\b(\d{1,2},\d{3})(?:\.\d\d)?\b/g)) {
+    for (const m of s.matchAll(/\$\s?(\d{1,2},\d{3}|\d{3,5})(?:\.\d\d)?\b|\b(\d{1,2},\d{3})(?:\.\d\d)?\b/g)) {
       const dist = m.index < at ? at - (m.index + m[0].length) : m.index - at - 8;
-      const v = Number((m[1] || m[2]).replace(/,/g, ""));
-      if (dist < best && v >= 100 && v <= 5000) { best = dist; amount = v; }
+      // A month's share of a yearly, half-yearly or quarterly rent: "$900 per quarter", "Annual land lease is $3,600".
+      const before = s.slice(0, m.index).match(/\b(semi[- ]?annual|annual|yearly|quarterly|monthly)\b[^$.;]{0,40}$/i);
+      const every = perHowMany(s.slice(m.index + m[0].length))?.months ?? (before ? months(before[1]) : 1);
+      const v = Math.round(Number((m[1] || m[2]).replace(/,/g, "")) / every);
+      if (dist < best && v >= (every > 1 ? 10 : 100) && v <= 5000) { best = dist; amount = v; }
     }
   }
   return { amount, text: s.slice(0, 260) };

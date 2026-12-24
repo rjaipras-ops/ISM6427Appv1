@@ -13,15 +13,17 @@
 //                   only homes with reviews. off = the seller said no; gone = since when it isn't on the site;
 //                   guess = the MLS hasn't been asked about it yet; maybe = the same building, unit not known.
 //   hidden-homes    { [listing id]: home key or null } listings whose address may not be shown. Never sent to browsers.
+//   off-pages       { homes: { [listing id]: until }, purge: { [tag]: since } } listings that left the site or hid their address
+//                   lately, and the pages Netlify still has to clear from its saved copies.
 // The sync (sync.mjs) keeps both up to date.
 
 import { getJSON, setJSON, updateJSON, readIndex, getState } from "./store.mjs";
 import { INDEX_FIELDS, INDEX_FLAGS } from "./index-format.mjs";
 import { homeKey, reviewHomeKey, unitUnknown } from "../../js/homekey.js";
 import { fetchStatuses } from "./spark.mjs";
+import { purgePages } from "./purge.mjs";
 
-export const HOMES_KEY = "reviews/homes", HIDDEN_KEY = "hidden-homes";
-export const WITHDRAWN_KEY = "withdrawn-homes"; // { listing id: when } the seller stopped showing the listing at all, kept a day (sync.mjs)
+export const HOMES_KEY = "reviews/homes", HIDDEN_KEY = "hidden-homes", OFF_KEY = "off-pages";
 const COL = Object.fromEntries(INDEX_FIELDS.map((f, i) => [f, i])), FLAGS = INDEX_FIELDS.length;
 const OFF = 1 << INDEX_FLAGS.indexOf("CommentsOff"), HIDDEN = 1 << INDEX_FLAGS.indexOf("AddressHidden");
 const ASK_EVERY = 3600e3, ASK_AGAIN = 10 * 60e3; // under contract: asked every hour; after a failed answer: 10 minutes
@@ -150,8 +152,35 @@ function settle(homes, asked, answers, now) {
   }
 }
 
-/** Listings that a page worked out earlier may not show any more: the address was hidden since, or the whole listing. */
-export const heldFromPages = async () => { const [a, b] = await Promise.all([getJSON(HIDDEN_KEY), getJSON(WITHDRAWN_KEY)]); return new Set([...Object.keys(a || {}), ...Object.keys(b || {})]); };
+/* ---------- pages worked out from an earlier copy of the listings ---------- */
+// A page can be made from listings read a moment, or (the saved cities) hours, before one of them was taken off the site or
+// hid its address. Every such listing is noted here BEFORE the new listings file is saved, and a page asks last of all,
+// right before it's sent. `until` is a little after the note, so it also covers whoever reads the old file while the new
+// one is being saved. From listings read later than that, the page shows a home that came back.
+const OFF_KEEP = 6 * 3600e3; // longer than the saved cities are used (seo-cities.mjs)
+const OFF_SLACK = 2 * 60e3, PURGE_FOR = 12 * 3600e3; // no copy lives longer than this (functions/seo-city.mjs, seo-listing.mjs)
+/** Notes listings that pages may not show any more, and which copies Netlify has to clear. Throws when it can't be saved. */
+export const noteOff = (ids, tags = []) => updateJSON(OFF_KEY, (was) => {
+  const now = Date.now(), keep = (o, ms) => Object.entries(o || {}).filter(([, at]) => now - at < ms);
+  return { homes: Object.fromEntries([...keep(was?.homes, OFF_KEEP), ...ids.map((id) => [id, now + OFF_SLACK])]), purge: Object.fromEntries([...keep(was?.purge, PURGE_FOR), ...tags.map((t) => [t, now])]) };
+});
+/** The listings a page made from listings read at `from` (ms) may not show. */
+export async function heldFromPages(from = 0) {
+  const [hidden, off] = await Promise.all([getJSON(HIDDEN_KEY), getJSON(OFF_KEY)]);
+  return new Set([...Object.keys(hidden || {}), ...Object.entries(off?.homes || {}).filter(([, until]) => until >= from).map(([id]) => id)]);
+}
+/** Has Netlify clear the copies that are still waiting for it. How many tags; 0 = none waiting, -1 = it didn't take them (they stay noted). */
+export async function clearPages() {
+  const due = Object.entries((await getJSON(OFF_KEY))?.purge || {}).filter(([, at]) => Date.now() - at < PURGE_FOR);
+  if (!due.length) return 0;
+  if ((await purgePages(due.map(([t]) => t))) === false) return -1;
+  await updateJSON(OFF_KEY, (was) => { // (one noted again meanwhile stays)
+    const purge = { ...was?.purge };
+    for (const [t, at] of due) if (purge[t] === at) delete purge[t];
+    return { ...was, purge };
+  });
+  return due.length;
+}
 
 /** Part of every sync run: which listings hide their address (`newHidden`: home keys seen in this run). */
 export async function saveHidden(index, newHidden = {}) {

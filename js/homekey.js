@@ -24,7 +24,8 @@ const MARKED = /^(?:#|(?:unit|apt|apartment|ste|suite|bldg|building|ph|penthouse
 
 /** The street line with its unit, also when the unit comes after a comma ("100 Ocean Dr, Bldg 2, Unit 4B, Miami") or first. */
 export function streetLine(text) {
-  const seg = String(text || "").split(",").map((x) => x.trim());
+  // ("Bldg #2", "Building No. 2": the building's number, not a unit)
+  const seg = String(text || "").replace(/\b(bldg|building)\b\.?\s*(?:#|no\.?(?=\s*\d))\s*/gi, "$1 ").split(",").map((x) => x.trim());
   if (MARKED.test(seg[0]) && /^\d/.test(seg[1] || "")) seg.splice(0, 2, `${seg[1]} ${seg[0]}`);
   let line = seg[0];
   for (const x of seg.slice(1)) { if (MARKED.test(x)) line += ` ${x}`; else if (BARE.test(x)) line += ` #${x}`; else break; }

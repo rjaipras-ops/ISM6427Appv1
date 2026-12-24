@@ -77,15 +77,16 @@ test("cities are worked out ahead and saved: a page reads one small file, and ol
   const { refreshCities } = await import("../netlify/lib/seo-cities.mjs"), { getJSON, setJSON, updateJSON } = await import("../netlify/lib/store.mjs");
   const page = (await import("../netlify/functions/seo-city.mjs")).default, get = async (u) => (await page(new Request(`https://itoured.com${u}`))).text();
   await refreshCities();
-  const head = await getJSON("cities/index"); assert.ok(head.cities.some((c) => c.slug === "stuart"));
-  const n = (await Promise.all(Array.from({ length: 64 }, async (_, i) => [i, await getJSON(`cities/${i}`)]))).find(([, s]) => s.cities.stuart)[0];
+  const slot = async () => (await getJSON("cities/now")).slot, at = await slot();
+  const head = await getJSON(`cities/${at}/index`); assert.ok(head.cities.some((c) => c.slug === "stuart"));
+  const n = (await Promise.all(Array.from({ length: 64 }, async (_, i) => [i, await getJSON(`cities/${at}/${i}`)]))).find(([, s]) => s.cities.stuart)[0];
   // What's saved is what's shown (no working out again)...
-  await updateJSON(`cities/${n}`, (s) => { s.cities.stuart.stats.median = 123456; return s; });
+  await updateJSON(`cities/${at}/${n}`, (s) => { s.cities.stuart.stats.median = 123456; return s; });
   assert.match(await get("/fl/stuart"), /\$123,456/);
   // ...unless it's too old (the schedule stopped) or missing: worked out again, and saved for the next page.
-  await updateJSON(`cities/${n}`, (s) => ({ ...s, at: s.at - 4 * 3600e3 }));
+  await updateJSON("cities/now", (s) => ({ ...s, at: s.at - 4 * 3600e3 }));
   assert.doesNotMatch(await get("/fl/stuart"), /\$123,456/);
-  assert.ok(Date.now() - (await getJSON(`cities/${n}`)).at < 60e3);
-  await setJSON(`cities/${n}`, null); assert.match(await get("/fl/stuart"), /Stuart, FL homes for sale/);
+  assert.ok(Date.now() - (await getJSON("cities/now")).at < 60e3); assert.notEqual(await slot(), at); // (in the other place)
+  await setJSON(`cities/${await slot()}/${n}`, null); assert.match(await get("/fl/stuart"), /Stuart, FL homes for sale/);
   const { config } = await import("../netlify/functions/cities-scheduled.mjs"); assert.equal(config.schedule, "37 */3 * * *");
 });

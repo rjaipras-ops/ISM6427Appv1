@@ -27,7 +27,8 @@ export function hoaOdd(l) {
 export const hoaUnknown = (l) => Boolean(l?.demo?.HoaMissing) || hoaOdd(l);
 
 export function monthlyCost(l, opts = {}) {
-  const { down, rate, years } = { ...PAY_DEFAULTS, ...Object.fromEntries(Object.entries(opts).filter(([, v]) => v != null)) };
+  const { down, rate, years: y } = { ...PAY_DEFAULTS, ...Object.fromEntries(Object.entries(opts).filter(([, v]) => v != null)) };
+  const years = y > 0 ? y : PAY_DEFAULTS.years; // (a loan of 0 years has no monthly payment)
   const d = l.demo || {};
   const price = Number(l.ListPrice) || 0;
   const loan = price * (1 - down / 100);

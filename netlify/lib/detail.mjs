@@ -10,7 +10,7 @@ import { getJSON, setJSON, updateJSON, del, readIndex } from "./store.mjs";
 import { lookupParcel } from "./parcels.mjs";
 import { INDEX_FIELDS, INDEX_FLAGS } from "./index-format.mjs";
 import { savedChecks, isWrongPoint } from "./geocheck.mjs";
-import { HIDDEN_KEY, addressHiddenIn } from "./visibility.mjs";
+import { HIDDEN_KEY, addressHiddenIn, noteOff } from "./visibility.mjs";
 import { addressOf } from "../../js/place.js";
 
 const withTimeout = (p, ms) => Promise.race([p, new Promise((_, rej) => setTimeout(() => rej(new Error("timeout")), ms))]);
@@ -92,6 +92,8 @@ export async function fetchRemarks(key, modified, { deadline = Date.now() + 2200
 
 /** Removes a listing that is no longer active/displayable from the index right away. */
 async function purge(key) {
+  if (!(await readIndex())[key]) return;
+  try { await noteOff([key]); } catch { return; } // pages made earlier must leave it out first (the sync takes it out otherwise)
   // (A sync may be saving at the same moment: only this home is taken out, whatever else changed.)
   let left = null;
   await updateJSON("index", (index) => {
@@ -113,7 +115,8 @@ const QUEUE = "parcel-queue";
 // Bump when the parcel matcher improves, so earlier results (matches included) are redone once.
 // 3: uses the MLS parcel number (exact condo unit), so earlier wrong-unit matches are corrected.
 // 4: Monroe short parcel numbers, unit check, Indian River ".0" (redoes the Nov 25 results).
-const MATCH_VERSION = 4;
+// 5: buildings, condos with no unit given, and the street of an MLS parcel number (Dec 24).
+export const MATCH_VERSION = 5;
 
 async function listingFromIndex(key, { fetchDetail = true } = {}) {
   const row = (await readIndex())[key];
@@ -121,7 +124,7 @@ async function listingFromIndex(key, { fetchDetail = true } = {}) {
   const o = Object.fromEntries(INDEX_FIELDS.map((f, i) => [f, row[i]]));
   const flags = Number(row[INDEX_FIELDS.length]) || 0;
   const base = { ListingKey: key, StreetAddress: o.StreetAddress, UnitNumber: null, ParcelNumber: null, PostalCode: o.PostalCode,
-    Longitude: o.Longitude, Latitude: o.Latitude, County: o.County, ListPrice: o.ListPrice, AddressHidden: !!(flags & (1 << INDEX_FLAGS.indexOf("AddressHidden"))) };
+    Longitude: o.Longitude, Latitude: o.Latitude, County: o.County, ListPrice: o.ListPrice, PropertyType: o.PropertyType, AddressHidden: !!(flags & (1 << INDEX_FLAGS.indexOf("AddressHidden"))) };
   // The unit and the MLS parcel number come from the full listing (cached when its page opens).
   // (The scheduled sync uses only what's cached, so it never waits on the MLS.)
   try {
@@ -131,9 +134,13 @@ async function listingFromIndex(key, { fetchDetail = true } = {}) {
   return base;
 }
 
+// Owner name stays off MLS listings (BeachesMLS rule 20.3.8) unless explicitly allowed. Asked when a record is saved and
+// again when it's given out, so turning it off also covers the ones saved while it was on.
+const showOwner = () => process.env.IDX_SHOW_OWNER === "true";
+const given = ({ status, parcel }) => ({ status, parcel: parcel && !showOwner() ? { ...parcel, Owner: null } : parcel });
+
 async function lookupAndCache(listing, ms) {
-  // Owner name stays off MLS listings (BeachesMLS rule 20.3.8) unless explicitly allowed.
-  const includeOwner = process.env.IDX_SHOW_OWNER === "true";
+  const includeOwner = showOwner();
   const r = await withTimeout(lookupParcel(listing, { includeOwner }), ms);
   const entry = { at: new Date().toISOString(), v: MATCH_VERSION, status: r.status, parcel: r.parcel };
   await setJSON(`parcel/${listing.ListingKey}`, entry);
@@ -160,12 +167,12 @@ export async function getParcel(key) {
   if (hidden) { if (cached) await del(`parcel/${key}`); return { status: "no_match", parcel: null }; }
   // Keep matches; retry failures made by an older matcher or more than a week ago.
   const fresh = cached && cached.v === MATCH_VERSION && (cached.status === "matched" || Date.now() - Date.parse(cached.at) < 7 * 864e5);
-  if (fresh) return { status: cached.status, parcel: cached.parcel };
+  if (fresh) return given(cached);
   const listing = await listingFromIndex(key);
   if (!listing) return { status: "gone", parcel: null };
   if (listing.AddressHidden) return { status: "no_match", parcel: null };
   try {
-    return await lookupAndCache(listing, 8000);
+    return given(await lookupAndCache(listing, 8000));
   } catch {
     // Too slow right now: queue it for the next scheduled sync run.
     await updateJSON(QUEUE, (q) => ((q || []).includes(key) ? undefined : [...(q || []), key].slice(-500)));

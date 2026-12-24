@@ -83,8 +83,6 @@ function withSaid(note, text, room) {
 export const addSaid = (note, text, room = "") => withSaid(note, text, room).slice(0, NOTE_KEEP);
 /** Is there room for all of it? */
 export const saidFits = (note, text, room = "") => withSaid(note, text, room).length <= NOTE_KEEP;
-/** Is it in the note already? */
-export const saidThere = (note, text) => String(note || "").includes(saidText(text));
 
 /** A note as separate sentences, to pick the ones to share. Each one says its room ("Kitchen: Old oven."). */
 export function noteParts(note) {

@@ -2,8 +2,8 @@
 // Talking while walking through a home: js/livetour.js, with the recordings waiting in js/clips.js.
 // Loaded only when someone opens one of them (js/app.js), so it never slows the first page down.
 // The notes are private: js/store.js keeps them in this browser and on the account; rules in js/journal.js.
-import { DECISIONS, PASS_REASONS, NOTE_KEEP, MAX_COMPARE, joinNotes, noteParts, voiceWanted, addSaid, saidFits, saidThere } from "./journal.js";
-import { recType, openMic, clipsOf, keepClip, dropClip, clipSender, oneTab, CLIP_MS } from "./clips.js";
+import { DECISIONS, PASS_REASONS, NOTE_KEEP, MAX_COMPARE, joinNotes, noteParts, voiceWanted, addSaid, saidFits } from "./journal.js";
+import { recType, openMic, clipsOf, keepClip, dropClip, clipSender, oneTab, claimClip, saidAlready, markSaid, CLIP_MS } from "./clips.js";
 import { KINDS, NOTE, suggest, aboutPeople, shareReview } from "./noteideas.js";
 import { setupLive } from "./livetour.js";
 import { sameHome } from "./homekey.js";
@@ -237,9 +237,10 @@ export function setup(app) {
       const text = await store.voiceToText(blob, job.ms);
       if (!stillWanted(job)) return say("idle");
       app.step("voiceNote");
+      const id = job.id ||= `${job.at}-${Math.random().toString(36).slice(2, 8)}`;
       const { here, kept } = await addWords(job, text, base);
       if (kept) { // the words wait on this phone, like those of a clip
-        await keepClip({ id: `${job.at}-${Math.random().toString(36).slice(2, 8)}`, who: job.who, home: { id: home.id, address: home.address }, room: "", at: job.at, ms: job.ms, type: blob.type, data: null, text, why: kept });
+        await keepClip({ id, who: job.who, home: { id: home.id, address: home.address }, room: "", at: job.at, ms: job.ms, type: blob.type, data: null, text, why: kept });
         say("idle");
         if (kept === "unsaved") writeDown(job.who);
         else if (!here) toast("Your note for this home is full. What you said is waiting there.");
@@ -256,10 +257,10 @@ export function setup(app) {
 
   /** Puts what someone said into the home's notes. `here`: in the open window, otherwise straight into My tours. `kept`: null
    *  once the words are saved for good, or "full" (no room: nothing was added) or "unsaved" (only on this page so far). */
-  async function addWords({ who, home, room = "", text: before }, text, base) {
+  async function addWords({ id, who, home, room = "" }, text, base) {
     const here = cur?.home.id === home.id && cur.who === who, box = here ? form.elements.note : null, t = store.getTour(home.id, who) || base;
     const note = here ? box.value : t.note;
-    if (!(before && saidThere(note, text))) { // (tried before, and only the saving was missing)
+    if (!saidAlready(id)) { // (tried before, and only the saving was missing)
       if (!saidFits(note, text, room)) return { here, kept: "full" };
       if (here) {
         box.value = addSaid(note, text, room);
@@ -268,15 +269,18 @@ export function setup(app) {
         $("#tourRemove").hidden = false;
         box.scrollTop = box.scrollHeight;
       } else { store.putTour({ ...t, note: addSaid(note, text, room), said: true }, who); store.syncTours(); app.changed(home.id); }
+      markSaid(id, store.tourSafe(home.id, who));
     }
     if (!store.tourSafe(home.id, who)) await store.syncTours();
-    return { here, kept: store.tourSafe(home.id, who) ? null : "unsaved" };
+    const safe = store.tourSafe(home.id, who);
+    if (safe) markSaid(id, true);
+    return { here, kept: safe ? null : "unsaved" };
   }
 
   /* ---------- touring now: talk as you walk ---------- */
   let held = []; // clips of the home whose notes are open that are written down, but not in the notes: there's no room
   const writeDown = clipSender({
-    list: clipsOf, drop: dropClip, hold: keepClip, toText: (blob, ms) => store.voiceToText(blob, ms), alone: oneTab,
+    list: clipsOf, drop: dropClip, hold: keepClip, toText: (blob, ms) => store.voiceToText(blob, ms), alone: oneTab, claim: claimClip, said: saidAlready,
     wanted: (c) => (c.who !== S.user?.id || c.who !== store.accountId() ? null : !store.tourGoneSince(c.home.id, c.at, c.who)),
     add: async (c, text) => { if (!c.text) app.step("voiceNote"); return (await addWords(c, text, { ...c.home, toured: localDay(c.at), decision: null, rating: null, why: [], note: "" })).kept; },
     changed: (c, problem) => { if (live.home()) live.refresh(problem, Boolean(problem)); else if (problem && cur?.home.id === c.home.id) say("idle", problem, true); showLeft(); },
