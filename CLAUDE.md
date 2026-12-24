@@ -55,7 +55,28 @@ Our own audit (Dec 24, on 77bcc54); tests/audit4.test.mjs, tests/session-storage
   "mínimo 3 habitaciones", "construida después de 2010", "sin restricciones de alquiler". "Up to 3 beds" says it can only ask for a minimum.
 - Voice clips are kept on the phone again after an iPhone closed the page's storage in the background. sw.js keeps only the home page, not every
   listing page visited (toured-shell-v11).
-After the deploy: AI test set on a day it hasn't run yet.
+The 24 findings of the fourth outside audit (Codex, Dec 24, on 77bcc54); tests/audit5.test.mjs, tests/audit5-pages.test.mjs:
+- Hidden addresses and listings taken off: every listing that hides its address or leaves the site is noted in off-pages (visibility.mjs noteOff) BEFORE
+  the new listings file is saved; city and listing pages check it last of all, right before they're sent. Pages Netlify didn't clear (429) stay noted and are asked again
+  a minute later, also when nothing changed (clearPages). Replaces withdrawn-homes.
+- Saved cities: two places in turn, cities/<a|b>/..., and cities/now says which is complete (written last). One server works them out while others wait
+  (cities/lease). Three starting together: 65 saves, was about 195.
+- An open page gives up saved details when a newer listings file says something else (store.js detailsOutdated).
+- "Bldg #2"/"Building #2" (js/homekey.js). County records: the building must match, a condo with no unit is never matched to one, an MLS parcel number on another
+  street isn't believed (parcels.mjs; MATCH_VERSION 5 looks them all up again). Owner names go from saved records too when IDX_SHOW_OWNER is off.
+- Costs: each closing fee with its own amount, once, yearly ones left out; half-yearly, quarterly and yearly HOA and lot rent by the month; the calculator starts at the
+  search's down payment and never shows "Infinity"; the median of an even number of homes. INDEX_SCHEMA stays 11 (few homes; rows are corrected as listings
+  update).
+- An open tour request or problem report is emptied and closed when someone else signs in, or on sign-out. One request is one lead (hidden request_id field,
+  used by Netlify Forms and the backup). Daily limits for requests and AI drafts are taken in one step (limits.mjs takePlace).
+- Voice notes are tracked by clip number, not by their words; two tabs, a failed delete or signing out midway never sends or adds a clip twice; Groq's minute and
+  hour go on over midnight.
+- One rule for who lives there and safety, for notes, reviews and searches (js/nlsearch.js peopleOrSafety): robberies, break-ins, "mostly white" are caught; "a safe in
+  the closet", "safety lock", "unsafe wiring in the pool area" aren't.
+- Searches: "sin subastas", "pies cuadrados", "HOA > $300" (says it can only set a maximum), "land between 32000 and 34000", "sin vecinos arriba". Found on the way:
+  "no condos" showed only condos; "sin apartamentos" meant no HOA.
+- Email alerts (still off) search with the page's own fields. Recent searches stay open for the keyboard. Box hints in Spanish.
+After the deploy: open one city page right away (the saved cities are in a new place, so the first page works them out). AI test set on a day it hasn't run yet.
 
 Not a site change (already active, no deploy needed): the daily site check on GitHub
 (.github/workflows/site-check.yml) runs the smoke test against itoured.com at 11:23 UTC, opens or updates a

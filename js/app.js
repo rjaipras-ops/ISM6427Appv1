@@ -2753,8 +2753,10 @@ function idxAttributionHTML(l, { compact = false } = {}) {
 /** Puts a home's full details on it, keeping what the site itself added for the filters (sale date, open houses, flood
     zone, parks and roads): without those an opened home dropped out of the search it was found with (Dec 23, 2026). */
 function addDetails(l, extra) {
-  const had = l.demo || {};
-  Object.assign(l, extra.fields, { Parcel: l.AddressHidden || extra.fields?.AddressHidden ? null : extra.parcel ?? l.Parcel });
+  const had = l.demo || {}, keep = {};
+  // Older than the listings file (the server had a saved copy): what's in the file counts.
+  if (store.detailsOutdated(extra.fields, l)) for (const k of ["ListPrice", "ModificationTimestamp", "AddressHidden", "CommentsOff", ...(l.AddressHidden ? ["StreetAddress", "UnparsedAddress", "UnitNumber"] : [])]) keep[k] = l[k];
+  Object.assign(l, extra.fields, keep, { Parcel: l.AddressHidden || extra.fields?.AddressHidden ? null : extra.parcel ?? l.Parcel });
   if (extra.fields?.demo) l.demo = { ...had, ...extra.fields.demo, ...(had.FloodZoneFema ? { FloodZone: had.FloodZone, FloodZoneFema: had.FloodZoneFema } : {}) };
 }
 
