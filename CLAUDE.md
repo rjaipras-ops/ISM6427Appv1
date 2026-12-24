@@ -43,6 +43,16 @@ own phone before a batch goes live.
 
 ## Pending for the next deploy
 
+Nothing yet.
+
+Not a site change (already active, no deploy needed): the daily site check on GitHub
+(.github/workflows/site-check.yml) runs the smoke test against itoured.com at 11:23 UTC, opens or updates a
+"Site check failed" issue (mentioning the owner) when anything fails and closes it when the site passes again.
+
+Held back by the owner (Dec 10): the rental income filter (reported rent and gross yield; must now use index schema 12, since 11 is the description costs),
+commit 7569754, pending the owner's IDX research. See knowledge/idx-compliance-expert/open-questions.md.
+
+(Last deploy, Dec 24 2026, second:
 - City pages open at once on a fresh server copy (found right after the Dec 24 deploy: 12 s for the first one, and each time costs compute). The cities are
   worked out every 3 hours (netlify/functions/cities-scheduled.mjs) and saved small as cities/<0-63>; same content on all 902 pages. When timing server
   pages, start a fresh process each time: a warm one hid this before the deploy.
@@ -59,15 +69,7 @@ own phone before a batch goes live.
   - Searches: "Miami, FL" with filters is the city itself; > and <; "sin piscina"; 2.5 baths is 3 (the MLS counts a half bath as one); "$33,000" isn't a ZIP.
   - Open-house pages count only those still to come; the dot on Saved goes out when a price is back where it was; tests run on Windows.
   After the deploy: run the AI test set, and look for "[purge]" warnings in the function logs (only there when an address was hidden).
-
-Not a site change (already active, no deploy needed): the daily site check on GitHub
-(.github/workflows/site-check.yml) runs the smoke test against itoured.com at 11:23 UTC, opens or updates a
-"Site check failed" issue (mentioning the owner) when anything fails and closes it when the site passes again.
-
-Held back by the owner (Dec 10): the rental income filter (reported rent and gross yield; must now use index schema 12, since 11 is the description costs),
-commit 7569754, pending the owner's IDX research. See knowledge/idx-compliance-expert/open-questions.md.
-
-(Last deploy, Dec 24 2026:
+Before that, Dec 24 2026:
 - Saving fixed for when Netlify's storage answers something else than 412 to a refused save (owner's screenshot, Dec 23: Admin > Site
   health > Storage said "Couldn't save health"): netlify/lib/store.mjs setIf goes by the service's own status code
   (tests/storage-service.test.mjs).
@@ -281,6 +283,7 @@ Deploy log (billing period from Dec 12, 2026):
 - Dec 23 2026, fourth (X on pop-ups, My tours with voice notes, the 12 code audit fixes)
 - Dec 23 2026, fifth (second code audit: accounts kept apart, one review display rule, units, safer sync and saves, storage check)
 - Dec 24 2026 (Touring now voice notes, less AI use, storage save fix, city, filter and Spanish pages, smaller files, news on saved homes, email alerts off)
+- Dec 24 2026, second (city pages fast on a cold server, the 16 findings of the third code audit)
 
 Previous period (to Dec 11): Nov 25, Nov 26, Nov 27, Dec 3 (x2), Dec 9 (x2), Dec 10 (x3), Dec 11 (x2).
 
