@@ -22,9 +22,9 @@ import { INDEX_FIELDS, INDEX_FLAGS } from "./index-format.mjs";
 
 export const siteUrl = () => (process.env.URL || "https://toured.netlify.app").replace(/\/+$/, "");
 
-const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-const money = (n) => "$" + Math.round(Number(n) || 0).toLocaleString("en-US");
-const slugify = (s) => String(s || "").toLowerCase().normalize("NFKD").replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 90);
+export const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+export const money = (n) => "$" + Math.round(Number(n) || 0).toLocaleString("en-US");
+export const slugify = (s) => String(s || "").toLowerCase().normalize("NFKD").replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 90);
 
 /** Rebuilds a listing from its compact index row. */
 export function rowToListing(key, row) {
@@ -85,7 +85,7 @@ async function activeHomes() {
 }
 // The tapped answers of a quick review: "Compared with the photos: Worse · Worth touring: Maybe · Road noise".
 const tapsHtml = (r) => { const t = [...tapAnswers(r).map(([q, v]) => `${q}: ${v}`), ...(r.tags || [])]; return t.length ? `<p>${t.map(esc).join(" · ")}</p>` : ""; };
-const avgRating = (rows) => rows.reduce((a, r) => a + (r.ratings?.overall || 0), 0) / rows.length;
+export const avgRating = (rows) => rows.reduce((a, r) => a + (r.ratings?.overall || 0), 0) / rows.length;
 const TOUR_TYPE = { open_house: "open house", private_showing: "private showing", builder_tour: "builder tour" };
 
 // Homes "for sale" under $10,000 are almost always rentals entered as sales (the app hides them too).
@@ -294,27 +294,21 @@ export async function renderSitemap() {
 export async function renderSitemapPart(n) {
   const base = siteUrl();
   const all = await listingUrls();
+  const { cityUrls } = await import("./seo-cities.mjs"); // (that file uses this one)
   const part = all.slice((n - 1) * PER_FILE, n * PER_FILE);
   if (n > 1 && !part.length) return null;
   const head = n === 1 ? [`<url><loc>${base}/</loc><changefreq>daily</changefreq></url>`,
     ...["/about", "/how-it-works", "/faq"].map((u) => `<url><loc>${base}${u}</loc><changefreq>monthly</changefreq></url>`),
-    `<url><loc>${base}/fl</loc><changefreq>daily</changefreq></url>`,
-    ...(await cityList()).map((c) => `<url><loc>${base}/fl/${c.slug}</loc><changefreq>daily</changefreq></url>`),
+    ...(await cityUrls()).map((u) => `<url><loc>${base}${u}</loc><changefreq>daily</changefreq></url>`),
     ...(await reviewPageUrls()).map((u) => `<url><loc>${base}${u}</loc><changefreq>weekly</changefreq></url>`),
     `<url><loc>${base}/privacy.html</loc><changefreq>monthly</changefreq></url>`,
     `<url><loc>${base}/terms.html</loc><changefreq>monthly</changefreq></url>`] : [];
   return urlset([...head, ...part]);
 }
 
-/* ---------------- City pages: /fl and /fl/<city> ---------------- */
-const MIN_CITY_LISTINGS = 15;
-const CITY_PAGE_LISTINGS = 120;
-// Shown first on /fl and linked from the homepage.
-export const FEATURED_CITIES = ["Miami", "Fort Lauderdale", "Boca Raton", "West Palm Beach", "Hollywood", "Miami Beach", "Coral Springs",
-  "Pembroke Pines", "Delray Beach", "Boynton Beach", "Pompano Beach", "Jupiter", "Port St. Lucie", "Hialeah", "Homestead"];
-
+/* ---------------- Homes by city, for the city pages (seo-cities.mjs) ---------------- */
 let cityMemo = null;
-async function cityGroups() {
+export async function cityGroups() {
   const tag = await indexTag();
   if (cityMemo?.tag === tag) return cityMemo.groups;
   const groups = new Map();
@@ -332,24 +326,21 @@ async function cityGroups() {
   cityMemo = { tag, groups };
   return groups;
 }
-export async function cityList() {
-  return [...(await cityGroups()).values()].filter((g) => g.listings.length >= MIN_CITY_LISTINGS)
-    .map(({ slug, name, county, listings }) => ({ slug, name, county, count: listings.length }))
-    .sort((a, b) => b.count - a.count);
-}
-
 const ORG_LD = { "@type": "Organization", "@id": "https://itoured.com/#organization", name: "iToured", url: "https://itoured.com/" };
-function contentPage({ path, title, desc, h1, body, ld, mls = true, noindex = false }) {
+/** `alternates` { en, es }: the same page in the other language (hreflang, and a link in the header). */
+export function contentPage({ path, title, desc, h1, body, ld, mls = true, noindex = false, lang = "en", alternates = null }) {
+  const S = lang === "es", home = S ? "/?lang=es" : "/", cities = S ? "/es/fl" : "/fl";
   const base = siteUrl();
   const year = new Date().getFullYear();
   return `<!doctype html>
-<html lang="en">
+<html lang="${lang}">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>${esc(title)}</title>
   <meta name="description" content="${esc(desc)}">
   <link rel="canonical" href="${base}${path}">
+  ${alternates ? `<link rel="alternate" hreflang="en" href="${base}${alternates.en}"><link rel="alternate" hreflang="es" href="${base}${alternates.es}"><link rel="alternate" hreflang="x-default" href="${base}${alternates.en}">` : ""}
   ${noindex ? '<meta name="robots" content="noindex">' : ""}
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="iToured">
@@ -367,78 +358,18 @@ function contentPage({ path, title, desc, h1, body, ld, mls = true, noindex = fa
   <script type="application/ld+json">${JSON.stringify({ "@context": "https://schema.org", "@graph": [ORG_LD, ...ld] }).replace(/</g, "\\u003c")}</script>
 </head>
 <body>
-  <header class="legal-head"><a href="/"><img src="/assets/brand/toured-icon.svg" width="28" height="28" alt="">iToured</a><span class="legal-firm">LoKation Real Estate</span>
-    <nav class="legal-nav" aria-label="Site"><a href="/">Search homes</a><a href="/about">About</a><a href="/how-it-works">How it works</a><a href="/faq">FAQ</a><a href="/fl">Cities</a></nav></header>
+  <header class="legal-head"><a href="${home}"><img src="/assets/brand/toured-icon.svg" width="28" height="28" alt="">iToured</a><span class="legal-firm">LoKation Real Estate</span>
+    <nav class="legal-nav" aria-label="${S ? "Sitio" : "Site"}">${S ? `<a href="${home}">Buscar casas</a><a href="${cities}">Ciudades</a>` : `<a href="/">Search homes</a><a href="/about">About</a><a href="/how-it-works">How it works</a><a href="/faq">FAQ</a><a href="/fl">Cities</a>`}${alternates ? (S ? `<a href="${alternates.en}" hreflang="en" lang="en">English</a>` : `<a href="${alternates.es}" hreflang="es" lang="es">Español</a>`) : ""}</nav></header>
   <main class="wide">
     <h1>${esc(h1)}</h1>
 ${body}
     ${mls ? `<p class="idx-note"><img src="/assets/beachesmls-logo.jpg" alt="BeachesMLS" height="22"> All listings featuring the BMLS logo are provided by BeachesMLS, Inc. This information is not verified for authenticity or accuracy and is not guaranteed. Copyright ©${year} BeachesMLS, Inc. Displayed by Rajesh Jaiprashad, LoKation Real Estate.</p>` : ""}
-    <footer>iToured (itoured.com) is operated by Rajesh Jaiprashad, Florida real estate sales associate, license SL3403530, LoKation Real Estate. · <a href="/">Search homes</a> · <a href="/about">About</a> · <a href="/how-it-works">How it works</a> · <a href="/faq">FAQ</a> · <a href="/fl">Cities</a> · <a href="/privacy.html">Privacy</a> · <a href="/terms.html">Terms</a></footer>
+    ${S ? `<footer>iToured (itoured.com) es operado por Rajesh Jaiprashad, asociado de ventas de bienes raíces de Florida, licencia SL3403530, LoKation Real Estate. · <a href="${home}">Buscar casas</a> · <a href="${cities}">Ciudades</a> · <a href="/privacy.html">Privacidad (en inglés)</a> · <a href="/terms.html">Términos (en inglés)</a></footer>` : `<footer>iToured (itoured.com) is operated by Rajesh Jaiprashad, Florida real estate sales associate, license SL3403530, LoKation Real Estate. · <a href="/">Search homes</a> · <a href="/about">About</a> · <a href="/how-it-works">How it works</a> · <a href="/faq">FAQ</a> · <a href="/fl">Cities</a> · <a href="/privacy.html">Privacy</a> · <a href="/terms.html">Terms</a></footer>`}
   </main>
   <script type="module" src="/js/adtags-page.js"></script>
 </body>
 </html>
 `;
-}
-
-/** /fl — every city with homes for sale. */
-export async function renderCityIndex() {
-  const cities = await cityList();
-  const total = cities.reduce((a, c) => a + c.count, 0);
-  const bySlug = new Map(cities.map((c) => [c.slug, c]));
-  const featured = FEATURED_CITIES.map((n) => bySlug.get(slugify(n))).filter(Boolean);
-  const byCounty = new Map();
-  for (const c of cities) (byCounty.get(c.county || "Other") || byCounty.set(c.county || "Other", []).get(c.county || "Other")).push(c);
-  const order = ["Miami-Dade", "Broward", "Palm Beach"];
-  const counties = [...byCounty.keys()].sort((a, b) => ((order.indexOf(a) + 1) || 99) - ((order.indexOf(b) + 1) || 99) || byCounty.get(b).length - byCounty.get(a).length);
-  const li = (c) => `<li><a href="/fl/${c.slug}">${esc(c.name)}</a> <span class="muted">${c.count.toLocaleString("en-US")} homes</span></li>`;
-  const body = `    <p class="lede">iToured lists ${total.toLocaleString("en-US")} homes for sale across South Florida and shows reviews from buyers who toured them in person. Choose a city to see its homes and any tour reviews.</p>
-    ${featured.length ? `<h2>Popular South Florida cities</h2><ul class="city-list">${featured.map(li).join("")}</ul>` : ""}
-    ${counties.map((k) => `<h2>${esc(k)}${k === "Other" ? "" : " County"}</h2><ul class="city-list">${byCounty.get(k).sort((a, b) => a.name.localeCompare(b.name)).map(li).join("")}</ul>`).join("\n    ")}
-    <p class="cta"><a class="cta-btn" href="/">Search all homes</a></p>`;
-  return contentPage({ path: "/fl", title: "South Florida homes for sale by city, with tour reviews | iToured",
-    desc: `Browse ${total.toLocaleString("en-US")} South Florida homes for sale by city on iToured (itoured.com), with reviews from buyers who toured them in person.`,
-    h1: "South Florida homes for sale by city", body,
-    ld: [{ "@type": "CollectionPage", name: "South Florida homes for sale by city", url: siteUrl() + "/fl" }] });
-}
-
-/** /fl/<city> — homes for sale in one city, reviewed homes first. Returns null for unknown cities. */
-export async function renderCityPage(slug) {
-  const g = (await cityGroups()).get(slug);
-  if (!g || g.listings.length < MIN_CITY_LISTINGS) return null;
-  const pr = await publishedReviews();
-  const rv = (l) => reviewsForListing(l, pr);
-  const ls = g.listings;
-  const prices = ls.map((l) => l.ListPrice).sort((a, b) => a - b);
-  const median = prices[Math.floor(prices.length / 2)];
-  const reviewed = ls.filter((l) => rv(l).length);
-  const newest = ls.filter((l) => !rv(l).length)
-    .sort((a, b) => String(b.ModificationTimestamp || "").localeCompare(String(a.ModificationTimestamp || ""))).slice(0, CITY_PAGE_LISTINGS);
-  const types = {};
-  for (const l of ls) types[l.PropertyType || "Home"] = (types[l.PropertyType || "Home"] || 0) + 1;
-  const typeText = Object.entries(types).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([t, c]) => `${c.toLocaleString("en-US")} ${t.toLowerCase()}`).join(", ");
-  const where = `${g.name}, FL`;
-  const row = (l) => {
-    const rvs = rv(l).length ? rv(l) : null;
-    return `<li><a href="${esc(listingPath(l))}">${esc(l.StreetAddress)}</a> · <b>${money(l.ListPrice)}</b> · ${l.BedroomsTotal != null ? `${l.BedroomsTotal} bd, ${l.BathroomsTotalInteger ?? "n/a"} ba` : "beds/baths n/a"}${l.LivingArea ? `, ${Number(l.LivingArea).toLocaleString("en-US")} sq ft` : ""}${l.PropertyType ? ` · ${esc(l.PropertyType)}` : ""}${rvs ? ` · <b>★ ${avgRating(rvs).toFixed(1)}</b> (${rvs.length} tour review${rvs.length > 1 ? "s" : ""})` : ""}<br><small class="muted">Listing courtesy of ${esc(l.ListOfficeName || "the listing brokerage")}</small></li>`;
-  };
-  const body = `    <p class="lede">There are ${ls.length.toLocaleString("en-US")} homes for sale in ${esc(where)}${g.county ? ` (${esc(g.county)} County)` : ""} on iToured, priced from ${money(prices[0])} to ${money(prices[prices.length - 1])} with a median asking price of ${money(median)}${typeText ? `: ${esc(typeText)}` : ""}.</p>
-    <p>iToured (itoured.com) shows what listing photos can't: reviews from buyers who walked through the home in person. ${reviewed.length ? `${reviewed.length} ${esc(g.name)} home${reviewed.length > 1 ? "s have" : " has"} tour reviews so far.` : `No ${esc(g.name)} homes have tour reviews yet. If you've toured one, <a href="/how-it-works">post the first review</a>.`}</p>
-    ${reviewed.length ? `<h2>${esc(g.name)} homes with tour reviews</h2><ul class="home-list">${reviewed.map(row).join("")}</ul>` : ""}
-    <h2>${reviewed.length ? "More" : "Newest"} homes for sale in ${esc(g.name)}</h2>
-    <ul class="home-list">${newest.map(row).join("")}</ul>
-    ${ls.length > reviewed.length + newest.length ? `<p class="muted">Showing ${(reviewed.length + newest.length).toLocaleString("en-US")} of ${ls.length.toLocaleString("en-US")} homes.</p>` : ""}
-    <p class="cta"><a class="cta-btn" href="/?q=${encodeURIComponent(g.name)}">Search all ${esc(g.name)} homes on the map</a></p>
-    <p><a href="/fl">Other South Florida cities</a> · <a href="/about">About iToured</a> · <a href="/faq">FAQ</a></p>`;
-  return contentPage({ path: `/fl/${slug}`, title: `${g.name}, FL homes for sale with tour reviews | iToured`,
-    desc: `${ls.length.toLocaleString("en-US")} homes for sale in ${where}, median asking price ${money(median)}. Read reviews from buyers who toured them in person on iToured.`,
-    h1: `${where} homes for sale and tour reviews`, body,
-    ld: [{ "@type": "CollectionPage", name: `Homes for sale in ${where}`, url: `${siteUrl()}/fl/${slug}`,
-      about: { "@type": "City", name: g.name, containedInPlace: { "@type": "State", name: "Florida" } } },
-      { "@type": "BreadcrumbList", itemListElement: [
-        { "@type": "ListItem", position: 1, name: "iToured", item: siteUrl() + "/" },
-        { "@type": "ListItem", position: 2, name: "Cities", item: siteUrl() + "/fl" },
-        { "@type": "ListItem", position: 3, name: g.name, item: `${siteUrl()}/fl/${slug}` }] }] });
 }
 
 /* ---------------- Permanent review pages: /reviews/<home> ----------------

@@ -65,7 +65,7 @@ const TYPES = { ".html": "text/html; charset=utf-8", ".txt": "text/plain; charse
 const BLOCKED = /^\/(netlify|scripts|node_modules|\.idx-cache|\.env|\.git)(\/|$)/;
 
 const routes = [
-  [/^\/api\/idx\/(listings(-v2)?|starter)$/, listings],
+  [/^\/api\/idx\/(listings(-v[23])?|starter)$/, listings],
   [/^\/api\/idx\/listing\/([\w-]+)$/, listing, (m) => ({ key: m[1] })],
   [/^\/api\/idx\/parcel\/([\w-]+)$/, parcel, (m) => ({ key: m[1] })],
   [/^\/api\/idx\/sync-status$/, status],
@@ -74,7 +74,7 @@ const routes = [
   [/^\/api\/property\/lookup$/, propertyLookup],
   [/^\/api\/property\/history$/, propertyHistory],
   [/^\/homes\/.+$/, seoListing],
-  [/^\/fl(\/.*)?$/, seoCity],
+  [/^(\/es)?\/fl(\/.*)?$/, seoCity],
   [/^\/reviews\/.+$/, seoReviews],
   [/^\/sitemap\.xml$/, sitemap],
   [/^\/sitemaps\/\d+\.xml$/, sitemapPart],

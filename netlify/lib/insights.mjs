@@ -4,7 +4,7 @@
 // and each day is one small summary document (insights/YYYY-MM-DD).
 // Counts are approximate: two visitors saving at the same instant can overwrite one tick.
 
-import { getJSON, setJSON } from "./store.mjs";
+import { getJSON, setJSON, flDay } from "./store.mjs";
 import { BLOCKED } from "../../js/nlsearch.js";
 
 const KEEP_DAYS = 120;
@@ -25,7 +25,7 @@ const bump = (table, key, n = 1) => {
   if (!(key in table) && Object.keys(table).length >= MAX_KEYS) return;
   table[key] = (table[key] || 0) + n;
 };
-const day = (d = new Date()) => d.toISOString().slice(0, 10);
+const day = flDay; // Florida days, like the rest of Admin (AI use, visits)
 const TABLES = ["typed", "places", "counties", "prices", "payments", "beds", "baths", "types", "features", "keywords", "listings", "viewCities", "unmet", "how"];
 // What read a typed search: as a place or address, the site's own phrase search, the AI, an answer it gave before, or none.
 const HOW = ["text", "phrase", "ai", "known", "failed"];
@@ -88,7 +88,7 @@ export async function summary(days = 30) {
   const out = { ...empty(), days, byDay: [] };
   const ideas = {};
   const docs = await Promise.all(Array.from({ length: days }, (_, i) => {
-    const d = day(new Date(Date.now() - i * 864e5));
+    const d = day(-i);
     return getJSON(`insights/${d}`).then((x) => [d, x]).catch(() => [d, null]);
   }));
   for (const [d, x] of docs) {

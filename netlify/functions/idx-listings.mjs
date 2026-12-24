@@ -1,13 +1,15 @@
 // GET /api/idx/listings — compact index of every active listing (map, cards, filters).
 // Gzip-compressed, with an ETag so browsers re-download only after a sync changes it.
-// GET /api/idx/listings-v2 — the same, about 22% smaller (what the site loads): columns that repeat a few values
+// GET /api/idx/listings-v2 — the same, about 22% smaller (pages opened before v3 load it): columns that repeat a few values
 // (city, ZIP, office name, home type...) are sent once in `dicts` and the rows hold their numbers, and it is
 // brotli-compressed when the browser accepts it. /api/idx/listings stays as it is for older pages and the record check.
+// GET /api/idx/listings-v3 — what the site loads now: v2 by column, about a quarter smaller again (lib/feed-cols.mjs).
 import { gzipSync, brotliCompressSync, constants as Z } from "node:zlib";
 import { getIndex, getState } from "../lib/store.mjs";
 import { runSync } from "../lib/sync.mjs";
 import { idxConfig } from "../lib/config.mjs";
 import { INDEX_FIELDS, INDEX_FLAGS } from "../lib/index-format.mjs";
+import { colsEncode } from "../lib/feed-cols.mjs";
 import { searchRemarks, searchRemarksAny } from "../lib/remarks.mjs";
 import { savedOpenHouses } from "../lib/openhouses.mjs";
 import { mortgageRate } from "../lib/rates.mjs";
@@ -142,7 +144,7 @@ export default async (req) => {
   const accept = req.headers.get("accept-encoding") || "";
   const gzipOk = /\bgzip\b/.test(accept), brOk = /\bbr\b/.test(accept);
   const url = new URL(req.url);
-  const v2 = url.pathname.endsWith("-v2"), starter = url.pathname.endsWith("/starter");
+  const v = url.pathname.match(/-(v[23])$/)?.[1], starter = url.pathname.endsWith("/starter");
   const headers = { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-cache", ETag: etag,
     // Netlify's CDN keeps a copy for a few minutes, so most visitors never start this function.
     "Netlify-CDN-Cache-Control": "public, durable, s-maxage=300, stale-while-revalidate=600", Vary: "Accept-Encoding" };
@@ -180,21 +182,22 @@ export default async (req) => {
     return new Response(brOk ? brotliCompressSync(body) : gzipOk ? gzipSync(body) : body,
       { headers: { ...headers, ...(brOk ? { "Content-Encoding": "br" } : gzipOk ? { "Content-Encoding": "gzip" } : {}) } });
   }
-  if (v2) {
-    if (!m.v2) {
-      const body = Buffer.from(JSON.stringify({ ...m.head, openHouses: m.openHouses, ...dictEncode(m.head.fields, m.rows) }));
-      m.v2 = { json: body };
+  if (v) {
+    if (!m[v]) {
+      const { dicts, rows } = dictEncode(m.head.fields, m.rows);
+      m[v] = { json: Buffer.from(JSON.stringify({ ...m.head, openHouses: m.openHouses, dicts, ...(v === "v3" ? colsEncode(m.head.fields, rows) : { rows }) })) };
     }
+    const b = m[v];
     if (brOk) {
-      m.v2.br ||= brotliCompressSync(m.v2.json, { params: { [Z.BROTLI_PARAM_QUALITY]: 5, [Z.BROTLI_PARAM_SIZE_HINT]: m.v2.json.length } });
-      return new Response(stream(m.v2.br), { headers: { ...headers, "Content-Encoding": "br" } });
+      b.br ||= brotliCompressSync(b.json, { params: { [Z.BROTLI_PARAM_QUALITY]: 5, [Z.BROTLI_PARAM_SIZE_HINT]: b.json.length } });
+      return new Response(stream(b.br), { headers: { ...headers, "Content-Encoding": "br" } });
     }
-    if (gzipOk) { m.v2.gz ||= gzipSync(m.v2.json); return new Response(stream(m.v2.gz), { headers: { ...headers, "Content-Encoding": "gzip" } }); }
-    return new Response(stream(m.v2.json), { headers });
+    if (gzipOk) { b.gz ||= gzipSync(b.json); return new Response(stream(b.gz), { headers: { ...headers, "Content-Encoding": "gzip" } }); }
+    return new Response(stream(b.json), { headers });
   }
   if (!m.v1) m.v1 = { json: Buffer.from(JSON.stringify({ ...m.head, rows: m.rows })) };
   if (gzipOk) { m.v1.gz ||= gzipSync(m.v1.json); return new Response(stream(m.v1.gz), { headers: { ...headers, "Content-Encoding": "gzip" } }); }
   return new Response(stream(m.v1.json), { headers });
 };
 
-export const config = { path: ["/api/idx/listings", "/api/idx/listings-v2", "/api/idx/starter"] };
+export const config = { path: ["/api/idx/listings", "/api/idx/listings-v2", "/api/idx/listings-v3", "/api/idx/starter"] };

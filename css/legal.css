@@ -23,6 +23,12 @@ footer a { white-space: nowrap; }
 main.wide { max-width: 900px; }
 .city-list { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 4px 20px; }
 .city-list li { margin: 0; }
+.facts { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 14px 20px; margin: 22px 0 10px; }
+.facts div { display: flex; flex-direction: column-reverse; justify-content: flex-end; }
+.facts dt { color: #5b6b75; font-size: 14px; line-height: 1.35; } .facts dd { margin: 0; font-size: 23px; font-weight: 700; }
+@media (min-width: 700px) { .facts { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+.cta-top { margin: 18px 0 14px; }
+.tag { display: inline-block; font-size: 14px; font-weight: 600; color: #0b6e63; }
 .home-list { list-style: none; padding: 0; }
 .home-list li { padding: 10px 0; border-bottom: 1px solid #e6eaed; margin: 0; }
 .idx-note { font-size: 12px; color: #5b6b75; margin-top: 32px; }

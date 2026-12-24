@@ -1,4 +1,4 @@
-// Turns the compact listings file (/api/idx/listings-v2, /api/idx/starter) into listing objects. Used by the page
+// Turns the compact listings file (/api/idx/listings-v3, -v2, /api/idx/starter) into listing objects. Used by the page
 // (js/store.js) and by the server when it applies an ad link's filters (netlify/functions/idx-listings.mjs), so both
 // start from exactly the same homes.
 import { checkLot } from "./lotsize.js";
@@ -35,7 +35,35 @@ function rowDecoder(fields, flags, fi) {
   return new Function("r", `return { ${top.join(", ")}${top.length ? ", " : ""}demo: { ${demo.join(", ")} } };`);
 }
 
+/** listings-v3 (netlify/lib/feed-cols.mjs): the file by column, back into rows. */
+export function colsToRows({ cols, enc = {} }) {
+  const p2 = (n) => (n < 10 ? "0" + n : "" + n), out = cols.slice();
+  const day = new Map(); // (the date part of an ID, worked out once a day)
+  const idText = (sec, micros) => {
+    const d = Math.floor(sec / 86400), t = sec - d * 86400;
+    let s = day.get(d);
+    if (!s) day.set(d, (s = new Date(d * 864e5).toISOString().slice(0, 10).replace(/-/g, "")));
+    return s + p2(Math.floor(t / 3600)) + p2(Math.floor(t / 60) % 60) + p2(t % 60) + String(micros).padStart(6, "0") + "000000";
+  };
+  let secs = [];
+  for (const [k, [how, a, b]] of Object.entries(enc).sort((x, y) => (y[1][0] === "id") - (x[1][0] === "id"))) {
+    const c = cols[k];
+    if (how === "id") { let t = 0; secs = c.s.map((d) => (t += d)); out[k] = secs.map((s, i) => idText(s, c.u[i])); }
+    else if (how === "photo") {
+      const parts = b.map((x) => x.split("#"));
+      out[k] = c.k.map((n, i) => (n < 0 ? null : parts[n][0] + idText(secs[i] + c.s[i], c.u[i]) + parts[n][1]));
+    } else if (how === "same") out[k] = c.map((v, i) => (v === -1 ? cols[a][i] : v));
+    else if (how === "given") {
+      const first = new Map(), by = cols[a];
+      out[k] = c.map((v, i) => { if (!first.has(by[i])) first.set(by[i], v); return v === -1 ? first.get(by[i]) : v; });
+    } else if (how === "min") out[k] = c.map((v) => (v == null ? null : new Date((v + a) * 6e4).toISOString().slice(0, 19) + "Z"));
+  }
+  const n = out.length;
+  return Array.from({ length: n ? out[n - 1].length : 0 }, (_, i) => { const r = new Array(n); for (let j = 0; j < n; j++) r[j] = out[j][i]; return r; });
+}
+
 export function decodeIndex(data) {
+  if (data.cols) data.rows = colsToRows(data);
   // listings-v2: repeated text (city, office, home type...) comes once in `dicts`; the rows hold its position.
   if (data.dicts) for (const [k, vals] of Object.entries(data.dicts)) {
     const c = Number(k);

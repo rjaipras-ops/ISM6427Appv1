@@ -863,9 +863,9 @@ export async function loadSolar(listingId) {
 // Returning visitors: the last listings file is kept in the browser (Cache Storage) and shown at once while the
 // current one is checked. Only used while it is under 6 hours old; the page shows its "Updated" time.
 // index.html reads FEED_SAVED_AT to skip its early download when a fresh copy is saved (same 6 hours).
-// FEED_URL is the smaller listings-v2 format; FEED_URL_V1 is the older one, tried if v2 fails.
+// FEED_URL is the smallest format (by column); FEED_URL_V1 is the oldest one, tried if it fails.
 const FEED_URL_V1 = "/api/idx/listings";
-const FEED_CACHE = "itoured-feed", FEED_URL = "/api/idx/listings-v2", FEED_MAX_AGE_MS = 6 * 3600e3, FEED_SAVED_AT = "itoured.feedAt", FEED_PUT_AT = "itoured.feedPutAt";
+const FEED_CACHE = "itoured-feed", FEED_URL = "/api/idx/listings-v3", FEED_MAX_AGE_MS = 6 * 3600e3, FEED_SAVED_AT = "itoured.feedAt", FEED_PUT_AT = "itoured.feedPutAt";
 const feedFrom = (data) => ({ mode: data.mode, lastSyncTimestamp: data.lastSyncTimestamp, version: data.version,
   // "pending": the BeachesMLS feed isn't live yet; the public site shows no listings.
   listings: data.mode === "pending" ? [] : decodeIndex(data) });

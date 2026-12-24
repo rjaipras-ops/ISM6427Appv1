@@ -1,17 +1,23 @@
-// GET /fl and /fl/<city> — indexable city pages (see netlify/lib/seo.mjs).
+// GET /fl, /fl/<city>, /fl/<city>/<filter> and the same under /es (Spanish) — indexable city pages (lib/seo-cities.mjs).
 import { PAGE_HEADERS, FRESH } from "../lib/page-headers.mjs";
-import { renderCityIndex, renderCityPage } from "../lib/seo.mjs";
+import { renderCityIndex, renderCityPage, renderCityFilterPage } from "../lib/seo-cities.mjs";
 
 export default async (req) => {
   const u = new URL(req.url);
-  const headers = { ...PAGE_HEADERS, "Cache-Control": "public, max-age=1800", "Netlify-CDN-Cache-Control": "public, durable, s-maxage=3600, stale-while-revalidate=86400" };
-  const m = u.pathname.match(/^\/fl(?:\/([a-z0-9-]+))?\/?$/);
+  // Kept 6 hours, and at most 6 more while a new one is made: MLS data on a page may be 12 hours old at most, and
+  // search engines read hundreds of these a day.
+  const headers = { ...PAGE_HEADERS, "Cache-Control": "public, max-age=1800", "Netlify-CDN-Cache-Control": "public, durable, s-maxage=21600, stale-while-revalidate=21600" };
+  const m = u.pathname.match(/^(\/es)?\/fl(?:\/([a-z0-9-]+)(?:\/([a-z0-9-]+))?)?\/?$/);
   if (!m) return new Response("Not found", { status: 404 });
   if (u.pathname.endsWith("/")) return Response.redirect(new URL(u.pathname.replace(/\/+$/, ""), u.origin).toString(), 301);
-  const html = m[1] ? await renderCityPage(m[1]) : await renderCityIndex();
-  if (!html) return Response.redirect(new URL("/fl", u.origin).toString(), 302);
-  if (/homes with tour reviews<\/h2>/.test(html)) Object.assign(headers, FRESH);
+  const [, es, city, filter] = m, lang = es ? "es" : "en";
+  const html = filter ? await renderCityFilterPage(city, filter, lang) : city ? await renderCityPage(city, lang) : await renderCityIndex(lang);
+  // No such page (any more): one level up. (Temporary: a city can have enough open houses again next week.)
+  if (!html) return Response.redirect(new URL(u.pathname.replace(/\/[^/]+$/, ""), u.origin).toString(), 302);
+  if (html.includes("<b>★ ")) Object.assign(headers, FRESH);
+  // Open houses end: that page is kept an hour.
+  else if (filter === "open-houses") headers["Netlify-CDN-Cache-Control"] = "public, durable, s-maxage=3600, stale-while-revalidate=3600";
   return new Response(html, { headers });
 };
 
-export const config = { path: ["/fl", "/fl/*"] };
+export const config = { path: ["/fl", "/fl/*", "/es/fl", "/es/fl/*"] };

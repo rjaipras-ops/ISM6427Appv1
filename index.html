@@ -35,12 +35,12 @@
     var q = m ? "" : location.search.slice(1).split("&").filter(function (p) { return p && !/^(utm_\w+|gclid|gbraid|wbraid|gclsrc|gad_\w+|dclid|rdt_cid|ad_device|ad_loc|fbclid|msclkid|ttclid|srsltid|_gl)(=|$)/i.test(p); }).join("&");
     if (q) document.documentElement.classList.add("has-search"); // holds the place of the filter chips (js/app.js renderResults)
     window.__itStart = fetch("/api/idx/starter" + (m ? "?id=" + encodeURIComponent(m[1]) : q ? "?" + q : ""), { headers: { Accept: "application/json" } });
-    // The full file (4 MB) starts here only when the first homes aren't coming or are late; otherwise the page asks for
+    // The full file (3 MB) starts here only when the first homes aren't coming or are late; otherwise the page asks for
     // it once they're on screen, so it doesn't slow them down.
     function full() {
       if (started) return; started = true;
       if (Date.now() - Date.parse(localStorage.getItem("itoured.feedAt") || "") < 216e5) return;
-      window.__itFeed = fetch("/api/idx/listings-v2", { cache: "no-cache", headers: { Accept: "application/json" } });
+      window.__itFeed = fetch("/api/idx/listings-v3", { cache: "no-cache", headers: { Accept: "application/json" } });
       window.__itFeed.catch(function () {});
     }
     window.__itStart.then(function (r) { answered = true; if (r.status !== 200) full(); }, full);
