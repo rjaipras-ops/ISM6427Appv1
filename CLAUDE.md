@@ -43,7 +43,13 @@ own phone before a batch goes live.
 
 ## Pending for the next deploy
 
-Nothing yet.
+1. County records and sale history show again without a long wait (owner, Dec 24: "What happened to the sales history on the listings?"). Sale history was never removed: it comes after the
+   county record, and the two matcher changes of Dec 24 had every home looked up again on the state's slow server (4 to 20 s; about 1 in 11 gave up). Now (netlify/lib/parcels.mjs, detail.mjs,
+   MATCH_VERSION 7): a saved record the current rules agree with is kept (stillFits; 85% of a real sample, 0 wrong in 100,000 tries with other homes' records), record and outline come in one request,
+   a late answer is still saved, and the page asks again up to 3 times. When the matching rules change again, never throw all saved records away: check them with stillFits.
+   A street or unit written another way is accepted when the county number, year and size agree. "None shown by the county" instead of "No market sale on record" when the county shows
+   no sales: Palm Beach withholds them for owners protected by s. 119.071 (the page's own data still has them: never use that).
+   Local test with real homes: 0.8 s with a saved record, 1.4 s without. Tests: tests/records-speed.test.mjs. Sale history covers Palm Beach and Broward only.
 
 Not a site change (already active, no deploy needed): the daily site check on GitHub
 (.github/workflows/site-check.yml) runs the smoke test against itoured.com at 11:23 UTC, opens or updates a

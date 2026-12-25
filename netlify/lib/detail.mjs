@@ -7,7 +7,7 @@ import { idxConfig, ACTIVE } from "./config.mjs";
 import { sparkGet, RESO_SELECT, qs } from "./spark.mjs";
 import { normalizeListing } from "./normalize.mjs";
 import { getJSON, setJSON, updateJSON, del, readIndex } from "./store.mjs";
-import { lookupParcel } from "./parcels.mjs";
+import { lookupParcel, stillFits } from "./parcels.mjs";
 import { INDEX_FIELDS, INDEX_FLAGS, toRow } from "./index-format.mjs";
 import { savedChecks, isWrongPoint } from "./geocheck.mjs";
 import { HIDDEN_KEY, addressHiddenIn, restrict, clearPages, recordHome } from "./visibility.mjs";
@@ -148,9 +148,19 @@ const QUEUE = "parcel-queue";
 // 4: Monroe short parcel numbers, unit check, Indian River ".0" (redoes the Nov 25 results).
 // 5: buildings, condos with no unit given, and the street of an MLS parcel number (Dec 24).
 // 6: the whole street (NW 10th Ave isn't NE 10th Ave or NW 10th St), and towers.
-export const MATCH_VERSION = 6;
-// Matches are kept; failures are tried again after a week, and anything from an older matcher is looked up again.
-const freshParcel = (c) => Boolean(c && c.v === MATCH_VERSION && (c.status === "matched" || Date.now() - Date.parse(c.at) < 7 * 864e5));
+// 7: a street or unit written another way is fine when the county number, size and year agree (Dec 25). Matches of 6 stay good.
+export const MATCH_VERSION = 7;
+// Matches are kept; failures are tried again after a week, and anything from an older matcher is checked again: with what's saved
+// when that settles it (parcels.mjs stillFits), else looked up. (Looking up every home again made records and sale history wait
+// 4 to 20 seconds on the state's server for days, Dec 24.)
+const freshParcel = (c) => Boolean(c && ((c.v === MATCH_VERSION && (c.status === "matched" || Date.now() - Date.parse(c.at) < 7 * 864e5)) || (c.v === 6 && c.status === "matched")));
+/** An older match the current rules agree with, saved as such; null = look it up. */
+async function keepOld(cached, listing) {
+  if (cached?.status !== "matched" || !cached.parcel || !stillFits(listing, cached.parcel)) return null;
+  const entry = { ...cached, v: MATCH_VERSION };
+  await setJSON(`parcel/${listing.ListingKey}`, entry).catch(() => {});
+  return entry;
+}
 
 async function listingFromIndex(key, { fetchDetail = true } = {}) {
   const row = (await readIndex())[key];
@@ -158,7 +168,8 @@ async function listingFromIndex(key, { fetchDetail = true } = {}) {
   const o = Object.fromEntries(INDEX_FIELDS.map((f, i) => [f, row[i]]));
   const flags = Number(row[INDEX_FIELDS.length]) || 0;
   const base = { ListingKey: key, StreetAddress: o.StreetAddress, UnitNumber: null, ParcelNumber: null, PostalCode: o.PostalCode,
-    Longitude: o.Longitude, Latitude: o.Latitude, County: o.County, ListPrice: o.ListPrice, PropertyType: o.PropertyType, AddressHidden: !!(flags & (1 << INDEX_FLAGS.indexOf("AddressHidden"))) };
+    Longitude: o.Longitude, Latitude: o.Latitude, County: o.County, ListPrice: o.ListPrice, PropertyType: o.PropertyType,
+    LivingArea: Number(o.LivingArea) || null, YearBuilt: Number(o["demo.YearBuilt"]) || null, AddressHidden: !!(flags & (1 << INDEX_FLAGS.indexOf("AddressHidden"))) };
   // The unit and the MLS parcel number come from the full listing (cached when its page opens).
   // (The scheduled sync uses only what's cached, so it never waits on the MLS.)
   try {
@@ -173,12 +184,16 @@ async function listingFromIndex(key, { fetchDetail = true } = {}) {
 const showOwner = () => process.env.IDX_SHOW_OWNER === "true";
 const given = ({ status, parcel }) => ({ status, parcel: parcel && !showOwner() ? { ...parcel, Owner: null } : parcel });
 
-async function lookupAndCache(listing, ms) {
+async function lookupAndCache(listing, ms, later) {
   const includeOwner = showOwner();
-  const r = await withTimeout(lookupParcel(listing, { includeOwner }), ms);
-  const entry = { at: new Date().toISOString(), v: MATCH_VERSION, status: r.status, parcel: r.parcel };
-  await setJSON(`parcel/${listing.ListingKey}`, entry);
-  return entry;
+  const work = lookupParcel(listing, { includeOwner }).then(async (r) => {
+    const entry = { at: new Date().toISOString(), v: MATCH_VERSION, status: r.status, parcel: r.parcel };
+    await setJSON(`parcel/${listing.ListingKey}`, entry);
+    return entry;
+  });
+  // The page stops waiting after a while, but the answer is still saved when it comes: the page asks again shortly.
+  later?.(work.catch(() => {}));
+  return withTimeout(work, ms);
 }
 
 /**
@@ -195,7 +210,7 @@ const forPage = (l, hidden) => (l && (hidden || l.AddressHidden)
   ? { ...l, AddressHidden: true, StreetAddress: "Address withheld", UnparsedAddress: `Address withheld, ${addressOf(l, { street: false, zip: false })}`, UnitNumber: null, ParcelNumber: null } : l);
 
 /** Returns { status: "matched" | "no_match" | "ambiguous" | "unit_not_found" | "pending", parcel }. */
-export async function getParcel(key) {
+export async function getParcel(key, { later } = {}) {
   const [cached, hidden] = await Promise.all([getJSON(`parcel/${key}`), addressHidden(key)]);
   // County records would give the address away, also ones saved before the seller chose to hide it.
   if (hidden) { if (cached) await del(`parcel/${key}`); return { status: "no_match", parcel: null }; }
@@ -203,8 +218,10 @@ export async function getParcel(key) {
   const listing = await listingFromIndex(key);
   if (!listing) return { status: "gone", parcel: null };
   if (listing.AddressHidden) return { status: "no_match", parcel: null };
+  const kept = await keepOld(cached, listing);
+  if (kept) return given(kept);
   try {
-    return given(await lookupAndCache(listing, 8000));
+    return given(await lookupAndCache(listing, 8000, later));
   } catch {
     // Too slow right now: queue it for the next scheduled sync run.
     await updateJSON(QUEUE, (q) => ((q || []).includes(key) ? undefined : [...(q || []), key].slice(-500)));
@@ -222,7 +239,8 @@ export async function warmParcels(deadline) {
     const key = q[0];
     const listing = await listingFromIndex(key, { fetchDetail: false });
     try {
-      if (listing && !listing.AddressHidden && !(await addressHidden(key)) && !freshParcel(await getJSON(`parcel/${key}`))) await lookupAndCache(listing, Math.max(1000, deadline - Date.now() - 1000));
+      const saved = await getJSON(`parcel/${key}`);
+      if (listing && !listing.AddressHidden && !(await addressHidden(key)) && !freshParcel(saved) && !(await keepOld(saved, listing))) await lookupAndCache(listing, Math.max(1000, deadline - Date.now() - 1000));
       q.shift();
       done++;
     } catch {

@@ -240,10 +240,24 @@ test("5. without the token the pages stay on the list, and go when it's back", a
 /* ---------- 7. records of an older matcher ---------- */
 test("7. a record from an older matcher whose new lookup failed is looked up in the background", async () => {
   await fresh(rec("A"));
-  await S.setJSON("parcel/A", { at: ago(5), v: D.MATCH_VERSION - 1, status: "matched", parcel: { ParcelId: "OLD" } });
+  await S.setJSON("parcel/A", { at: ago(5), v: 5, status: "matched", parcel: { ParcelId: "OLD" } });
   await S.setJSON("parcel-queue", ["A"]);
   county = [];
   try { assert.equal(await D.warmParcels(Date.now() + 9000), 1); } finally { county = null; }
   assert.equal((await S.getJSON("parcel/A")).v, D.MATCH_VERSION);
   assert.deepEqual(await S.getJSON("parcel-queue"), []);
+});
+
+/* ---------- Dec 25: records don't wait on the state's server without need ---------- */
+test("an older record the current rules agree with is kept without asking the state, and one that isn't is looked up", async () => {
+  await fresh(rec("A"));
+  const row = (await S.getIndex()).A, street = row[3];
+  await S.setJSON("parcel/A", { at: ago(5), v: 4, status: "matched", parcel: { ParcelId: "OLD12345678", SitusAddress: street.toUpperCase(), JustValue: 7 } });
+  county = [];
+  try {
+    const r = await D.getParcel("A"), fits = (await import("../netlify/lib/parcels.mjs")).stillFits({ StreetAddress: street, ParcelNumber: null, PropertyType: row[13] }, { ParcelId: "OLD12345678", SitusAddress: street.toUpperCase() });
+    assert.equal(fits, true); assert.equal(r.parcel?.JustValue, 7); assert.equal((await S.getJSON("parcel/A")).v, D.MATCH_VERSION);
+    await S.setJSON("parcel/A", { at: ago(5), v: 4, status: "matched", parcel: { ParcelId: "OLD12345678", SitusAddress: "99 ELSEWHERE CT", JustValue: 7 } });
+    assert.notEqual((await D.getParcel("A")).parcel?.JustValue, 7);
+  } finally { county = null; }
 });

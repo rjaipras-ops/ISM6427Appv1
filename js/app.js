@@ -2930,12 +2930,13 @@ async function loadMlsExtras(l) {
 
   if ((cached.parcelStatus === undefined || cached.parcelStatus === "pending") && !loading.has(`p:${id}`)) {
     loading.add(`p:${id}`);
-    const retry = cached.parcelStatus === "pending";
-    store.loadParcel(id).then((r) => {
+    const tries = cached.parcelTries || 0;
+    store.loadParcel(id).catch(() => ({ status: "error", parcel: null })).then((r) => {
+      if (r.status === "error") r = { status: "pending", parcel: null }; // no answer isn't "no record": say it's slow, and ask again
       const l = home();
       if (l.AddressHidden) r = { status: "no_match", parcel: null }; // hidden while this was on its way: the record would give it away
       const entry = S.details.get(id) || {};
-      S.details.set(id, { ...entry, parcel: r.parcel, parcelStatus: r.status });
+      S.details.set(id, { ...entry, parcel: r.parcel, parcelStatus: r.status, parcelTries: tries + 1 });
       l.Parcel = r.parcel;
       if (!onThisListing()) return;
       const sec = $("#records");
@@ -2947,8 +2948,8 @@ async function loadMlsExtras(l) {
         const poly = addParcelOutline(galleryMaps[0], r.parcel.Shape);
         galleryMaps[0].fitBounds(poly.getBounds(), { padding: [30, 30], maxZoom: 20, animate: false } /* no zoom animation: the page can redraw (and remove this map) mid-animation, which made Leaflet throw */);
       }
-      // County server was slow: try once more shortly.
-      if (r.status === "pending" && !retry) setTimeout(() => { const x = S.details.get(id); if (x) { x.parcelStatus = "pending"; loadMlsExtras(home()); } }, 10000);
+      // The state's server was slow: ask again while the page is open (what came meanwhile was saved).
+      if (r.status === "pending" && tries < 3) setTimeout(() => { if (onThisListing() && S.details.get(id)?.parcelStatus === "pending") loadMlsExtras(home()); }, [6000, 15000, 40000][tries]);
     }).finally(() => loading.delete(`p:${id}`));
   }
 }
@@ -3279,7 +3280,7 @@ function publicRecordsHTML(l) {
   const taxSearch = taxBillLink(l.County, "") || web(`${l.County} County tax collector property tax ${addr}`);
   if (mls && (st === undefined || st === "pending")) {
     return `<section class="section" id="records"><h2>Public records &amp; taxes</h2>${label}
-      <p class="muted">${st === "pending" ? "County records are taking longer than usual to load. Check back in a few minutes." : "Loading public records…"}</p></section>`;
+      <p class="muted">${st === "pending" ? "County records are taking longer than usual. They'll show here when they arrive." : "Loading public records…"}</p></section>`;
   }
   if (!p) {
     return `<section class="section" id="records"><h2>Public records &amp; taxes</h2>${label}
@@ -3321,7 +3322,7 @@ function publicRecordsHTML(l) {
   const h = l.History; // county appraiser data, loaded after the parcel (see loadHistoryFor)
   const t = taxEstimates(l, p, h);
   const lastMarket = h?.sales?.find((x) => x.armsLength) || h?.sales?.find((x) => x.marketSale);
-  if (h) rows.push(["Last sale", lastMarket ? `${fmt$(lastMarket.price)} · ${fmtMonthYear(lastMarket.date)}` : "No market sale on record"]);
+  if (h) rows.push(["Last sale", lastMarket ? `${fmt$(lastMarket.price)} · ${fmtMonthYear(lastMarket.date)}` : h.sales?.length ? "No market sale on record" : "None shown by the county"]);
   else rows.push(["Last sale", saleText(p.LastSale)]);
   return `<section class="section" id="records">
     <h2>Public records &amp; taxes</h2>

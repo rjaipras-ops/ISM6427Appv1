@@ -8,7 +8,7 @@ export default async (req, context) => {
   const key = String(context.params?.key || new URL(req.url).pathname.split("/").pop() || "");
   if (!/^[\w-]{1,64}$/.test(key)) return Response.json({ error: "Bad listing key" }, { status: 400 });
   try {
-    const r = await getParcel(key);
+    const r = await getParcel(key, { later: context.waitUntil ? (p) => context.waitUntil(p) : undefined });
     return Response.json(r, { headers: r.status === "pending" ? { "Cache-Control": "no-store" }
       : { "Cache-Control": "public, max-age=600", "Netlify-CDN-Cache-Control": "public, durable, s-maxage=600", "Netlify-Cache-Tag": homeTag(key) } }); // (cleared at once when the seller hides the address)
   } catch (e) {

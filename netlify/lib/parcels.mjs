@@ -291,6 +291,7 @@ export async function parcelsAt(lng, lat, { box = false, geometry: withGeometry 
     : f.attributes));
 }
 
+const roundRing = (ring) => ring.map(([x, y]) => [Math.round(x * 1e6) / 1e6, Math.round(y * 1e6) / 1e6]);
 /** Outline rings ([[lng, lat], ...]) for one parcel, by county number + parcel ID. */
 export async function parcelShape(coNo, parcelId) {
   const j = await layerQuery({
@@ -310,8 +311,10 @@ async function parcelsById(id, county) {
   const vals = [...new Set([cleanParcelId(id), parcelKey(id)])].filter(Boolean).map((v) => `'${v.replace(/'/g, "''")}'`);
   const co = countyNo(county);
   if (!vals.length) return [];
-  const j = await layerQuery({ where: `${co ? `CO_NO=${co} AND ` : ""}PARCEL_ID IN (${vals.join(",")})`, outFields: PARCEL_FIELDS.join(","), returnGeometry: "false" });
-  return j.features.map((f) => f.attributes);
+  // With the outline in the same answer: one request to the state's (slow) server, not two.
+  const j = await layerQuery({ where: `${co ? `CO_NO=${co} AND ` : ""}PARCEL_ID IN (${vals.join(",")})`, outFields: PARCEL_FIELDS.join(","),
+    returnGeometry: "true", outSR: "4326", geometryPrecision: "6", maxAllowableOffset: "0.000004" });
+  return j.features.map((f) => ({ ...f.attributes, _rings: f.geometry?.rings?.length ? f.geometry.rings.map(roundRing) : null }));
 }
 
 /**
@@ -337,6 +340,27 @@ export async function parcelPointById(id, county) {
   };
 }
 
+/**
+ * The county measured the same home: same year built, and the living area within 10%. With the MLS parcel number and the house number
+ * agreeing too, a street written another way ("2149 Wingate Bend" / "2149 WINGATE BND") is no reason to turn the record down.
+ */
+const sameBuilding = (listing, row) => Boolean(listing.YearBuilt && Number(listing.YearBuilt) === Number(row.ACT_YR_BLT)
+  && listing.LivingArea > 0 && row.TOT_LVG_AR > 0 && Math.abs(listing.LivingArea - row.TOT_LVG_AR) <= 0.1 * row.TOT_LVG_AR);
+
+/**
+ * A record saved under earlier rules that the current ones would match again, going only by what was saved: same house number, unit and
+ * whole street, and the MLS parcel number when there is one. Anything less certain is looked up again.
+ */
+export function stillFits(listing, parcel) {
+  const want = parcelKey(listing.ParcelNumber), id = parcelKey(parcel?.ParcelId);
+  if (!id || !listing.StreetAddress || listing.AddressHidden) return false;
+  if (want.length >= 8 && want !== id && !(want.length >= 12 && id.endsWith(want))) return false;
+  if (parcel.IdOnly) return want === id;
+  const row = { PHY_ADDR1: parcel.SitusAddress }, a = addressKey(listing), b = addressKey({ StreetAddress: parcel.SitusAddress || "" });
+  if (!a.num || a.num !== b.num || compareStreets(listing.StreetAddress, row.PHY_ADDR1) !== "same" || !sameUnit(listing, row)) return false;
+  return a.unit && b.unit ? true : !a.unit && !b.unit && listing.PropertyType !== "Condo";
+}
+
 /** The listing's house number agrees with the parcel's situs (guards against a mistyped MLS parcel number). */
 function sameHouse(listing, row) {
   const a = addressKey(listing).num;
@@ -350,7 +374,7 @@ function sameHouse(listing, row) {
  */
 async function sameStreet(listing, row, shape) {
   const how = listing.AddressHidden ? "" : compareStreets(listing.StreetAddress, row.PHY_ADDR1);
-  if (!how || how === "same") return true;
+  if (!how || how === "same" || sameBuilding(listing, row)) return true;
   const rings = await shape();
   return rings ? shapeFits(rings, listing.Longitude, listing.Latitude) : how === "partly";
 }
@@ -363,7 +387,9 @@ function sameUnit(listing, row) {
   // Counties sometimes prefix the unit with letters: the listing's "1" is Key West's "R1".
   const prefixed = (x, y) => x.length > y.length && x.endsWith(y) && /^[A-Z]+$/.test(x.slice(0, -y.length));
   const x = buildingOf(listing.StreetAddress), y = buildingOf(fullSitus(row));
-  return (!x || !y || x === y || !a) && (!a || !b || a === b || prefixed(a, b) || prefixed(b, a));
+  // Palm Beach County writes some units with a 0 at the end (6400 NW 2nd Ave 124 is "1240"): the same unit when size and year agree too.
+  const zero = (b === `${a}0` || a === `${b}0`) && sameBuilding(listing, row);
+  return (!x || !y || x === y || !a) && (!a || !b || a === b || prefixed(a, b) || prefixed(b, a) || zero);
 }
 
 /** A parcel known only by its number (the state layer lacks it, e.g. Miami-Dade condo units): links only. */
@@ -387,7 +413,7 @@ async function addressMatch(listing, rows) {
 export async function lookupParcel(listing, { includeOwner = true } = {}) {
   const want = parcelKey(listing.ParcelNumber);
   const mlsId = want.length >= 8 ? want : "";
-  const shapes = new Map(), shapeOf = (row) => shapes.get(row) || shapes.set(row, parcelShape(row.CO_NO, row.PARCEL_ID).catch(() => null)).get(row);
+  const shapes = new Map(), shapeOf = (row) => shapes.get(row) || shapes.set(row, row._rings !== undefined ? Promise.resolve(row._rings) : parcelShape(row.CO_NO, row.PARCEL_ID).catch(() => null)).get(row);
   const finish = async (row, matchedBy) => {
     const shape = await shapeOf(row);
     return { status: "matched", parcel: { ...toParcel(listing, row, { shape, includeOwner }), MatchedBy: matchedBy } };
