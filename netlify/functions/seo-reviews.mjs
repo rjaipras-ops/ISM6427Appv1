@@ -12,4 +12,5 @@ export default async (req) => {
   return new Response(r.html, { headers: { ...PAGE_HEADERS, ...FRESH, "Netlify-Cache-Tag": REVIEWS_TAG } }); // (cleared at once when a seller hides the address: visibility.mjs restrict)
 };
 
-export const config = { path: "/reviews/*" };
+// (Per visitor, per 3 minutes: tests/rate-limits.test.mjs.)
+export const config = { path: "/reviews/*", rateLimit: { windowLimit: 60, windowSize: 180, aggregateBy: ["ip", "domain"] } };

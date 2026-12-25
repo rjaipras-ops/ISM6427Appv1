@@ -17,4 +17,5 @@ export default async (req) => {
   return Response.json(compactGrades(await loadSchools()), { headers: cache });
 };
 
-export const config = { path: "/api/schools" };
+// (Per visitor, per 3 minutes: tests/rate-limits.test.mjs.)
+export const config = { path: "/api/schools", rateLimit: { windowLimit: 60, windowSize: 180, aggregateBy: ["ip", "domain"] } };

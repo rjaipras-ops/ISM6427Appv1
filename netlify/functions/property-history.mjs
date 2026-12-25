@@ -11,4 +11,5 @@ export default async (req) => {
   return Response.json(r, { headers: { "Cache-Control": "public, max-age=3600" } });
 };
 
-export const config = { path: "/api/property/history" };
+// (Per visitor, per 3 minutes: tests/rate-limits.test.mjs.)
+export const config = { path: "/api/property/history", rateLimit: { windowLimit: 90, windowSize: 180, aggregateBy: ["ip", "domain"] } };

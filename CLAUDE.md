@@ -50,6 +50,12 @@ own phone before a batch goes live.
    A street or unit written another way is accepted when the county number, year and size agree. "None shown by the county" instead of "No market sale on record" when the county shows
    no sales: Palm Beach withholds them for owners protected by s. 119.071 (the page's own data still has them: never use that).
    Local test with real homes: 0.8 s with a saved record, 1.4 s without. Tests: tests/records-speed.test.mjs. Sale history covers Palm Beach and Broward only.
+2. A limit per visitor on every public page and service (owner, Dec 25: "tell me how to figure out and solve the issue"). On Dec 24 one flat stream of about 30 requests a second, from about
+   7:45 pm until midnight, sent about 27 GB (about 57 KB a request, the size of a /homes/ page) and used up the credits: Netlify paused the site from 12:07 to 9:48 am. Now 60 to 120 requests
+   per 3 minutes per visitor (IP), then 429 (`rateLimit` in each function's config, plain values only: Netlify reads them without running the code). Doesn't cover plain files (js, css) and
+   doesn't stop a program that uses many addresses. Tests: tests/rate-limits.test.mjs; read back with Netlify's own build tool. After the deploy: Observability, "Block reason: rate limited".
+   Run the live smoke test one screen at a time now, or the three together may pass the limit.
+   Not known yet: who it was (Observability, group by user agent). Another reader opens one /homes/ page every 7.5 s (about 1 s of server time each); block it by name once known.
 
 Not a site change (already active, no deploy needed): the daily site check on GitHub
 (.github/workflows/site-check.yml) runs the smoke test against itoured.com at 11:23 UTC, opens or updates a

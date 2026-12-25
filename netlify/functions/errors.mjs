@@ -11,4 +11,5 @@ export default async (req, context) => {
   return new Response(null, { status: 204 });
 };
 
-export const config = { path: "/api/errors" };
+// (Per visitor, per 3 minutes: tests/rate-limits.test.mjs.)
+export const config = { path: "/api/errors", rateLimit: { windowLimit: 120, windowSize: 180, aggregateBy: ["ip", "domain"] } };

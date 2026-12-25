@@ -11,4 +11,5 @@ export default async () => Response.json({ commute: commuteEnabled(), solar: sol
   headers: { "Cache-Control": "public, max-age=600", "Netlify-CDN-Cache-Control": "public, s-maxage=600" },
 });
 
-export const config = { path: "/api/features" };
+// (Per visitor, per 3 minutes: tests/rate-limits.test.mjs.)
+export const config = { path: "/api/features", rateLimit: { windowLimit: 120, windowSize: 180, aggregateBy: ["ip", "domain"] } };

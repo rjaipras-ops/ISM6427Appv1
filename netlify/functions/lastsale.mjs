@@ -11,4 +11,5 @@ export default async () => {
   });
 };
 
-export const config = { path: "/api/lastsale" };
+// (Per visitor, per 3 minutes: tests/rate-limits.test.mjs.)
+export const config = { path: "/api/lastsale", rateLimit: { windowLimit: 60, windowSize: 180, aggregateBy: ["ip", "domain"] } };

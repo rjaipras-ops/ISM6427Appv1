@@ -22,4 +22,5 @@ export default async (req) => {
   return new Response(html, { headers });
 };
 
-export const config = { path: ["/fl", "/fl/*", "/es/fl", "/es/fl/*"] };
+// (Per visitor, per 3 minutes: tests/rate-limits.test.mjs.)
+export const config = { path: ["/fl", "/fl/*", "/es/fl", "/es/fl/*"], rateLimit: { windowLimit: 60, windowSize: 180, aggregateBy: ["ip", "domain"] } };

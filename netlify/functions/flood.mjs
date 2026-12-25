@@ -19,4 +19,5 @@ export default async (req) => {
   return Response.json({ date: d.date, source: d.source, zones: d.zones }, { headers: cache });
 };
 
-export const config = { path: "/api/flood" };
+// (Per visitor, per 3 minutes: tests/rate-limits.test.mjs.)
+export const config = { path: "/api/flood", rateLimit: { windowLimit: 60, windowSize: 180, aggregateBy: ["ip", "domain"] } };

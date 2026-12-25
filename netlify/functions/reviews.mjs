@@ -20,4 +20,5 @@ export default async (req) => {
   return json({ review: publicReview(r.review, user, await savedHomes()), held: r.held, heldReasons: r.heldReasons }, { status: 201 });
 };
 
-export const config = { path: "/api/reviews" };
+// (Per visitor, per 3 minutes: tests/rate-limits.test.mjs.)
+export const config = { path: "/api/reviews", rateLimit: { windowLimit: 120, windowSize: 180, aggregateBy: ["ip", "domain"] } };
