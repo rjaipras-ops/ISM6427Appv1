@@ -17,5 +17,4 @@ export default async (req, context) => {
   }
 };
 
-// (Per visitor, per 3 minutes: tests/rate-limits.test.mjs.)
-export const config = { path: "/api/idx/parcel/:key", rateLimit: { windowLimit: 90, windowSize: 180, aggregateBy: ["ip", "domain"] } };
+export const config = { path: "/api/idx/parcel/:key" };

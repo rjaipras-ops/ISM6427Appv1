@@ -201,5 +201,5 @@ export default async (req) => {
   return new Response(stream(m.v1.json), { headers });
 };
 
-// (Per visitor, per 3 minutes: tests/rate-limits.test.mjs.)
+// One of the two limits per visitor (tests/rate-limits.test.mjs): Netlify allows 2 for the whole site on the smaller plans.
 export const config = { path: ["/api/idx/listings", "/api/idx/listings-v2", "/api/idx/listings-v3", "/api/idx/starter"], rateLimit: { windowLimit: 60, windowSize: 180, aggregateBy: ["ip", "domain"] } };

@@ -48,5 +48,4 @@ export default async (req) => {
   return new Response(renderListingPage(html, l, { canonical: siteUrl() + path, reviews, extras }), { headers });
 };
 
-// (Per visitor, per 3 minutes: tests/rate-limits.test.mjs.)
-export const config = { path: "/homes/*", rateLimit: { windowLimit: 60, windowSize: 180, aggregateBy: ["ip", "domain"] } };
+export const config = { path: "/homes/*" };

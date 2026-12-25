@@ -15,5 +15,4 @@ export default async (req) => {
   return Response.json({ q, terms: r.terms, count: r.keys.length, keys: r.keys }, { headers });
 };
 
-// (Per visitor, per 3 minutes: tests/rate-limits.test.mjs.)
-export const config = { path: "/api/idx/search", rateLimit: { windowLimit: 90, windowSize: 180, aggregateBy: ["ip", "domain"] } };
+export const config = { path: "/api/idx/search" };

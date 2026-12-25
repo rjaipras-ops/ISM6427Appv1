@@ -18,5 +18,4 @@ export default async (req) => {
   return Response.json({ ...head(d), near: compact(d) }, { headers: cache });
 };
 
-// (Per visitor, per 3 minutes: tests/rate-limits.test.mjs.)
-export const config = { path: "/api/places", rateLimit: { windowLimit: 60, windowSize: 180, aggregateBy: ["ip", "domain"] } };
+export const config = { path: "/api/places" };
