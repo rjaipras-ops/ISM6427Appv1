@@ -43,6 +43,16 @@ own phone before a batch goes live.
 
 ## Pending for the next deploy
 
+Nothing yet.
+
+Not a site change (already active, no deploy needed): the daily site check on GitHub
+(.github/workflows/site-check.yml) runs the smoke test against itoured.com at 11:23 UTC, opens or updates a
+"Site check failed" issue (mentioning the owner) when anything fails and closes it when the site passes again.
+
+Held back by the owner (Dec 10): the rental income filter (reported rent and gross yield; must now use index schema 12, since 11 is the description costs),
+commit 7569754, pending the owner's IDX research. See knowledge/idx-compliance-expert/open-questions.md.
+
+(Last deploy, Dec 25 2026:
 1. County records and sale history show again without a long wait (owner, Dec 24: "What happened to the sales history on the listings?"). Sale history was never removed: it comes after the
    county record, and the two matcher changes of Dec 24 had every home looked up again on the state's slow server (4 to 20 s; about 1 in 11 gave up). Now (netlify/lib/parcels.mjs, detail.mjs,
    MATCH_VERSION 7): a saved record the current rules agree with is kept (stillFits; 85% of a real sample, 0 wrong in 100,000 tries with other homes' records), record and outline come in one request,
@@ -55,16 +65,10 @@ own phone before a batch goes live.
    per 3 minutes per visitor (IP), then 429 (`rateLimit` in each function's config, plain values only: Netlify reads them without running the code). Doesn't cover plain files (js, css) and
    doesn't stop a program that uses many addresses. Tests: tests/rate-limits.test.mjs; read back with Netlify's own build tool. After the deploy: Observability, "Block reason: rate limited".
    Run the live smoke test one screen at a time now, or the three together may pass the limit.
-   Not known yet: who it was (Observability, group by user agent). Another reader opens one /homes/ page every 7.5 s (about 1 s of server time each); block it by name once known.
-
-Not a site change (already active, no deploy needed): the daily site check on GitHub
-(.github/workflows/site-check.yml) runs the smoke test against itoured.com at 11:23 UTC, opens or updates a
-"Site check failed" issue (mentioning the owner) when anything fails and closes it when the site passes again.
-
-Held back by the owner (Dec 10): the rental income filter (reported rent and gross yield; must now use index schema 12, since 11 is the description costs),
-commit 7569754, pending the owner's IDX research. See knowledge/idx-compliance-expert/open-questions.md.
-
-(Last deploy, Dec 24 2026, fifth:
+   Not known yet: who it was (Observability, group by user agent).
+3. One address blocked: 95.217.114.145 (a server in Helsinki, from the owner's screenshot, Dec 25) opened one /homes/ page every 7.5 s, about 1 s of server time each. netlify/edge-functions/blocked-visitors.js
+   (BLOCKED: single addresses only, never ranges) answers 403 before the page's code runs. Its user agent isn't known yet; if it comes back from another address, block it by name.
+Before that, Dec 24 2026, fifth:
 1. Near me (owner, Dec 24: "Build Near me and batch it"; then "it seems to rely on the user knowing to type near me"): a "Near me" button always in sight in the
    search box (hidden while typing), "Use my location" first in the search box's list, and "near me" / "within 2 miles of me" / "cerca de mí"
    typed in the box (js/nlsearch.js nearMe; never sent to the AI). Homes within 5 miles (1, 2, 5, 10, 25), nearest first, distance on each card, blue dot and circle on
@@ -375,6 +379,7 @@ Deploy log (billing period from Dec 12, 2026):
 - Dec 24 2026, third (own audit, the 24 findings of the fourth code audit)
 - Dec 24 2026, fourth (the 15 findings of the fifth code audit)
 - Dec 24 2026, fifth (Near me, map pins that match the search, searches made while the page loads, own audit)
+- Dec 25 2026 (limit per visitor, one crawler's address blocked, sale history without the long wait)
 
 Previous period (to Dec 11): Nov 25, Nov 26, Nov 27, Dec 3 (x2), Dec 9 (x2), Dec 10 (x3), Dec 11 (x2).
 

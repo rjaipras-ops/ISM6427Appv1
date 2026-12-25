@@ -23,3 +23,14 @@ test("every public function has a limit per visitor that Netlify accepts", async
   }
   assert.ok(n >= 25, `${n} functions`);
 });
+
+test("a program on the blocked list is turned away, and nobody else is", async () => {
+  const { default: gate, BLOCKED, config } = await import("../netlify/edge-functions/blocked-visitors.js");
+  const req = new Request("https://itoured.com/homes/2026-x");
+  const res = await gate(req, { ip: BLOCKED[0] });
+  assert.equal(res.status, 403);
+  assert.equal(res.headers.get("cache-control"), "no-store"); // never kept and shown to someone else
+  for (const ip of ["95.217.114.14", "95.217.114.146", "73.1.2.3", "2601::1", undefined]) assert.equal(await gate(req, { ip }), undefined);
+  assert.ok(BLOCKED.every((ip) => /^[\d.]+$|^[\da-f:]+$/.test(ip)), "single addresses only");
+  assert.equal(config.onError, "bypass"); // if this ever breaks, the pages still open
+});
