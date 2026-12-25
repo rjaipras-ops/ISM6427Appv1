@@ -43,7 +43,11 @@ own phone before a batch goes live.
 
 ## Pending for the next deploy
 
-Nothing yet.
+1. The limit per visitor, so it really works. The 25 limits deployed on Dec 25 don't: Netlify allows 2 per project on the smaller plans, 5 on Pro (docs: rate limiting, Availability), its build tool
+   doesn't say so, and 160 to 260 requests from one address were all answered. Now two: the listings file (netlify/functions/idx-listings.mjs, 60 per 3 minutes) and, together, listing, city and
+   review pages, home details and county records (netlify/edge-functions/blocked-visitors.js, 100). Check BEFORE deploying: the preview's deploy log in Netlify lists valid rules under
+   "Post-processing" (free; Claude can't open it, and the preview's login answers 401 first). Check after: send 200 requests over ONE connection (`curl "https://itoured.com/homes/x?t=[1-200]"`);
+   separate requests from here leave from many addresses and prove nothing.
 
 Not a site change (already active, no deploy needed): the daily site check on GitHub
 (.github/workflows/site-check.yml) runs the smoke test against itoured.com at 11:23 UTC, opens or updates a
@@ -53,6 +57,7 @@ Held back by the owner (Dec 10): the rental income filter (reported rent and gro
 commit 7569754, pending the owner's IDX research. See knowledge/idx-compliance-expert/open-questions.md.
 
 (Last deploy, Dec 25 2026:
+(Item 2 doesn't work as deployed: see Pending. Checked live: phone smoke test 45 of 45, county records 2 to 5 s the first time, listings update 15:48 UTC. Not seen yet: the blocked address getting its 403.)
 1. County records and sale history show again without a long wait (owner, Dec 24: "What happened to the sales history on the listings?"). Sale history was never removed: it comes after the
    county record, and the two matcher changes of Dec 24 had every home looked up again on the state's slow server (4 to 20 s; about 1 in 11 gave up). Now (netlify/lib/parcels.mjs, detail.mjs,
    MATCH_VERSION 7): a saved record the current rules agree with is kept (stillFits; 85% of a real sample, 0 wrong in 100,000 tries with other homes' records), record and outline come in one request,
