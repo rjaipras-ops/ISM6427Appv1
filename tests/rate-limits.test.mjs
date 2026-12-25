@@ -16,7 +16,7 @@ test("exactly two limits on the whole site, on what is heaviest", async () => {
     const { config } = await import(f), r = config.rateLimit;
     assert.ok(r.windowSize > 0 && r.windowSize <= 180, "Netlify allows 180 seconds at most");
     assert.deepEqual(r.aggregateBy, ["ip", "domain"]); // (the only kind outside Enterprise)
-    assert.ok(r.windowLimit >= 60 && r.windowLimit <= 100, "room for a person, not for a program");
+    assert.ok(r.windowLimit >= 60 && r.windowLimit <= 200, "room for a person, not for a program");
   }
   const { config } = await import("../netlify/edge-functions/blocked-visitors.js");
   for (const p of ["/homes/*", "/fl/*", "/api/idx/listing/*", "/api/idx/parcel/*"]) assert.ok(config.path.includes(p), p);

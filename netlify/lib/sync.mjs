@@ -24,7 +24,7 @@ import { getState, setState, getIndex, setIndex, getJSON, setJSON, del, flDay } 
 import { toRow, INDEX_FIELDS, INDEX_FLAGS } from "./index-format.mjs";
 const NOPIN_BIT = 1 << INDEX_FLAGS.indexOf("NoPin"), HIDDEN_BIT = 1 << INDEX_FLAGS.indexOf("AddressHidden");
 import { warmParcels, fetchParcelNumber } from "./detail.mjs";
-import { saveHidden, syncHomes, restrict, recordHome, clearPages, OFF_KEY, OFF_SLACK } from "./visibility.mjs";
+import { saveHidden, syncHomes, restrict, recordHome, clearPages, clearing, OFF_KEY, OFF_SLACK } from "./visibility.mjs";
 import { cleanLeads } from "./leads.mjs";
 import { isWrongPoint, CHECKS_KEY } from "./geocheck.mjs";
 import { refreshOpenHouses, OPEN_EVERY_MS, OPEN_KEY } from "./openhouses.mjs";
@@ -80,7 +80,7 @@ async function removeListing(index, key, remarks) {
 async function clearNow() {
   const n = await clearPages().catch((e) => { log("pages not cleared:", e.message); return -1; });
   if (n > 0) log(`${n} page tag(s) cleared: a seller stopped showing the address or the listing`);
-  else if (n < 0) log("pages not cleared yet: trying again in a minute");
+  else if (n < 0) log("pages not cleared yet: trying again in a few minutes");
 }
 
 /** Runs (part of) a sync. Returns a summary of what happened. */
@@ -353,6 +353,7 @@ export async function syncStatus() {
     intervalMinutes: cfg.intervalMinutes,
     lastReconcileAt: state.lastReconcileAt,
     lastAttemptAt: state.lastAttemptAt || null,
+    ...(state.purgeDue ? { clearing: await clearing() } : {}), // pages Netlify still has to clear (visibility.mjs)
     lastRun: state.lastRun && {
       startedAt: state.lastRun.startedAt, finishedAt: state.lastRun.finishedAt, phase: state.lastRun.phase,
       completedPhase: state.lastRun.completedPhase, upserted: state.lastRun.upserted, removed: state.lastRun.removed,

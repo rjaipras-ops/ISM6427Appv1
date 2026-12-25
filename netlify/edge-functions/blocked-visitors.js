@@ -18,5 +18,6 @@ export default async (req, context) => {
 export const config = {
   path: ["/homes/*", "/reviews/*", "/fl", "/fl/*", "/es/fl", "/es/fl/*", "/sitemaps/*", "/api/idx/listing/*", "/api/idx/parcel/*"],
   onError: "bypass", // if this ever breaks, the pages still open
-  rateLimit: { windowLimit: 100, windowSize: 180, aggregateBy: ["ip", "domain"] },
+  // A person swiping through photos on the cards asked for 15 homes in 36 seconds (Dec 25): 100 was too close to that.
+  rateLimit: { windowLimit: 200, windowSize: 180, aggregateBy: ["ip", "domain"] },
 };

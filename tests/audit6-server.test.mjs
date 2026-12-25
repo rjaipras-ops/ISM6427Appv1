@@ -237,6 +237,24 @@ test("5. without the token the pages stay on the list, and go when it's back", a
   assert.equal(await V.clearPages(), 0);
 });
 
+test("5. a long list goes in small groups, and a Netlify that keeps refusing isn't asked every minute", async () => {
+  await fresh(rec("A"));
+  const before = globalThis.fetch, sizes = []; let answer = 200;
+  await withPurge(async () => {
+    const inner = globalThis.fetch;
+    globalThis.fetch = async (u, o) => { if (!/v1\/purge/.test(String(u))) return inner(u, o); sizes.push(JSON.parse(o.body).cache_tags.length); if (answer === 0) throw new DOMException("slow", "TimeoutError"); return new Response("", { status: answer }); };
+    await V.noteOff([], Array.from({ length: 95 }, (_, i) => `home-${i}`));
+    assert.equal(await V.clearPages(), 95); assert.deepEqual(sizes, [40, 40, 15]); assert.equal(await V.clearing(), null);
+    await V.noteOff([], ["home-x"]); await new Promise((r) => setTimeout(r, 5)); answer = 0; sizes.length = 0;
+    for (let i = 0; i < 10; i++) await V.clearPages();
+    assert.equal(sizes.length, 3); // then it waits
+    assert.deepEqual({ ...(await V.clearing()), lastTry: 0 }, { waiting: 1, refused: "no answer in time", tries: 3, lastTry: 0 });
+    await new Promise((r) => setTimeout(r, 5)); await V.noteOff([], ["home-y"]); answer = 200; // a new one goes at once, and takes the other along
+    assert.equal(await V.clearPages(), 2); assert.equal(await V.clearing(), null);
+  });
+  globalThis.fetch = before;
+});
+
 /* ---------- 7. records of an older matcher ---------- */
 test("7. a record from an older matcher whose new lookup failed is looked up in the background", async () => {
   await fresh(rec("A"));

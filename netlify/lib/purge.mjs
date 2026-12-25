@@ -5,14 +5,16 @@ import { slugify } from "./seo.mjs";
 export const cityTag = (city) => `city-${slugify(city)}`, homeTag = (key) => `home-${key}`; // a city by its name or its slug
 
 /** True when Netlify took the request, false when it didn't (ask again: visibility.mjs clearPages), null where there is nothing to clear. */
+export let refused = null; // why Netlify last didn't take a request (no tags, nothing about homes)
 export async function purgePages(tags) {
   const token = process.env.NETLIFY_PURGE_API_TOKEN, site = process.env.SITE_ID || globalThis.Netlify?.context?.site?.id;
   if (!tags.length) return null;
   if (!token || !site) { if (process.env.NETLIFY_BLOBS_CONTEXT) console.warn("[purge] no token here: the copies go at their usual time"); return null; }
   try {
-    const res = await fetch("https://api.netlify.com/api/v1/purge", { method: "POST", signal: AbortSignal.timeout(4000),
+    const res = await fetch("https://api.netlify.com/api/v1/purge", { method: "POST", signal: AbortSignal.timeout(6000),
       headers: { "Content-Type": "application/json; charset=utf8", Authorization: `Bearer ${token}` }, body: JSON.stringify({ site_id: site, cache_tags: [...new Set(tags)] }) });
-    if (!res.ok) console.warn("[purge] Netlify answered", res.status);
+    refused = res.ok ? null : `answered ${res.status}`;
+    if (!res.ok) console.warn("[purge] Netlify answered", res.status, "for", tags.length, "tags");
     return res.ok;
-  } catch (e) { console.warn("[purge] not cleared:", e.message); return false; }
+  } catch (e) { refused = e.name === "TimeoutError" ? "no answer in time" : "not reached"; console.warn("[purge] not cleared:", e.message, "for", tags.length, "tags"); return false; }
 }

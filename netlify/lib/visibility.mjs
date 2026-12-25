@@ -23,7 +23,7 @@ import { INDEX_FIELDS, INDEX_FLAGS } from "./index-format.mjs";
 import { homeKey, homeParts, reviewHomeKey, unitUnknown } from "../../js/homekey.js";
 import { streetOf } from "./normalize.mjs";
 import { fetchStatuses } from "./spark.mjs";
-import { purgePages, homeTag, cityTag } from "./purge.mjs";
+import { purgePages, refused, homeTag, cityTag } from "./purge.mjs";
 
 export const HOMES_KEY = "reviews/homes", HIDDEN_KEY = "hidden-homes", OFF_KEY = "off-pages";
 const COL = Object.fromEntries(INDEX_FIELDS.map((f, i) => [f, i])), FLAGS = INDEX_FIELDS.length;
@@ -194,24 +194,43 @@ const PURGE_FOR = 12 * 3600e3; // no copy lives longer than this (functions/seo-
 /** Notes listings that pages may not show any more, and which copies Netlify has to clear. Throws when it can't be saved. */
 export const noteOff = (ids, tags = []) => updateJSON(OFF_KEY, (was) => {
   const now = Date.now(), keep = (o, ms) => Object.entries(o || {}).filter(([, at]) => now - at < ms);
-  return { homes: Object.fromEntries([...keep(was?.homes, OFF_KEEP), ...ids.map((id) => [id, now + OFF_SLACK])]), purge: Object.fromEntries([...keep(was?.purge, PURGE_FOR), ...tags.map((t) => [t, now])]) };
+  return { ...was, homes: Object.fromEntries([...keep(was?.homes, OFF_KEEP), ...ids.map((id) => [id, now + OFF_SLACK])]), purge: Object.fromEntries([...keep(was?.purge, PURGE_FOR), ...tags.map((t) => [t, now])]) };
 });
 /** The listings a page made from listings read at `from` (ms) may not show. */
 export async function heldFromPages(from = 0) {
   const [hidden, off] = await Promise.all([getJSON(HIDDEN_KEY), getJSON(OFF_KEY)]);
   return new Set([...Object.keys(hidden || {}), ...Object.entries(off?.homes || {}).filter(([, until]) => until >= from).map(([id]) => id)]);
 }
-/** Has Netlify clear the copies that are still waiting for it. How many tags; 0 = none waiting, -1 = it didn't take them (they stay noted). */
+const PURGE_AT_ONCE = 40;
+/**
+ * Has Netlify clear the copies that are still waiting for it, the newest first and in small groups, so one long list that
+ * isn't answered in time doesn't hold up all of it. How many tags; 0 = none waiting, or too soon to ask again; -1 = it
+ * didn't take them (they stay noted). After the third refusal in a row it waits 4, 8 ... up to 60 minutes, unless something new was noted:
+ * asking every minute, and waiting 4 seconds for nothing, cost about 17 credits a day (Dec 25, 2026).
+ */
 export async function clearPages() {
-  const due = Object.entries((await getJSON(OFF_KEY))?.purge || {}).filter(([, at]) => Date.now() - at < PURGE_FOR);
+  const noted = await getJSON(OFF_KEY), started = Date.now(), last = noted?.purgeTry;
+  const due = Object.entries(noted?.purge || {}).filter(([, at]) => started - at < PURGE_FOR).sort((a, b) => b[1] - a[1]);
   if (!due.length) return 0;
-  if ((await purgePages(due.map(([t]) => t))) !== true) return -1; // (also when it can't be asked: its token is missing)
+  if (last && due[0][1] < last.at && last.fails > 2 && started - last.at < Math.min(60, 2 ** (last.fails - 1)) * 60e3) return 0;
+  const done = [];
+  let ok = true;
+  for (let i = 0; ok && i < due.length && (i === 0 || Date.now() - started < 4000); i += PURGE_AT_ONCE) {
+    const some = due.slice(i, i + PURGE_AT_ONCE);
+    ok = (await purgePages(some.map(([t]) => t))) === true; // (also false when it can't be asked: its token is missing)
+    if (ok) done.push(...some);
+  }
   await updateJSON(OFF_KEY, (was) => { // (one noted again meanwhile stays)
-    const purge = { ...was?.purge };
-    for (const [t, at] of due) if (purge[t] === at) delete purge[t];
-    return { ...was, purge };
+    const { purgeTry, ...rest } = was || {}, purge = { ...was?.purge };
+    for (const [t, at] of done) if (purge[t] === at) delete purge[t];
+    return { ...rest, purge, ...(ok ? {} : { purgeTry: { at: started, fails: (purgeTry?.fails || 0) + 1, why: refused || "no token" } }) };
   });
-  return due.length;
+  return ok ? done.length : -1;
+}
+/** For the public status: how many saved copies still wait to be cleared, and why Netlify didn't take them. Counts only. */
+export async function clearing() {
+  const o = await getJSON(OFF_KEY).catch(() => null), n = Object.values(o?.purge || {}).filter((at) => Date.now() - at < PURGE_FOR).length;
+  return n || o?.purgeTry ? { waiting: n, ...(o?.purgeTry ? { refused: o.purgeTry.why, tries: o.purgeTry.fails, lastTry: new Date(o.purgeTry.at).toISOString() } : {}) } : null;
 }
 
 /**
