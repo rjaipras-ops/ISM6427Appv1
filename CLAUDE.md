@@ -43,7 +43,15 @@ own phone before a batch goes live.
 
 ## Pending for the next deploy
 
-No site changes pending.
+1. Browse photos on the map. Tapping a cluster or building pin shows up to six homes at once, usually four on phones.
+   Swipe a picture, use the arrows, or focus the photo and press Left/Right. Tap the price or address to open that home.
+   Larger groups have pages. Groups without photos or with too little space keep their pin/list fallback. Extra photos load
+   on interaction, and the list and map share requests and retry after a failure. Tests in tests/spots.test.mjs and
+   scripts/qa/photo-fan.cjs (stand-in data, Playwright). No production deploy requested.
+
+Audit follow-up for d16984e (Dec 25): sync status still showed 178 tags awaiting confirmation after repeated timeouts.
+With the first group failing every time in a local stand-in, 138 tags never got a turn. Check the purge response and
+test smaller groups with rotation while preserving immediate attempts for newly hidden addresses. No cache change in this batch.
 
 Not a site change (already active, no deploy needed): the daily site check on GitHub
 (.github/workflows/site-check.yml) runs the smoke test against itoured.com at 11:23 UTC, opens or updates a

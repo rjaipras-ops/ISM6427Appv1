@@ -72,3 +72,37 @@ export function fanOrder(points, slots) {
   for (let j = 1; j <= n; j++) order[p[j] - 1] = j - 1;
   return order;
 }
+
+// The usable rectangle excludes the map controls, attribution and phone list button.
+// Keep a lane through the middle for the real locations. Page dense groups instead of
+// shrinking targets. A very short map retains its ordinary pin / building list.
+export function photoFanPlan(count, width, height) {
+  const gap = 12, lane = 36, minW = 132, minH = 134;
+  if (count < 2 || width < minW || height < minH) return null;
+  const fit = (h) => {
+    const twoRows = h >= 2 * minH + lane && !(count === 2 && width >= 368);
+    const cols = Math.min(3, Math.floor((width + gap) / (minW + gap)));
+    if (twoRows) return { capacity: cols * 2, rows: 2 };
+    return { capacity: width >= 2 * minW + lane ? 2 : 1, rows: 1 };
+  };
+  const pager = count > fit(height).capacity ? 46 : 0;
+  const available = height - pager;
+  if (available < minH) return null;
+  const { capacity, rows } = fit(available);
+  const perRow = Math.ceil(Math.min(count, capacity) / rows);
+  const span = rows === 2 ? gap : Math.min(82, width - minW * 2);
+  const w = Math.min(206, Math.floor((width - span * (perRow - 1)) / perRow));
+  const h = Math.min(Math.round(w * 0.65) + 66, Math.floor((available - (rows - 1) * lane) / rows));
+  const halfX = (w * perRow + (perRow - 1) * span) / 2;
+  const gutter = Math.min(78, available - h * 2);
+  const halfY = rows === 2 ? h + gutter / 2 : h / 2;
+  return { capacity, pager, w, h, halfX, halfY, slots(n) {
+    const split = rows === 2 ? Math.ceil(n / 2) : n;
+    return Array.from({ length: n }, (_, i) => {
+      const top = i < split, rowSize = top ? split : n - split;
+      const x = ((top ? i : i - split) - ((rows === 1 ? perRow : rowSize) - 1) / 2) * (w + span);
+      const y = rows === 2 ? (top ? -1 : 1) * (h + gutter) / 2 : 0;
+      return { x, y };
+    });
+  } };
+}

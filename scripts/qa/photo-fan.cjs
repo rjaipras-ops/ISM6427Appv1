@@ -1,0 +1,105 @@
+// Run from the project root with Playwright installed, like scripts/qa/smoke.cjs.
+// node scripts/qa/photo-fan.cjs
+// Only local files and stand-in responses. No live requests, including map tiles.
+const { chromium } = require("playwright");
+const assert = require("node:assert/strict");
+const path = require("node:path");
+const fs = require("node:fs");
+
+async function check(browser, width, height, count, building, expected) {
+  const phone = width <= 860;
+  const page = await browser.newPage({ viewport: { width, height }, hasTouch: phone, isMobile: phone, serviceWorkers: "block" });
+  const errors = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  page.setDefaultTimeout(8000);
+  const homes = Array.from({ length: count }, (_, i) => ({
+    ListingId: "test" + i, ListPrice: 350000 + 1000 * i, StreetAddress: "100 Sample Drive #" + (101 + i),
+    City: "Miami", PostalCode: "33131", County: "Miami-Dade", PropertyType: "Condo",
+    Latitude: 25.764 + (building ? 0 : .00020 * Math.sin(i)), Longitude: -80.192 + (building ? 0 : .00020 * Math.cos(i)),
+    BedroomsTotal: 2, BathroomsTotalInteger: 2, LivingArea: 1000, ListOfficeName: "Sample Realty",
+    primaryPhotoUrl: "/sample/0", photoCount: 3, "demo.StandardStatus": "Active", _flags: 0,
+  }));
+  const feed = { mode: "live", version: 1, lastSyncTimestamp: new Date().toISOString(), total: count,
+    fields: Object.keys(homes[0]), flags: [], rows: homes.map(Object.values) };
+  let requests = 0;
+  await page.route("**/*", async (route) => {
+    const { hostname, pathname: p } = new URL(route.request().url());
+    if (hostname !== "localhost") return route.abort();
+    if (p.startsWith("/sample/")) return route.fulfill({ contentType: "image/svg+xml",
+      body: `<svg xmlns="http://www.w3.org/2000/svg" width="200" height="120"><text y="60">${p}</text></svg>` });
+    if (p.startsWith("/api/idx/listing/")) {
+      requests++;
+      const home = homes.find((h) => p.endsWith("/" + h.ListingId));
+      if (!phone && requests === 1) return route.fulfill({ status: 429, json: {} });
+      await new Promise((done) => setTimeout(done, 180));
+      return route.fulfill({ json: { ...home, photos: [0, 1, 2].map((n) => ({ medium: "/sample/" + n })) } });
+    }
+    if (p.startsWith("/api/")) return route.fulfill({ json: p.includes("/listings") || p.endsWith("/starter") ? feed :
+      p.endsWith("/sync-status") ? { ...feed, activeListings: count } : { reviews: [], summaries: {}, user: null } });
+    const file = path.resolve("." + (p === "/" ? "/index.html" : p));
+    if (!file.startsWith(process.cwd() + path.sep) || !fs.existsSync(file) || !fs.statSync(file).isFile()) return route.abort();
+    return route.fulfill({ path: file });
+  });
+  await page.goto("http://localhost/" + (building ? "?lang=es" : ""), { waitUntil: "domcontentloaded" });
+  await page.locator("#cards .card").first().waitFor({ state: "attached" });
+  await page.waitForFunction(() => window.__itMap);
+  if (phone) await page.locator("#mobileMapBtn").click();
+  await page.locator("#map").waitFor({ state: "visible" });
+  await page.waitForFunction(() => window.__itMap.getSize().x > 0);
+  await page.evaluate(() => window.__itMap.setView([25.764, -80.192], 15, { animate: false }));
+  await page.locator(building ? ".pin-stack" : ".pin-cluster").first().click();
+  const cards = page.locator(".pf-home"), first = cards.first();
+  await first.waitFor();
+  assert.equal(await cards.count(), expected);
+  assert.equal(requests, 0, "opening the fan should not fetch galleries");
+  if (phone) {
+    const box = await first.locator(".ph-track").boundingBox();
+    const cdp = await page.context().newCDPSession(page);
+    const touch = (type, dx) => cdp.send("Input.dispatchTouchEvent", { type, touchPoints: type === "touchEnd" ? [] :
+      [{ x: box.x + box.width * .67 - dx, y: box.y + box.height * .48 }] });
+    await touch("touchStart", 0);
+    for (const dx of [8, 20, 40, 55]) await touch("touchMove", dx);
+    await touch("touchEnd");
+  } else {
+    const refused = page.waitForResponse((r) => r.status() === 429);
+    await first.locator(".next").click();
+    await refused;
+    await first.locator(".next").click();
+  }
+  await first.getByText("2 / 3", { exact: true }).waitFor();
+  await first.locator(".ph-track").press("ArrowRight");
+  await first.getByText("3 / 3", { exact: true }).waitFor();
+  assert.equal(new URL(page.url()).hash, "");
+  assert.equal(requests, phone ? 1 : 2);
+  const ids = new Set();
+  for (;;) {
+    const pageIds = await cards.evaluateAll((els) => els.map((el) => el.dataset.id));
+    for (const id of pageIds) { assert.ok(!ids.has(id)); ids.add(id); }
+    const collisions = await page.evaluate(() => {
+      const rect = document.querySelector("#map").getBoundingClientRect();
+      const boxes = [...document.querySelectorAll(".pf-home,.pf-pages,#fanBar,#mapFull,#mobileMapBtn,.leaflet-control-zoom,.leaflet-control-attribution,.asst-bubble")]
+        .map((el) => el.getBoundingClientRect()).filter((b) => b.width && b.height);
+      return boxes.some((a, i) => a.left < rect.left || a.right > rect.right || a.top < rect.top || a.bottom > rect.bottom ||
+        boxes.slice(i + 1).some((b) => a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top));
+    });
+    assert.equal(collisions, false);
+    const next = page.locator('.pf-pages [data-page="1"]:enabled');
+    if (!await next.count()) break;
+    await next.click();
+  }
+  assert.equal(ids.size, count);
+  await page.keyboard.press("Escape");
+  assert.equal(await cards.count(), 0);
+  assert.deepEqual(errors, []);
+  await page.close();
+  console.log("ok", width, height, count, "homes");
+}
+
+(async () => {
+  const browser = await chromium.launch(process.env.CHROME_CHANNEL ? { channel: process.env.CHROME_CHANNEL } : {});
+  try {
+    await check(browser, 1440, 940, 6, false, 6);
+    await check(browser, 390, 844, 19, true, 4);
+    await check(browser, 320, 568, 3, false, 2);
+  } finally { await browser.close(); }
+})().catch((e) => { console.error(e); process.exitCode = 1; });

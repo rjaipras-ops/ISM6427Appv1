@@ -1,5 +1,5 @@
 import * as store from "./store.js";
-import { groupBySpot, fanOrder } from "./spots.js";
+import { groupBySpot, fanOrder, photoFanPlan } from "./spots.js";
 import {
   PRICE_STEPS, SQFT_STEPS, LOT_STEPS, LOT_LABELS, HOME_TYPES, SEGMENTS, DRAWER_KEYS,
   defaults, matches, sortListings, toQuery, fromQuery, chipsFor, shortMoney, cutPct, annotateArea, MOTIVATED_PHRASES,
@@ -1661,6 +1661,7 @@ function initMap() {
     const open = L.Marker.prototype._openPopup;
     L.Marker.prototype._openPopup = function (e) {
       if (isPhone() && fanOpen && fanPins.includes(this)) { L.DomEvent.stop(e); openFanDock(this); return; }
+      if (this.stackIds && !this.stackFocus && openPhotoFan(this)) { L.DomEvent.stop(e); return; }
       open.call(this, e);
     };
     L.Marker.prototype._fanDock = true;
@@ -1673,7 +1674,7 @@ function initMap() {
     ? L.markerClusterGroup({
         chunkedLoading: true, maxClusterRadius: clusterRadius, showCoverageOnHover: false,
         chunkProgress: (processed, total) => { if (processed >= total && total === markersExpect && markersDone) { const f = markersDone; markersDone = null; f(); } },
-        spiderfyOnMaxZoom: true, zoomToBoundsOnClick: false, spiderfyDistanceMultiplier: 2.2,
+        spiderfyOnMaxZoom: false, zoomToBoundsOnClick: false, spiderfyDistanceMultiplier: 2.2,
         spiderLegPolylineOptions: { weight: 0, opacity: 0 }, // replaced by lines from each home's real spot
         iconCreateFunction: (c) => L.divIcon({ className: "pin-icon", html: `<div class="pin-cluster">${c.getAllChildMarkers().reduce((n, m) => n + (m.options.homes || 1), 0).toLocaleString("en-US")}</div>`, iconSize: [0, 0] }),
       })
@@ -1681,16 +1682,22 @@ function initMap() {
   // Tapping a group fans its pins out in place at the current zoom. Only a big group (too many pins to fan out
   // readably, with prices on them) zooms in, and only as far as it takes to split it.
   const fanMax = () => (isPhone() ? 12 : 20);
-  markerLayer.on?.("clusterclick", (e) => {
+  // One handler owns activation at every zoom, including the last zoom level.
+  markerLayer.on?.("clusterclick clusterkeypress", (e) => {
+    if (e.type === "clusterkeypress" && e.originalEvent?.key !== "Enter") return;
     const c = e.layer;
     if (markersLoading) return; // pins are still being added (a moment): fanning out now breaks the map library
     if (markerLayer._spiderfied === c) markerLayer.unspiderfy(); // tapping the fan's (faded) center closes it
-    else if (c.getChildCount() <= fanMax() || map.getZoom() >= map.getMaxZoom()) c.spiderfy();
+    else if (c.getChildCount() <= fanMax() || map.getZoom() >= map.getMaxZoom()) {
+      if (!openPhotoFan(c)) c.spiderfy();
+    }
     else c.zoomToBounds({ padding: [40, 40] });
   });
   // While a group is fanned out, the other pins fade so the fanned ones stand out. Each fanned pin gets a dot on
   // its home's real spot and a line to it, so the true locations stay visible. Ways back: the "✕ Close group"
   // button at the top of the map, a tap on the map, or Esc.
+  map.on("click dragstart zoomstart", () => closePhotoFan());
+  map.on("resize", resizePhotoFan);
   const fanBar = $("#fanBar");
   let fanSpots = null;
   markerLayer.on?.("spiderfied", (e) => {
@@ -1721,12 +1728,12 @@ function initMap() {
     fanOpen = false; closeFanDock(); fanPins = [];
     mapBtnLabel();
   });
-  $("#fanClose")?.addEventListener("click", () => { map.closePopup(); markerLayer.unspiderfy?.(); });
+  $("#fanClose")?.addEventListener("click", () => { closePhotoFan(true); map.closePopup(); markerLayer.unspiderfy?.(); });
   // Only this group's homes in the list (a "Map group" chip shows all again). Not saved with the search.
   $("#groupFull")?.addEventListener("click", clearGroup);
   // Phones, on the map while a group is open or listed: back to the list of every home.
   $("#mapFull")?.addEventListener("click", () => {
-    map.closePopup(); markerLayer.unspiderfy?.(); fanOpen = false;
+    closePhotoFan(); map.closePopup(); markerLayer.unspiderfy?.(); fanOpen = false;
     if (S.group) clearGroup();
     mapBtnLabel();
     if ($("#view-search").classList.contains("show-map")) $("#mobileMapBtn").click();
@@ -1735,6 +1742,7 @@ function initMap() {
   $("#fanList")?.addEventListener("click", () => {
     if (!fanIds.length) return;
     S.group = new Set(fanIds);
+    closePhotoFan();
     map.closePopup(); markerLayer.unspiderfy?.();
     fanOpen = false; // the group closes with an animation: the phone button below must not read it as still open
     renderResults({ fitMap: false });
@@ -1742,7 +1750,9 @@ function initMap() {
     $(".list-wrap")?.scrollTo?.(0, 0); window.scrollTo(0, 0);
   });
   document.addEventListener("keydown", (e) => {
-    if (e.key !== "Escape" || !markerLayer._spiderfied) return;
+    if (e.key !== "Escape") return;
+    if (photoGroup) { closePhotoFan(true); return; }
+    if (!markerLayer._spiderfied) return;
     if (!$("#fanDock").hidden) closeFanDock(); else markerLayer.unspiderfy();
   });
   const zoomClass = () => $("#map").classList.toggle("zoomed-out", map.getZoom() < 12);
@@ -1790,6 +1800,7 @@ function renderMarkers(rows, fit) {
   if (!map) return;
   // Back from a home opened out of an open group: the same homes are on the map, so the group (and its card) stays.
   if (fanOpen && !fit && rows.length === drawnRows.length && rows.every((l, i) => l === drawnRows[i])) return;
+  closePhotoFan();
   drawnRows = rows;
   markerLayer.unspiderfy?.(); // a fanned-out group can't stay open while its pins are replaced
   // The cluster layer puts pins up a few at a time, and clearing it doesn't stop a batch that isn't all in yet: a search
@@ -1812,7 +1823,7 @@ function renderMarkers(rows, fit) {
       html: `<div class="pin ${reviewed ? "has-reviews" : ""} ${pending ? "is-pending" : ""}" data-id="${l.ListingId}" data-ids="${l.ListingId}">${pinPrice(l.ListPrice)}</div>`,
       iconSize: [0, 0],
     });
-    const m = L.marker([l.Latitude, l.Longitude], { icon, riseOnHover: true, keyboard: true, title: l.UnparsedAddress })
+    const m = L.marker([l.Latitude, l.Longitude], { icon, homeId: l.ListingId, riseOnHover: true, keyboard: true, title: l.UnparsedAddress })
       .bindPopup(() => `<div class="map-pop">${cardHTML(l, { compact: true })}</div>`, { closeButton: false, offset: [0, -6], autoPanPaddingTopLeft: [12, 64], autoPanPaddingBottomRight: [12, 24] })
       .on("mouseover", () => hot(l.ListingId, false))
       .on("mouseout", () => hot(null, false));
@@ -1978,7 +1989,7 @@ const listingHref = (l) => l.Source === "mls"
   ? `/homes/${l.ListingId}-${slugify(l.AddressHidden ? `${l.City} fl ${l.PostalCode}` : `${l.StreetAddress} ${l.City} fl ${l.PostalCode}`)}`
   : `#/home/${l.ListingId}`;
 document.addEventListener("click", (e) => {
-  const a = e.target.closest("a.card[data-id], a.fd-card[data-id]");
+  const a = e.target.closest("a.card[data-id], a.fd-card[data-id], a.pf-link[data-id]");
   if (!a || e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
   if (e.target.closest("button")) return; // save button etc. handle themselves
   e.preventDefault();
@@ -2039,7 +2050,7 @@ function cardMedia(l) {
   if (!l.primaryPhotoUrl) return satelliteThumb(l, { fallback: houseSVG(l) });
   return `<div class="card-photo">
     <div class="sat-fallback">${houseSVG(l)}</div>
-    <div class="ph-track"><img src="${esc(l.primaryPhotoUrl)}" alt="Photo of ${esc(l.StreetAddress)}" loading="lazy" decoding="async"
+    <div class="ph-track"><img src="${esc(l.primaryPhotoUrl)}" alt="Photo of ${esc(l.AddressHidden ? l.City : l.StreetAddress)}" loading="lazy" decoding="async"
       onerror="this.closest('.card-photo').classList.add('photo-failed')"></div>
     ${l.photoCount > 1 ? `<button class="ph-nav prev" type="button" data-ph="-1" aria-label="Previous photo" hidden>‹</button><button class="ph-nav next" type="button" data-ph="1" aria-label="Next photo">›</button>
     <span class="photo-count">${l.photoCount} photos</span>` : ""}
@@ -2049,33 +2060,36 @@ function cardMedia(l) {
 // Card photos: a sideways strip that follows the finger (native scroll snapping), or arrows on
 // computers. The full photo list is fetched (same request as the listing page, cached the same way)
 // the first time someone touches or points at a card's photo, then added to the strip.
-const cardPhotos = new Map(); // listingId -> photo list
+// The list and the map can show the same home. Share only in-flight requests.
+// S.details, invalidated when the feed changes, owns the photo list.
+const photoRequests = new Map();
 async function cardPhotoList(id) {
-  const c = S.details.get(id);
-  if (c?.fields?.photos) return c.fields.photos;
-  if (!loading.has(`cp:${id}`)) {
-    loading.add(`cp:${id}`);
-    try {
-      const r = await detailsNow(id);
-      if (r && !r.gone) { const { Parcel, ...fields } = r; S.details.set(id, { ...(S.details.get(id) || {}), at: Date.now(), fields }); }
-    } catch { /* keep the one photo */ } finally { loading.delete(`cp:${id}`); }
-  }
-  return S.details.get(id)?.fields?.photos || null;
+  const cached = S.details.get(id)?.fields?.photos;
+  if (cached?.length) return cached;
+  if (photoRequests.has(id)) return photoRequests.get(id);
+  const request = detailsNow(id).then((r) => {
+    if (!r || r.gone || !S.byId.has(id)) return null;
+    const { Parcel, ...fields } = r;
+    S.details.set(id, { ...S.details.get(id), at: Date.now(), fields });
+    return fields.photos;
+  }).catch(() => null).finally(() => photoRequests.delete(id));
+  photoRequests.set(id, request);
+  return request;
 }
 /** Fills a card's strip with all its photos (once). Resolves to the strip, or null. */
 async function fillCardPhotos(media) {
   if (media.dataset.filled) return media.querySelector(".ph-track");
-  const id = media.closest(".card")?.dataset.id; const l = id && S.byId.get(id);
+  const id = media.closest(".card, .pf-home")?.dataset.id; const l = id && S.byId.get(id);
   if (!l || !media.querySelector(".ph-nav")) return null;
   if (media._filling) return media._filling;
   media._filling = (async () => {
-    let list = cardPhotos.get(id);
-    if (!list) { list = await cardPhotoList(id); if (list) cardPhotos.set(id, list); }
+    const list = await cardPhotoList(id);
     const track = media.querySelector(".ph-track");
-    if (!list?.length || !track || !media.isConnected) return null;
+    if (!list?.length || !track || !media.isConnected) { media._swipedEarly = false; return null; }
     const first = list[0].medium || list[0].url;
     const rest = (first === l.primaryPhotoUrl ? list.slice(1) : list).slice(0, 40);
-    track.insertAdjacentHTML("beforeend", rest.map((p, i) => `<img src="${esc(p.medium || p.url)}" alt="Photo ${i + 2} of ${esc(l.StreetAddress)}" loading="lazy" decoding="async">`).join(""));
+    const source = media.closest(".pf-home") ? "data-src" : "src";
+    track.insertAdjacentHTML("beforeend", rest.map((p, i) => `<img ${source}="${esc((source === "data-src" && p.thumb) || p.medium || p.url)}" alt="Photo ${i + 2} of ${esc(l.AddressHidden ? l.City : l.StreetAddress)}" loading="lazy" decoding="async">`).join(""));
     media.dataset.filled = "1";
     media.dataset.total = String(track.children.length);
     // The finger already swiped left while the list was loading: finish that swipe.
@@ -2083,7 +2097,7 @@ async function fillCardPhotos(media) {
     media._swipedEarly = false;
     updateCardPhoto(media);
     return track;
-  })();
+  })().finally(() => { media._filling = null; });
   return media._filling;
 }
 function updateCardPhoto(media) {
@@ -2092,14 +2106,20 @@ function updateCardPhoto(media) {
   const prev = media.querySelector(".ph-nav.prev"), next = media.querySelector(".ph-nav.next"), count = media.querySelector(".photo-count");
   if (prev) prev.hidden = i <= 0;
   if (next) next.hidden = media.dataset.filled ? i >= n - 1 : false;
+  if (media.closest(".pf-home")) {
+    for (let k = Math.max(1, i - 1); k <= i + 1; k++) {
+      const img = track.children[k];
+      if (img?.dataset.src) { img.src = img.dataset.src; delete img.dataset.src; }
+    }
+  }
   if (count && media.dataset.filled) count.textContent = `${i + 1} / ${n}`;
 }
 // Start loading the photos as soon as a finger or pointer reaches the photo, so the strip is
 // ready by the time the swipe happens.
 document.addEventListener("pointerdown", (e) => { const m = e.target.closest(".card-photo"); if (m) fillCardPhotos(m); }, { passive: true, capture: true });
-document.addEventListener("pointerover", (e) => { const m = e.target.closest(".card-photo"); if (m && e.pointerType === "mouse") fillCardPhotos(m); }, { passive: true });
+document.addEventListener("pointerover", (e) => { const m = e.target.closest(".card-photo"); if (m && e.pointerType === "mouse" && !m.closest(".pf-home")) fillCardPhotos(m); }, { passive: true });
 // A left swipe that ends before the photos have loaded is remembered and finished when they arrive.
-document.addEventListener("touchstart", (e) => { const m = e.target.closest(".card-photo"); if (m && e.touches.length === 1) { m._x0 = e.touches[0].clientX; m._y0 = e.touches[0].clientY; } }, { passive: true });
+document.addEventListener("touchstart", (e) => { const m = e.target.closest(".card-photo"); if (m && !m.closest(".pf-home") && e.touches.length === 1) { m._x0 = e.touches[0].clientX; m._y0 = e.touches[0].clientY; } }, { passive: true });
 document.addEventListener("touchend", (e) => {
   const m = e.target.closest(".card-photo"); if (!m || m.dataset.filled || m._x0 == null) return;
   const t = e.changedTouches[0], dx = t.clientX - m._x0, dy = t.clientY - m._y0;
@@ -2115,10 +2135,42 @@ document.addEventListener("scroll", (e) => {
 document.addEventListener("click", async (e) => {
   const b = e.target.closest(".card-photo .ph-nav"); if (!b) return;
   e.preventDefault(); e.stopPropagation();
-  const media = b.closest(".card-photo");
-  const track = await fillCardPhotos(media); if (!track) return;
-  track.scrollBy({ left: Number(b.dataset.ph) * track.clientWidth, behavior: "smooth" });
+  slidePhoto(b.closest(".card-photo"), Number(b.dataset.ph));
 }, true);
+async function slidePhoto(media, direction) {
+  const track = await fillCardPhotos(media);
+  if (!track || !media.isConnected) return;
+  track.scrollBy({ left: direction * track.clientWidth, behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth" });
+}
+// On a fan card a horizontal gesture always belongs to the photo, even on the
+// first swipe, when there may still be only one image in the strip.
+function wireFanPhoto(card) {
+  const track = card.querySelector(".ph-track"), media = card.querySelector(".card-photo");
+  if (!track || !media.querySelector(".ph-nav")) return;
+  track.tabIndex = 0;
+  track.setAttribute("role", "group");
+  track.setAttribute("aria-label", isEs ? "Fotos de la propiedad" : "Property photos");
+  media.querySelector(".photo-count").setAttribute("aria-live", "polite");
+  track.addEventListener("dragstart", (e) => e.preventDefault());
+  let start;
+  track.addEventListener("pointerdown", (e) => {
+    if (!e.isPrimary || e.button !== 0) return;
+    track.setPointerCapture(e.pointerId);
+    start = e;
+  });
+  track.addEventListener("pointerup", (e) => {
+    if (!start || start.pointerId !== e.pointerId) return;
+    const dx = e.clientX - start.clientX, dy = e.clientY - start.clientY;
+    start = null;
+    if (Math.abs(dx) > Math.max(24, Math.abs(dy))) slidePhoto(media, dx < 0 ? 1 : -1);
+  });
+  track.addEventListener("pointercancel", () => { start = null; });
+  media.addEventListener("keydown", (e) => {
+    if (e.key !== "ArrowRight" && e.key !== "ArrowLeft") return;
+    e.preventDefault();
+    slidePhoto(media, e.key === "ArrowRight" ? 1 : -1);
+  });
+}
 
 // Keyword search: descriptions live on the server, so ask it which listings match, then re-render.
 const kw = { q: "", keys: null, pending: null };
@@ -2528,6 +2580,119 @@ const isPhone = () => matchMedia("(max-width: 860px)").matches;
    opens a small card at the bottom of the map; swiping it goes through the group's homes, with each home's pin
    highlighted, so the group stays in view. */
 let fanPins = [], ownMove = false;
+// A photo fan sits beside Leaflet, so swiping a photo cannot drag or zoom the map.
+// The cluster and all its real markers stay intact, including multi-unit building pins.
+let photoGroup = null;
+function closePhotoFan(restore = false) {
+  if (!photoGroup) return;
+  const { trigger } = photoGroup;
+  trigger?.classList.remove("pf-origin");
+  photoGroup = null;
+  const pane = $("#photoFan");
+  pane.hidden = true;
+  pane.innerHTML = "";
+  $("#map").classList.remove("fan-on", "photo-open");
+  $("#fanBar").hidden = true;
+  fanOpen = false; fanIds = [];
+  hot(null); mapBtnLabel();
+  if (restore && trigger?.isConnected) trigger.focus({ preventScroll: true });
+}
+
+function openPhotoFan(pin) {
+  if (markerLayer._spiderfied || markersLoading) return false;
+  const homes = (pin.stackIds || pin.getAllChildMarkers().flatMap((m) => m.stackIds || [m.options.homeId]))
+    .map((id) => S.byId.get(id)).filter(Boolean).sort((a, b) => a.ListPrice - b.ListPrice);
+  if (homes.length < 2 || !homes.some((l) => l.primaryPhotoUrl)) return false;
+  closePhotoFan();
+  map.closePopup();
+  photoGroup = { pin, homes, trigger: pin.getElement(), start: 0 };
+  fanIds = homes.map((l) => l.ListingId);
+  fanOpen = true;
+  $("#map").classList.add("fan-on", "photo-open");
+  $("#fanList").textContent = listNLabel(homes.length);
+  $("#fanBar").hidden = false;
+  mapBtnLabel();
+  if (!drawPhotoFan()) { closePhotoFan(); return false; }
+  step("mapGroup");
+  photoGroup.trigger?.classList.add("pf-origin");
+  if (document.activeElement === photoGroup.trigger) $("#fanClose").focus({ preventScroll: true });
+  return true;
+}
+
+function resizePhotoFan() {
+  if (photoGroup && mapVisible() && !drawPhotoFan()) closePhotoFan();
+}
+
+function drawPhotoFan() {
+  const { pin, homes } = photoGroup;
+  const pane = $("#photoFan"), size = map.getSize(), rect = $("#map").getBoundingClientRect();
+  const edge = 10;
+  const top = Math.ceil(Math.max(82, ...[$("#fanBar"), $("#mapFull")].map((el) => el.getBoundingClientRect().bottom - rect.top + 10)));
+  const bottom = Math.floor(Math.min(size.y - 24, isPhone() ? $("#mobileMapBtn").getBoundingClientRect().top - rect.top - 10 : size.y));
+  const plan = photoFanPlan(homes.length, size.x - 2 * edge, bottom - top);
+  if (!plan) return false;
+  const { capacity, w, h, halfX, halfY, pager } = plan;
+  const start = Math.floor(photoGroup.start / capacity) * capacity;
+  photoGroup.start = start;
+  const page = homes.slice(start, start + capacity);
+  const center = map.latLngToContainerPoint(pin.getLatLng());
+  const clamp = (v, a, b) => Math.max(a, Math.min(v, b));
+  const x = clamp(center.x, edge + halfX, size.x - edge - halfX);
+  const y = clamp(center.y, top + halfY, bottom - pager - halfY);
+  if (x !== center.x || y !== center.y) {
+    ownMove = true;
+    map.panBy([Math.round(center.x - x), Math.round(center.y - y)], { animate: false });
+  }
+  const points = page.map((l) => map.latLngToContainerPoint([l.Latitude, l.Longitude]));
+  const slots = plan.slots(page.length).map((p) => ({ x: p.x + x, y: p.y + y }));
+  // End the connector at the facing edge. Drawing to the centre of a wide
+  // card would route an outer line underneath its neighbour.
+  const anchors = slots.map((s) => s.y !== y
+    ? { x: s.x, y: s.y - Math.sign(s.y - y) * h / 2 }
+    : { x: s.x - Math.sign(s.x - x) * w / 2, y: s.y });
+  const order = fanOrder(points, anchors);
+  const lines = points.map((p, i) => {
+    const end = anchors[order[i]];
+    return `<line x1="${p.x}" y1="${p.y}" x2="${end.x}" y2="${end.y}"/>`;
+  }).join("");
+  const dots = points.map((p, i) => {
+    const closest = Math.min(...points.filter((_, j) => j !== i).map((q) => p.distanceTo(q)));
+    if (points.slice(0, i).some((q) => p.distanceTo(q) < 5)) return "";
+    return `<circle cx="${p.x}" cy="${p.y}" r="${closest < 5 ? 4 : Math.min(5, closest / 2 - 1)}"/>`;
+  }).join("");
+  const controls = pager ? `<div class="pf-pages" style="top:${y + halfY + 7}px;left:${x}px">
+    <button type="button" data-page="-1" aria-label="${isEs ? "Casas anteriores" : "Previous homes"}" ${!start ? "disabled" : ""}>‹</button>
+    <span aria-live="polite">${start + 1}–${start + page.length} ${isEs ? "de" : "of"} ${homes.length}</span>
+    <button type="button" data-page="1" aria-label="${isEs ? "Más casas" : "Next homes"}" ${start + page.length === homes.length ? "disabled" : ""}>›</button></div>` : "";
+  pane.innerHTML = `<svg aria-hidden="true" width="100%" height="100%">${lines}${dots}</svg>` +
+    page.map((l, i) => {
+      const p = slots[order[i]], label = l.AddressHidden ? placeOf(l) || "Florida" : l.StreetAddress || l.City;
+      const office = l.ListOfficeName || "";
+      return `<article class="pf-home${h < 158 ? " pf-short" : ""}" data-id="${esc(l.ListingId)}" aria-label="${esc(label)}"
+        style="left:${p.x - w / 2}px;top:${p.y - h / 2}px;width:${w}px;height:${h}px">
+        <div class="pf-media">${cardMedia(l)}${isMls(l) ? mlsMark() : ""}${l.demo.StandardStatus !== "Active" ? '<span class="pf-pending">Pending</span>' : ""}</div>
+        <a class="pf-link" data-id="${esc(l.ListingId)}" href="${esc(listingHref(l))}">
+          <b>${fmt$(l.ListPrice)}${S.summaries[l.ListingId] ? ' <span class="star">★</span>' : ""}</b>
+          <span class="pf-address${l.PropertyType === "Condo" ? " pf-unit" : ""}" title="${esc(label)}" translate="no"><bdi dir="ltr">${esc(label)}</bdi></span>
+          <span class="pf-office" title="${esc(office)}"><span translate="no">${esc(office)}</span></span>
+        </a></article>`;
+    }).join("") + controls;
+  pane.hidden = false;
+  pane.querySelectorAll("[data-page]").forEach((btn) => btn.addEventListener("click", () => {
+    const dir = Number(btn.dataset.page);
+    photoGroup.start = start + dir * capacity;
+    if (!drawPhotoFan()) { closePhotoFan(); return; }
+    const focus = pane.querySelector(`[data-page="${dir}"]:enabled`) || pane.querySelector("[data-page]:enabled");
+    focus?.focus({ preventScroll: true });
+  }));
+  pane.querySelectorAll(".pf-home").forEach((card) => {
+    wireFanPhoto(card);
+    card.addEventListener("mouseenter", () => hot(card.dataset.id));
+    card.addEventListener("mouseleave", () => hot(null));
+  });
+  return true;
+}
+
 /** Fan positions with room for the prices: small groups get wider, and on phones the group is fitted to the map. */
 function roomForPrices(positions, center, size) {
   const span = (k) => Math.max(...positions.map((p) => p[k])) - Math.min(...positions.map((p) => p[k])) || 1;
@@ -5101,6 +5266,7 @@ function showInstallBar(text, { button = false } = {}) {
   installSize ||= new ResizeObserver(([x]) => {
     const h = x.target.offsetHeight;
     if (h) document.documentElement.style.setProperty("--install-h", `${Math.max(h, ($(".tabbar")?.getBoundingClientRect().top || 0) - x.target.getBoundingClientRect().top)}px`);
+    resizePhotoFan();
   });
   installSize.observe($("#installBar"));
   step("installShown");

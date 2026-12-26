@@ -1838,3 +1838,47 @@ mark.hl-m { background: var(--hl); color: inherit; border-radius: 3px; padding: 
 .chip-near button { display: grid; place-items: center; width: 36px; height: 32px; border: 0; border-radius: 0 999px 999px 0; background: none; cursor: pointer; }
 .chip-near select:focus-visible, .chip-near button:focus-visible { outline: 2px solid var(--brand); outline-offset: 1px; }
 @media (pointer: coarse) { .chip-near select { height: 40px; font-size: 16px; } .chip-near button { width: 44px; height: 40px; } }
+
+/* Small groups of map homes. The layer leaves the map draggable between cards. */
+#map.photo-open .pf-origin { visibility: hidden; }
+#map.photo-open.fan-on .leaflet-marker-icon { pointer-events: none; opacity: .12 !important; }
+#map.photo-open + .map-toggle, body:has(#view-search:not([hidden]) #map.photo-open) .asst-bubble { display: none; }
+.photo-fan { position: absolute; inset: 0; pointer-events: none; z-index: 500; overflow: hidden; }
+.photo-fan > svg { position: absolute; inset: 0; }
+.photo-fan line { stroke: #12654f; stroke-width: 1.7; opacity: .82; }
+.photo-fan circle { fill: var(--brand); stroke: white; stroke-width: 2; }
+.pf-home, .pf-pages { position: absolute; pointer-events: auto; background: #fff; box-shadow: 0 2px 5px #17281f26, 0 6px 20px #20362b26; }
+.pf-home { display: flex; flex-direction: column; border-radius: 14px; border: 2px solid white; overflow: hidden; }
+.pf-home:hover, .pf-home:focus-within { border-color: var(--brand); }
+.pf-media { position: relative; flex: 1; min-height: 0; overflow: hidden; background: var(--line-2); border-radius: 11px 11px 0 0; }
+.pf-media .ph-track { touch-action: pan-y pinch-zoom; cursor: grab; user-select: none; -webkit-user-select: none; }
+.pf-media .ph-track:active { cursor: grabbing; }
+.pf-media .ph-track:focus-visible { outline: 3px solid white; outline-offset: -4px; }
+.pf-media .ph-nav { opacity: .94; width: 32px; height: 32px; font-size: 22px; }
+.pf-media .ph-nav.prev { left: 4px; }
+.pf-media .ph-nav.next { right: 4px; }
+.pf-media .photo-count, .pf-pending { pointer-events: none; background: #102420cf; color: white; border-radius: 8px; font: 600 10px/14px system-ui,sans-serif; padding: 1px 5px; }
+.pf-media .photo-count { bottom: 3px; right: 5px; }
+.pf-pending { position: absolute; top: 3px; left: 5px; }
+.pf-link { flex: 0 0 63px; display: grid; grid-template-rows: 20px 17px 16px; padding: 4px 7px 6px; color: var(--ink); text-decoration: none; min-width: 0; grid-template-columns: minmax(0,1fr); }
+.pf-link:hover { text-decoration: none; color: var(--brand); }
+.pf-link b { font-size: 16px; line-height: 20px; white-space: nowrap; }
+.pf-link b::after { content: "›"; float: right; font: 600 20px/18px system-ui,sans-serif; color: var(--brand); }
+.pf-address, .pf-office span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 12px; line-height: 16px; }
+/* Preserve the unit at the end of a long condo address. */
+.pf-unit { direction: rtl; text-align: left; }
+.pf-office { display: flex; gap: 4px; color: var(--ink-2); align-items: center; }
+.pf-media .mls-logo { position: absolute; right: 4px; top: 4px; height: 13px; padding: 2px; pointer-events: none; }
+.pf-office span { display: -webkit-box; white-space: normal; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-height: 14px; }
+.pf-home:not(.pf-short) .pf-link { flex-basis: 76px; grid-template-rows: 20px 17px 29px; }
+.pf-short .pf-office span { -webkit-line-clamp: 1; }
+.pf-short .photo-count { right: 50%; transform: translateX(50%); white-space: nowrap; }
+.pf-home .card-photo.photo-failed .ph-track img { display: block; }
+.pf-home .card-photo.photo-failed .ph-track img:first-child { visibility: hidden; }
+.pf-pages { display: flex; gap: 8px; align-items: center; border-radius: 24px; transform: translateX(-50%); padding: 2px; white-space: nowrap; font-size: 13px; font-weight: 700; }
+.pf-pages button { border: 0; background: var(--brand); color: white; font: 600 23px/1 system-ui,sans-serif; padding: 0 0 3px; border-radius: 50%; width: 36px; height: 36px; cursor: pointer; }
+.pf-pages button:disabled { background: var(--line-2); color: var(--ink-2); cursor: default; }
+@media (max-width: 380px) {
+  .map-fan-bar .map-fan-close { font-size: 12px; padding: 8px; }
+  .map-full:not([hidden]) { max-width: 106px; }
+}

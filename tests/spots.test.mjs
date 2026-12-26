@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { groupBySpot } from "../js/spots.js";
+import { groupBySpot, photoFanPlan } from "../js/spots.js";
 
 const home = (id, lat, lng) => ({ ListingId: id, Latitude: lat, Longitude: lng });
 const sizes = (groups) => groups.map((g) => g.length).sort((a, b) => b - a);
@@ -59,4 +59,38 @@ test("fan lines from each home's real spot to its slot never cross", () => {
 test("a home to the right of the group gets the slot on the right", () => {
   const order = fanOrder([{ x: 5, y: 0 }, { x: -5, y: 0 }], [{ x: -40, y: 0 }, { x: 40, y: 0 }]);
   assert.deepEqual(order, [1, 0]);
+});
+
+test("photo fans fit six desktop homes, four phone homes, or two on a short phone", () => {
+  assert.equal(photoFanPlan(19, 758, 710).capacity, 6);
+  assert.equal(photoFanPlan(19, 370, 459).capacity, 4);
+  assert.equal(photoFanPlan(19, 300, 183).capacity, 2);
+  assert.equal(photoFanPlan(19, 300, 140), null);
+  assert.equal(photoFanPlan(2, 125, 500), null);
+  assert.equal(photoFanPlan(1, 500, 500), null);
+});
+
+test("photo cards and pager stay inside the usable map with no collisions, even on the last page", () => {
+  for (const width of [270, 300, 320, 340, 370, 450, 590, 820]) {
+    for (const height of [134, 176, 180, 242, 303, 304, 350, 460, 720]) {
+      for (const count of [2, 3, 4, 5, 6, 7, 19, 50, 101]) {
+        const plan = photoFanPlan(count, width, height);
+        if (!plan) continue;
+        const { capacity, w, h, pager, halfX, halfY } = plan;
+        assert.equal(pager > 0, count > capacity);
+        assert.ok(w >= 132 && h >= 134 && capacity <= 6 && capacity > 0);
+        assert.ok(halfX * 2 <= width && halfY * 2 + pager <= height);
+        let shown = 0;
+        for (let start = 0; start < count; start += capacity) {
+          const slots = plan.slots(Math.min(capacity, count - start));
+          shown += slots.length;
+          for (const [i, p] of slots.entries()) {
+            assert.ok(Math.abs(p.x) + w / 2 <= halfX && Math.abs(p.y) + h / 2 <= halfY);
+            for (const q of slots.slice(0, i)) assert.ok(Math.abs(p.x - q.x) >= w + 12 || Math.abs(p.y - q.y) >= h + 12);
+          }
+        }
+        assert.equal(shown, count);
+      }
+    }
+  }
 });
