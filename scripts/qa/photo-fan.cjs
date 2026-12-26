@@ -13,7 +13,7 @@ async function check(browser, width, height, count, building, expected) {
   page.on("pageerror", (error) => errors.push(error.message));
   page.setDefaultTimeout(8000);
   const homes = Array.from({ length: count }, (_, i) => ({
-    ListingId: "test" + i, ListPrice: 350000 + 1000 * i, StreetAddress: "100 Sample Drive #" + (101 + i),
+    ListingId: "test" + i, ListPrice: 350000 + 1000 * i, StreetAddress: "100 Long Sample Boulevard #" + (101 + i),
     City: "Miami", PostalCode: "33131", County: "Miami-Dade", PropertyType: "Condo",
     Latitude: 25.764 + (building ? 0 : .00020 * Math.sin(i)), Longitude: -80.192 + (building ? 0 : .00020 * Math.cos(i)),
     BedroomsTotal: 2, BathroomsTotalInteger: 2, LivingArea: 1000, ListOfficeName: "Sample Realty",
@@ -51,6 +51,11 @@ async function check(browser, width, height, count, building, expected) {
   const cards = page.locator(".pf-home"), first = cards.first();
   await first.waitFor();
   assert.equal(await cards.count(), expected);
+  assert.ok(await first.locator(".pf-address").evaluate((el) => {
+    const street = el.firstElementChild, unit = el.querySelector(".pf-unit");
+    return street.scrollWidth > street.clientWidth && street.clientWidth >= 40 &&
+      unit?.scrollWidth === unit?.clientWidth && unit.textContent.startsWith("#") && el.scrollWidth <= el.clientWidth;
+  }), "long street names should shorten before the unit number");
   assert.equal(requests, 0, "opening the fan should not fetch galleries");
   if (phone) {
     const box = await first.locator(".ph-track").boundingBox();

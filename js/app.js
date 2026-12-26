@@ -2668,12 +2668,14 @@ function drawPhotoFan() {
     page.map((l, i) => {
       const p = slots[order[i]], label = l.AddressHidden ? placeOf(l) || "Florida" : l.StreetAddress || l.City;
       const office = l.ListOfficeName || "";
+      const unit = !l.AddressHidden && l.PropertyType === "Condo" &&
+        /\s+((?:#\s*|(?:unit|apt)\.?\s+)[\w-]+|[a-z]*\d[\w-]*)\s*$/i.exec(label);
       return `<article class="pf-home${h < 158 ? " pf-short" : ""}" data-id="${esc(l.ListingId)}" aria-label="${esc(label)}"
         style="left:${p.x - w / 2}px;top:${p.y - h / 2}px;width:${w}px;height:${h}px">
         <div class="pf-media">${cardMedia(l)}${isMls(l) ? mlsMark() : ""}${l.demo.StandardStatus !== "Active" ? '<span class="pf-pending">Pending</span>' : ""}</div>
         <a class="pf-link" data-id="${esc(l.ListingId)}" href="${esc(listingHref(l))}">
           <b>${fmt$(l.ListPrice)}${S.summaries[l.ListingId] ? ' <span class="star">★</span>' : ""}</b>
-          <span class="pf-address${l.PropertyType === "Condo" ? " pf-unit" : ""}" title="${esc(label)}" translate="no"><bdi dir="ltr">${esc(label)}</bdi></span>
+          <span class="pf-address" title="${esc(label)}" translate="no"><bdi dir="ltr">${esc(unit ? label.slice(0, unit.index) : label)}</bdi>${unit ? ` <bdi class="pf-unit" dir="ltr">${esc(unit[1])}</bdi>` : ""}</span>
           <span class="pf-office" title="${esc(office)}"><span translate="no">${esc(office)}</span></span>
         </a></article>`;
     }).join("") + controls;

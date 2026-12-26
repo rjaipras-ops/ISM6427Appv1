@@ -70,6 +70,15 @@ test("photo fans fit six desktop homes, four phone homes, or two on a short phon
   assert.equal(photoFanPlan(1, 500, 500), null);
 });
 
+test("photo fans leave map space around both small groups and full pages", () => {
+  for (const count of [2, 4, 19]) {
+    const phone = photoFanPlan(count, 370, 459);
+    assert.ok(phone.w <= 150 && phone.h <= 150 && phone.halfX * 2 <= 356);
+    const desktop = photoFanPlan(count, 758, 710);
+    assert.ok(desktop.w <= 172 && desktop.h <= 162 && desktop.halfY * 2 <= 376);
+  }
+});
+
 test("photo cards and pager stay inside the usable map with no collisions, even on the last page", () => {
   for (const width of [270, 300, 320, 340, 370, 450, 590, 820]) {
     for (const height of [134, 176, 180, 242, 303, 304, 350, 460, 720]) {

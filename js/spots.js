@@ -90,11 +90,13 @@ export function photoFanPlan(count, width, height) {
   if (available < minH) return null;
   const { capacity, rows } = fit(available);
   const perRow = Math.ceil(Math.min(count, capacity) / rows);
-  const span = rows === 2 ? gap : Math.min(82, width - minW * 2);
-  const w = Math.min(206, Math.floor((width - span * (perRow - 1)) / perRow));
-  const h = Math.min(Math.round(w * 0.65) + 66, Math.floor((available - (rows - 1) * lane) / rows));
+  // Leave map context around the group without shrinking the touch controls.
+  const maxW = width < 480 ? 150 : 172;
+  const span = rows === 2 ? gap : Math.min(56, width - minW * 2);
+  const w = Math.min(maxW, Math.floor((width - span * (perRow - 1)) / perRow));
+  const h = Math.min(Math.round(w * 0.56) + 66, Math.floor((available - (rows - 1) * lane) / rows));
   const halfX = (w * perRow + (perRow - 1) * span) / 2;
-  const gutter = Math.min(78, available - h * 2);
+  const gutter = Math.min(52, available - h * 2);
   const halfY = rows === 2 ? h + gutter / 2 : h / 2;
   return { capacity, pager, w, h, halfX, halfY, slots(n) {
     const split = rows === 2 ? Math.ceil(n / 2) : n;

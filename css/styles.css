@@ -1865,8 +1865,10 @@ mark.hl-m { background: var(--hl); color: inherit; border-radius: 3px; padding: 
 .pf-link b { font-size: 16px; line-height: 20px; white-space: nowrap; }
 .pf-link b::after { content: "›"; float: right; font: 600 20px/18px system-ui,sans-serif; color: var(--brand); }
 .pf-address, .pf-office span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 12px; line-height: 16px; }
-/* Preserve the unit at the end of a long condo address. */
-.pf-unit { direction: rtl; text-align: left; }
+/* Shorten the street between the house number and the unit. */
+.pf-address { display: flex; gap: 3px; }
+.pf-address bdi { overflow: hidden; text-overflow: ellipsis; }
+.pf-address .pf-unit { flex: none; max-width: 55%; }
 .pf-office { display: flex; gap: 4px; color: var(--ink-2); align-items: center; }
 .pf-media .mls-logo { position: absolute; right: 4px; top: 4px; height: 13px; padding: 2px; pointer-events: none; }
 .pf-office span { display: -webkit-box; white-space: normal; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-height: 14px; }
