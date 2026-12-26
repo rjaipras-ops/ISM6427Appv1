@@ -470,7 +470,12 @@ export function applyPlaces(listings, near) {
   for (const l of listings) { const v = near[l.ListingId]; if (v) { l.demo.PlacesKnown = true; l.demo.ParkM = v[0]; l.demo.BusyRoadM = v[1]; } }
 }
 /** Last sold dates: "YYYY-MM", "~YYYY-MM" or "" (no priced sale on record). */
-export function applySales(listings, sales) { for (const l of listings) if (has(sales, l.ListingId)) l.demo.LastSale = sales[l.ListingId]; }
+export function applySales(listings, sales) {
+  for (const l of listings) {
+    if (!l.AddressHidden && has(sales, l.ListingId)) l.demo.LastSale = sales[l.ListingId];
+    else delete l.demo.LastSale;
+  }
+}
 
 /* ---------- Homes we can't judge ---------- */
 // School grades, flood zones, parks and roads, and sale dates come from public records that don't cover every county (or

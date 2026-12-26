@@ -14,15 +14,15 @@ test("lastSaleOf: newest priced sale, title changes ignored", () => {
 });
 
 test("dorLastSale: tax roll sale marked approximate", () => {
-  assert.equal(dorLastSale([{ year: 2025, month: 3, price: 450000 }, { year: 2026, month: 1, price: 100 }]), "~2025-03");
+  assert.equal(dorLastSale([{ year: 2025, month: 3, price: 450000, qualCode: "01" }, { year: 2026, month: 1, price: 100, qualCode: "01" }]), "~2025-03");
   assert.equal(dorLastSale([]), null);
 });
 
 test("buildLastSale: keeps known values, looks up the rest, falls back to the tax roll", async () => {
   const items = [
     { id: "A", county: "Broward", parcelId: "111", dorSales: [] },
-    { id: "B", county: "Broward", parcelId: "222", dorSales: [{ year: 2025, month: 6, price: 500000 }] },
-    { id: "C", county: "Miami-Dade", parcelId: "333", dorSales: [{ year: 2026, month: 2, price: 700000 }] },
+    { id: "B", county: "Broward", parcelId: "222", dorSales: [{ year: 2025, month: 6, price: 500000, qualCode: "01" }] },
+    { id: "C", county: "Miami-Dade", parcelId: "333", dorSales: [{ year: 2026, month: 2, price: 700000, qualCode: "01" }] },
     { id: "D", county: "Miami-Dade", parcelId: "444", dorSales: [] },
     { id: "E", county: "Palm Beach", parcelId: "555", dorSales: [] },
   ];

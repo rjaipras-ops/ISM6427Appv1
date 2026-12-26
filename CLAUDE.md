@@ -43,7 +43,13 @@ own phone before a batch goes live.
 
 ## Pending for the next deploy
 
-Nothing yet.
+1. Dec 26. Expand Last sold to Florida counties with active listings. Use verified state records for
+   prices on matched home pages, including condos with a parcel ID but no separate assessment.
+   Keep the public bulk filter response dates-only. Preserve the longer Palm Beach and Broward
+   histories. The updated filter explains incomplete records in English and Spanish.
+   The scheduled job runs from the default branch, independently of Netlify. Release both together.
+   The first successful statewide record check after release populates the expanded snapshot.
+   Older roll files are optional and have not been supplied. See scripts/records/last-sold.md.
 
 ## Last deploy
 

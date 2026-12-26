@@ -236,8 +236,11 @@ export const ES = {
   "last sold date (sale dates are still being gathered)": "fecha de la última venta (todavía se están reuniendo las fechas de venta)",
   "Checking sale records…": "Revisando registros de ventas…",
   "Lowest price per sq ft first": "Menor precio por pie² primero", "Biggest lot first": "Terreno más grande primero", "Best tour reviews first": "Mejores reseñas de visitas primero", "Most tour reviews first": "Más reseñas de visitas primero", "Sale dates are still being gathered.": "Todavía se están reuniendo las fechas de venta.",
-  "The home's last recorded sale, from county property appraiser records (Broward and Palm Beach; Miami-Dade 2025–2026 only). Homes with no sale date on file are left out of \"Sold in\" and kept with \"Not sold in\".":
-    "La última venta registrada de la casa, según los registros del tasador de propiedades del condado (Broward y Palm Beach; Miami-Dade solo 2025–2026). Las casas sin fecha de venta registrada no aparecen con \"Vendida en\" y se mantienen con \"No vendida en\".",
+  "Last known sale from public records. Broward and Palm Beach have longer histories. Other Florida counties may have only recent sales. “Sold in” excludes homes with unknown dates. “Not sold in” keeps them.":
+    "Última venta conocida según los registros públicos. Broward y Palm Beach tienen historiales más largos. En otros condados de Florida puede haber solo ventas recientes. «Vendida en» excluye las casas sin fecha conocida. «No vendida en» las incluye.",
+  "Date": "Fecha", "Sale": "Venta", "Sale (not arm's-length)": "Venta fuera del mercado libre", "Transfer, not a sale": "Transferencia sin venta",
+  "Florida Department of Revenue records. Some older and recent sales may be missing.":
+    "Registros del Departamento de Ingresos de Florida. Pueden faltar ventas antiguas y recientes.",
   "Condos: from the unit floor and building stories in the listing. Townhouses and villas count as no units above (one-story ones as ground floor too). Floor range is for condos. Agents type these in: confirm before you make an offer.":
     "Condominios: según el piso de la unidad y los pisos del edificio que indica el anuncio. Los townhouses y villas cuentan como sin unidades arriba (los de un piso, también como planta baja). El rango de pisos es solo para condominios. Los agentes escriben estos datos: confírmelos antes de hacer una oferta.",  "Minimum photos": "Mínimo de fotos",
   "Why review a home you toured: 30 seconds.": "Por qué reseñar una vivienda que visitó (video en inglés, 30 segundos).",
@@ -329,8 +332,8 @@ export const ES = {
   "Tax bills & payment status ↗": "Facturas de impuestos y estado de pago ↗", "Owner & full property record ↗": "Propietario y registro completo ↗",
   "Search the property appraiser ↗": "Buscar en el tasador de propiedades ↗", "Parcel number copied": "Número de parcela copiado",
   "Parcel number from the MLS listing.": "Número de parcela según el anuncio del MLS.",
-  "The state's statewide parcel data doesn't list this unit separately, so its values and tax estimate aren't shown here. The county's own records for this unit:":
-    "Los datos estatales de parcelas no listan esta unidad por separado, así que sus valores y el estimado de impuestos no se muestran aquí. Los registros del condado para esta unidad:",
+  "We could not verify a separate tax assessment for this unit. See the county records for details.":
+    "No pudimos verificar una tasación fiscal individual para esta unidad. Consulte los registros del condado para más información.",
   "County records are slow right now. Still trying…": "Los registros del condado están lentos ahora mismo. Seguimos intentando…",
   "Sending…": "Enviando…", "Loading all homes…": "Cargando todas las casas…", "Loading listings…": "Cargando anuncios…", "Times come from the listing agent. Check before you go.": "Los horarios los da el agente del anuncio. Confirme antes de ir.", "Check with the listing agent": "Consulte con el agente del anuncio", "Listing details are typed in by the listing agent. See something else wrong?": "Los datos del anuncio los escribe el agente del anuncio. ¿Ve algo más que esté mal?", "Not on the map": "No está en el mapa", "Not given": "No indicada",
   "The map location in this listing doesn't match its address, so this home isn't on the map, and its flood zone, schools and nearby places aren't shown.": "La ubicación en el mapa de este anuncio no coincide con su dirección, así que esta casa no aparece en el mapa y no se muestran su zona de inundación, escuelas ni lugares cercanos.",

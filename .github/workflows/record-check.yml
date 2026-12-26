@@ -22,7 +22,7 @@ concurrency:
 jobs:
   check:
     runs-on: ubuntu-latest
-    timeout-minutes: 80
+    timeout-minutes: 95
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -31,13 +31,14 @@ jobs:
       - name: Current DOR tax roll version
         id: dor
         run: echo "key=$(node scripts/records/dor-version.mjs)" >> "$GITHUB_OUTPUT"
-      # DOR files (about 100 MB zipped) are downloaded again only when DOR posts new ones.
+      # Reuse the statewide parcel rolls. Only new or modified files need downloading.
       - uses: actions/cache@v4
         with:
           path: |
             .records-cache/dor/*.zip
             .records-cache/dor/*.meta.json
           key: dor-${{ steps.dor.outputs.key }}
+          restore-keys: dor-
       # Parks for "Near a park": OpenStreetMap's Florida file, updated every day or two (one download instead of
       # many queries to the shared Overpass servers), cut down to South Florida's named parks with osmium.
       # If this step fails, the record check still runs (the parks step then tries Overpass, time-limited).

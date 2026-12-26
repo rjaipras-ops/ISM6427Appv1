@@ -29,12 +29,12 @@ function firstUrl(cfg, counties, select) {
   // The MLS may spell the county with or without " County"; ask for both.
   const c = counties.flatMap((n) => [n, `${n} County`]).map((n) => `CountyOrParish eq ${q(n)}`).join(" or ");
   const t = cfg.propertyTypes.map((x) => `PropertyType eq ${q(x)}`).join(" or ");
-  const filter = `StandardStatus eq ${q(ACTIVE)} and StateOrProvince eq ${q(cfg.state || "FL")} and (${c}) and (${t})`;
+  const filter = `StandardStatus eq ${q(ACTIVE)} and StateOrProvince eq ${q(cfg.state || "FL")} ${c ? "and (" + c + ") " : ""}and (${t})`;
   return `${cfg.baseUrl}/Property?${qs({ $filter: filter, $select: select.join(","), $top: "1000" })}`;
 }
 
 /** Returns { listings (normalized, see sources/listings.mjs), parcelNumbers: boolean }. */
-export async function sparkListings(counties) {
+export async function sparkListings(counties = []) {
   const cfg = idxConfig();
   if (cfg.mock) throw new Error("SPARK_API_BEARER_TOKEN is not set");
   if (cfg.flavor !== "reso") throw new Error("The record check reads the RESO Web API endpoint");

@@ -5,6 +5,8 @@
 //  - Palm Beach: the PAPA property page (full sales table + actual ad valorem / non-ad valorem taxes).
 // Owner names are never returned (BeachesMLS IDX rule 20.3.8).
 
+import { latestSale } from "../../js/sales.js";
+
 const money = (s) => { const n = Number(String(s ?? "").replace(/[$,\s]/g, "")); return Number.isFinite(n) ? n : null; };
 const isoDate = (mdy) => { const m = String(mdy || "").match(/(\d{1,2})\/(\d{1,2})\/(\d{4})/); return m ? `${m[3]}-${m[1].padStart(2, "0")}-${m[2].padStart(2, "0")}` : null; };
 const clean = (s) => String(s ?? "").replace(/<[^>]+>/g, " ").replace(/&amp;/g, "&").replace(/&nbsp;/g, " ").replace(/\s+/g, " ").trim();
@@ -79,7 +81,5 @@ export const SALE_FETCHERS = { Broward: broward, "Palm Beach": palmBeach };
 
 /** Last sale of record: the newest transfer with a real price, as "YYYY-MM" (null when there's none). */
 export function lastSaleOf(sales) {
-  let best = null;
-  for (const s of sales || []) if (s.marketSale && /^\d{4}-\d{2}/.test(s.date || "") && (!best || s.date > best)) best = s.date;
-  return best ? best.slice(0, 7) : null;
+  return latestSale(sales)?.date.slice(0, 7) || null;
 }

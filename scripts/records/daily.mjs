@@ -1,6 +1,6 @@
 // Daily public record check (GitHub Actions: .github/workflows/record-check.yml).
 //
-//   1. Active Miami-Dade, Broward and Palm Beach listings from the MLS feed.
+//   1. Active Florida listings from the MLS feed.
 //   2. The current Florida DOR tax roll files (downloaded only when DOR posts newer ones).
 //   3. Match, check, private signals, tax estimate.
 //   4. Public school zones and grades for each listing (sources/schools.mjs), for the school filter.
@@ -24,7 +24,8 @@ import { gzipSync } from "node:zlib";
 import { mkdir, writeFile } from "node:fs/promises";
 import { loadConfig } from "./config/index.mjs";
 import { sparkListings } from "./sources/spark.mjs";
-import { ensureCountyCsv } from "./sources/dor.mjs";
+import { addArchivedSales, expandSales, floridaCounty, saleMatch } from "./sources/state-sales.mjs";
+import { ensureCountyCsv, rollCatalog } from "./sources/dor.mjs";
 import { checkCounty } from "./run.mjs";
 import { toItem, countySummary } from "./stored.mjs";
 import { buildSchools } from "./sources/schools.mjs";
@@ -42,7 +43,10 @@ const today = () => new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_Yo
 async function main() {
   const config = loadConfig(YEAR);
   const started = Date.now();
-  const { listings, parcelNumbers } = await sparkListings(COUNTIES);
+  const catalog = rollCatalog();
+  const { listings: statewide, parcelNumbers } = await sparkListings();
+  for (const l of statewide) l.county = floridaCounty(l.county) || l.county;
+  const listings = statewide.filter(l => COUNTIES.includes(l.county));
   console.log(`MLS: ${listings.length} active listings in ${COUNTIES.join(", ")}; parcel numbers in feed: ${parcelNumbers ? "yes" : "no"}`);
 
   const report = { date: today(), runAt: new Date().toISOString(), taxYear: YEAR, counties: {}, items: [] };
@@ -50,15 +54,19 @@ async function main() {
   for (const county of COUNTIES) {
     const ls = listings.filter((l) => l.county === county);
     if (!ls.length) throw new Error(`No ${county} listings from the MLS feed; stopping so a partial report doesn't replace a full one`);
-    const nalCsv = await ensureCountyCsv(county, "NAL", YEAR, CACHE);
-    const sdfCsv = await ensureCountyCsv(county, "SDF", YEAR, CACHE);
+    const nalCsv = await ensureCountyCsv(county, "NAL", YEAR, CACHE, catalog);
+    const sdfCsv = await ensureCountyCsv(county, "SDF", YEAR, CACHE, catalog);
     const label = `Florida DOR ${YEAR} tax roll, ${county} (${nalCsv.split("/").slice(-2)[0]})`;
     const res = await checkCounty(ls, { nalCsv, sdfCsv, config, source: { label } });
     const s = countySummary(res.results);
     report.counties[county] = { ...s, source: res.source };
     for (const r of res.results) {
       const it = toItem(r); if (it) report.items.push(it);
-      if (r.status === "checked") saleItems.push({ id: r.listing.id, county, parcelId: r.match.parcelId, dorSales: r.record.sales });
+      if (r.status !== "checked" || r.listing.addressHidden) continue;
+      const verified = saleMatch(r.listing, r.match.situs);
+      // Keep the existing county appraiser lookups. State prices require a verified situs.
+      if (verified || county !== "Miami-Dade") saleItems.push({ id: r.listing.id, county, type: r.listing.type, yearBuilt: r.listing.yearBuilt,
+        parcelId: r.match.parcelId, dorSales: verified ? r.record.sales : [] });
     }
     // Closed-sale statistics (public records, counts and medians only) for the weekly market report.
     try { (report.market ||= {})[county] = { source: label, ...(await salesStats(nalCsv, sdfCsv)) }; }
@@ -104,9 +112,16 @@ async function main() {
   // doesn't know yet are looked up, within a time budget. A failure never stops the record check.
   try {
     const previous = await previousSales(new URL(UPLOAD_URL).origin);
-    if (!previous) throw new Error("the site can't store them yet (waiting for a deploy)");
-    const { sales, stats } = await buildLastSale(saleItems, previous, { budgetMs: Number(process.env.LASTSALE_BUDGET_MIN || 25) * 60000 });
-    report.lastSale = { date: report.date, source: LASTSALE_SOURCE, sales };
+    if (!previous) throw new Error("previous sale dates unavailable, keeping the last complete snapshot");
+    const extra = statewide.filter(l => !COUNTIES.includes(l.county));
+    const expanded = await expandSales(extra, c => ensureCountyCsv(c, "NAL", YEAR, CACHE, catalog),
+      { deadline: Math.min(started + 58 * 60000, Date.now() + 16 * 60000) });
+    console.log(`Florida sales: ${expanded.items.length} matches in ${expanded.counties - expanded.failed.length} additional counties, ${expanded.failed.length} deferred`);
+    const allSales = [...saleItems, ...expanded.items];
+    await addArchivedSales(allSales, process.env.RECORDS_SALES_ARCHIVE, YEAR);
+    const budgetMs = Math.min(Number(process.env.LASTSALE_BUDGET_MIN || 25) * 60000, started + 66 * 60000 - Date.now());
+    const { sales, details, stats } = await buildLastSale(allSales, previous, { budgetMs });
+    report.lastSale = { date: report.date, source: LASTSALE_SOURCE, sales, details, retain: expanded.retain };
     console.log(`Last sold: ${stats.listings} matched listings, ${stats.known} already known, ${stats.lookedUp} looked up, ${stats.failed} failed, ${stats.taxRoll} from the tax roll only, ${stats.unknown} unknown, ${stats.left} left for later runs`);
   } catch (e) {
     console.log(`Last sold skipped: ${String(e?.message || e).slice(0, 200)}`);

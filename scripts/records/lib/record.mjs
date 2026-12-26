@@ -3,13 +3,16 @@
 // Owner fields are kept only in memory for the private fraud signals; they are never written
 // to the report, to storage or to logs.
 
-export const COUNTY_NO = { "Miami-Dade": "23", Broward: "16", "Palm Beach": "60" };
+import { COUNTY_NO as FLORIDA } from "../../../netlify/lib/parcels.mjs";
+
+export const COUNTY_NO = Object.fromEntries(Object.entries(FLORIDA).map(([county, no]) => [county, String(no)]));
 export const COUNTY_BY_NO = Object.fromEntries(Object.entries(COUNTY_NO).map(([k, v]) => [v, k]));
 
 /** NAL columns read (everything else in the 160-column file is skipped). */
 export const NAL_COLUMNS = [
   "CO_NO", "PARCEL_ID", "ASMNT_YR", "DOR_UC", "JV", "AV_SD", "AV_NSD", "TV_SD", "TV_NSD", "JV_HMSTD", "AV_HMSTD",
   "LND_SQFOOT", "EFF_YR_BLT", "ACT_YR_BLT", "TOT_LVG_AREA", "NO_BULDNG", "NO_RES_UNTS",
+  "MULTI_PAR_SAL1", "MULTI_PAR_SAL2", "VI_CD1", "VI_CD2", "SAL_CHNG_CD1", "SAL_CHNG_CD2",
   "QUAL_CD1", "SALE_PRC1", "SALE_YR1", "SALE_MO1", "QUAL_CD2", "SALE_PRC2", "SALE_YR2", "SALE_MO2",
   "OWN_NAME", "OWN_ADDR1", "OWN_CITY", "OWN_STATE", "OWN_ZIPCD", "OWN_STATE_DOM",
   "TAX_AUTH_CD", "PHY_ADDR1", "PHY_ADDR2", "PHY_CITY", "PHY_ZIPCD", "EXMPT_01", "EXMPT_02",
@@ -45,8 +48,10 @@ export function mergeSales(nalRow, sdfRows = []) {
     ...sdfRows.map((s) => sale(s.SALE_YR, s.SALE_MO, s.SALE_PRC, s.QUAL_CD, {
       vacantOrImproved: str(s.VI_CD) || null, changeCode: num(s.SAL_CHG_CD), multiParcel: !!str(s.MULTI_PAR_SAL),
     })),
-    sale(nalRow.SALE_YR1, nalRow.SALE_MO1, nalRow.SALE_PRC1, nalRow.QUAL_CD1),
-    sale(nalRow.SALE_YR2, nalRow.SALE_MO2, nalRow.SALE_PRC2, nalRow.QUAL_CD2),
+    ...[1, 2].map(i => sale(nalRow["SALE_YR" + i], nalRow["SALE_MO" + i], nalRow["SALE_PRC" + i], nalRow["QUAL_CD" + i], {
+      vacantOrImproved: str(nalRow["VI_CD" + i]) || null, changeCode: num(nalRow["SAL_CHNG_CD" + i]),
+      multiParcel: !!str(nalRow["MULTI_PAR_SAL" + i]),
+    })),
   ].filter(Boolean);
   const seen = new Map();
   for (const s of all) {

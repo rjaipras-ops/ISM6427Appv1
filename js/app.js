@@ -1,4 +1,5 @@
 import * as store from "./store.js";
+import { latestSale, stateSales } from "./sales.js";
 import { groupBySpot, fanOrder, photoFanPlan } from "./spots.js";
 import {
   PRICE_STEPS, SQFT_STEPS, LOT_STEPS, LOT_LABELS, HOME_TYPES, SEGMENTS, DRAWER_KEYS,
@@ -2287,13 +2288,18 @@ const soldDataReady = () => !!lastSale.sales && Object.values(lastSale.sales).so
 function ensureLastSale(f = S.f) {
   if ((f.soldFrom == null && f.soldTo == null) || S.feed.mode === "demo") return null;
   if (lastSale.sales) {
-    if (lastSale.appliedTo !== S.listings) { applySales(S.listings, lastSale.sales); lastSale.appliedTo = S.listings; }
+    if (lastSale.appliedTo !== S.listings) {
+      applySales(S.listings, lastSale.sales);
+      lastSale.appliedTo = S.listings;
+      const n = S.listings.reduce((count, l) => count + Number(Boolean(l.demo.LastSale)), 0);
+      for (const el of $$(".sold-status")) el.textContent = S.partial ? "" : n
+        ? `Sale dates on file for ${n.toLocaleString("en-US")} homes.` : "Sale dates are still being gathered.";
+    }
     return null;
   }
   lastSale.pending ||= store.loadLastSale().then((d) => {
     lastSale.sales = d?.sales || {};
-    const n = Object.values(lastSale.sales).filter(Boolean).length;
-    for (const el of $$(".sold-status")) el.textContent = n ? `Sale dates on file for ${n.toLocaleString("en-US")} homes.` : "Sale dates are still being gathered.";
+    ensureLastSale(f);
     renderResults();
   });
   return lastSale.pending;
@@ -3533,14 +3539,17 @@ function publicRecordsHTML(l) {
         <a class="btn btn-ghost" href="${esc(search)}" target="_blank" rel="noopener noreferrer">Search the property appraiser ↗</a>
       </div></section>`;
   }
+  const state = stateSales(l);
   if (p.IdOnly) {
     // Known only by the parcel number on the MLS listing: the state's statewide parcel data has just
     // the building, not this unit (true of every Miami-Dade condo). The county links are exact.
     const bill = p.Links?.bill || taxBillLink(l.County, p.ParcelId, p.AltKey) || web(`${l.County} County tax collector ${p.ParcelId}`);
     const pa = p.Links?.appraiser || web(`${l.County} County property appraiser ${p.ParcelId}`);
     return `<section class="section" id="records"><h2>Public records &amp; taxes</h2>${label}
-      <div class="records-grid"><div><small>Parcel ID</small><div><span style="font-variant-numeric:tabular-nums">${esc(p.ParcelId)}</span></div></div></div>
-      <p class="muted">The state's statewide parcel data doesn't list this unit separately, so its values and tax estimate aren't shown here. The county's own records for this unit:</p>
+      <div class="records-grid"><div><small>Parcel ID</small><div><span style="font-variant-numeric:tabular-nums">${esc(p.ParcelId)}</span></div></div>
+        ${state.length ? `<div><small>Last sale</small>${stateSaleText(state[0])}</div>` : ""}</div>
+      ${stateHistoryHTML(state)}
+      <p class="muted">We could not verify a separate tax assessment for this unit. See the county records for details.</p>
       <div class="records-links">
         <a class="btn" href="${esc(bill)}" target="_blank" rel="noopener noreferrer">Tax bills &amp; payment status ↗</a>
         <a class="btn btn-ghost" href="${esc(pa)}" target="_blank" rel="noopener noreferrer">Owner &amp; full property record ↗</a>
@@ -3564,9 +3573,9 @@ function publicRecordsHTML(l) {
   ].filter(Boolean);
   const h = l.History; // county appraiser data, loaded after the parcel (see loadHistoryFor)
   const t = taxEstimates(l, p, h);
-  const lastMarket = h?.sales?.find((x) => x.armsLength) || h?.sales?.find((x) => x.marketSale);
+  const lastMarket = latestSale(h?.sales);
   if (h) rows.push(["Last sale", lastMarket ? `${fmt$(lastMarket.price)} · ${fmtMonthYear(lastMarket.date)}` : h.sales?.length ? "No market sale on record" : "None shown by the county"]);
-  else rows.push(["Last sale", saleText(p.LastSale)]);
+  else rows.push(["Last sale", state.length ? stateSaleText(state[0]) : saleText(p.LastSale)]);
   return `<section class="section" id="records">
     <h2>Public records &amp; taxes</h2>
     ${label}
@@ -3582,7 +3591,7 @@ function publicRecordsHTML(l) {
       Este estimado usa ${fmt$(t.newTaxable)} (el mayor entre el valor de mercado del condado y el 85 % del precio) a ${t.millage.toFixed(2)} milésimas${t.exactMillage ? "" : " (aprox.)"}${t.fixed ? ` más ${fmt$(t.fixed)} en cargos fijos del condado` : ""}.`
       : `After a sale the county resets the taxable value, so the seller's capped value and exemptions don't carry over.
       This estimate uses ${fmt$(t.newTaxable)} (the higher of the county's market value or 85% of the price) at ${t.millage.toFixed(2)} mills${t.exactMillage ? "" : " (approx.)"}${t.fixed ? ` plus ${fmt$(t.fixed)} in fixed county charges` : ""}.`}</p>
-    ${saleHistoryHTML(h)}
+    ${stateHistoryHTML(state) || saleHistoryHTML(h)}
     <div class="records-links">
       ${(() => {
         const bill = taxBillLink(l.County, p.ParcelId, p.AltKey) || web(`${l.County} County tax collector ${p.ParcelId}`);
@@ -3728,6 +3737,16 @@ function loadElevationFor(l) {
 }
 
 const fmtMonthYear = (iso) => (iso ? new Date(iso + "T12:00:00").toLocaleDateString(LOCALE, { month: "short", year: "numeric" }) : "");
+const stateDate = date => fmtMonthYear(date + "-01");
+const stateSaleText = ({ price, date }) => (price ? fmt$(price) + " · " : "") + esc(stateDate(date));
+function stateHistoryHTML(sales) {
+  if (!sales.length) return "";
+  const table = sales.length > 1 ? `<h3>Sale history</h3>
+    <table><thead><tr><th>Date</th><th class="num">Price</th></tr></thead>
+    <tbody>${sales.map(s => `<tr><td>${esc(stateDate(s.date))}</td><td class="num">${s.price ? fmt$(s.price) : "—"}</td></tr>`).join("")}</tbody></table>` : "";
+  return `<div class="sale-history">${table}
+    <p class="muted" style="font-size:12px">Florida Department of Revenue records. Some older and recent sales may be missing.</p></div>`;
+}
 function saleHistoryHTML(h) {
   if (!h?.sales?.length) return "";
   return `<div class="sale-history"><h3>Sale history</h3>
