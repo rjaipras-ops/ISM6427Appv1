@@ -43,13 +43,7 @@ own phone before a batch goes live.
 
 ## Pending for the next deploy
 
-1. Traffic limits. The production log for 43252e0 rejected all 25 rules (account maximum 2). Preview d873f92 accepted both replacements.
-   Per IP and domain in 180 seconds, allow 60 requests to the listings files and starter, 200 across home, city, review, sitemap part, listing detail and parcel routes.
-   Check Post-processing on preview and production for both rules. Use Observability to check actual 429s without generating a traffic spike.
-2. Cached pages for hidden addresses and removed listings. Send newest tags first in groups of 40 sharing one four-second network timeout.
-   Keep unconfirmed tags queued. After three failures retry after 4, 8, 16, 32, then 60 minutes. Newly queued pages get an immediate attempt.
-   Check /api/idx/sync-status for clearing and the scheduled sync logs for [purge]. The 4.2-second calls in the Dec 25 reports alone do not prove a purge failure.
-   Tests: tests/audit6-server.test.mjs and tests/rate-limits.test.mjs.
+No site changes pending.
 
 Not a site change (already active, no deploy needed): the daily site check on GitHub
 (.github/workflows/site-check.yml) runs the smoke test against itoured.com at 11:23 UTC, opens or updates a
@@ -58,8 +52,20 @@ Not a site change (already active, no deploy needed): the daily site check on Gi
 Held back by the owner (Dec 10): the rental income filter (reported rent and gross yield; must now use index schema 12, since 11 is the description costs),
 commit 7569754, pending the owner's IDX research. See knowledge/idx-compliance-expert/open-questions.md.
 
-(Last deploy, Dec 25 2026:
-(Item 2 doesn't work as deployed: see Pending. Checked live: phone smoke test 45 of 45, county records 2 to 5 s the first time, listings update 15:48 UTC. Not seen yet: the blocked address getting its 403.)
+## Dec 25, 2026 release history
+
+1. Traffic limits. The production log for 43252e0 rejected all 25 rules (account maximum 2). Preview d873f92 accepted both replacements.
+   Per IP and domain in 180 seconds, allow 60 requests to the listings files and starter, 200 across home, city, review, sitemap part, listing detail and parcel routes.
+   Check Post-processing on preview and production for both rules. Use Observability to check actual 429s without generating a traffic spike.
+2. Cached pages for hidden addresses and removed listings. Send newest tags first in groups of 40 sharing one four-second network timeout.
+   Keep unconfirmed tags queued. After three failures retry after 4, 8, 16, 32, then 60 minutes. Newly queued pages get an immediate attempt.
+   Check /api/idx/sync-status for clearing and the scheduled sync logs for [purge]. The 4.2-second calls in the Dec 25 reports alone do not prove a purge failure.
+   Tests: tests/audit6-server.test.mjs and tests/rate-limits.test.mjs.
+
+Preview 3c12881 accepted both limits (HTTP 429) in Netlify post-processing. The cache regression test simulates a timeout after 40 of 95 tags and verifies that all 55 remaining tags clear on retry.
+
+(Earlier deploy 43252e0, Dec 25 2026:
+(Item 2 was rejected in that deploy, see the later release above. Checked live: phone smoke test 45 of 45, county records 2 to 5 s the first time, listings update 15:48 UTC. Not seen yet: the blocked address getting its 403.)
 1. County records and sale history show again without a long wait (owner, Dec 24: "What happened to the sales history on the listings?"). Sale history was never removed: it comes after the
    county record, and the two matcher changes of Dec 24 had every home looked up again on the state's slow server (4 to 20 s; about 1 in 11 gave up). Now (netlify/lib/parcels.mjs, detail.mjs,
    MATCH_VERSION 7): a saved record the current rules agree with is kept (stillFits; 85% of a real sample, 0 wrong in 100,000 tries with other homes' records), record and outline come in one request,
