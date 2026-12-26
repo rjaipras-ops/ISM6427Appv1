@@ -111,7 +111,7 @@ async function purge(key) {
   });
   if (left === null) return;
   await updateJSON("state", (state) => (state ? { ...state, activeCount: left, version: (state.version || 0) + 1, purgeDue: true } : undefined));
-  await Promise.all([del(`listing/${key}`), del(`parcel/${key}`), del(`about/${key}`)]);
+  await Promise.all([del(`listing/${key}`), del(`parcel/${key}`), del(`land/${key}`), del(`about/${key}`)]);
   await clearNow();
 }
 
@@ -129,7 +129,7 @@ async function hideAddress(key, rec, listing) {
     return changed = index;
   });
   if (changed) await updateJSON("state", (state) => (state ? { ...state, version: (state.version || 0) + 1, purgeDue: true } : undefined));
-  await del(`parcel/${key}`);
+  await Promise.all([del(`parcel/${key}`), del(`land/${key}`)]);
   await clearNow();
 }
 /** The home of a listing whose address is hidden, asked of the MLS. For the server only. */
@@ -153,7 +153,7 @@ export const MATCH_VERSION = 7;
 // Matches are kept; failures are tried again after a week, and anything from an older matcher is checked again: with what's saved
 // when that settles it (parcels.mjs stillFits), else looked up. (Looking up every home again made records and sale history wait
 // 4 to 20 seconds on the state's server for days, Dec 24.)
-const freshParcel = (c) => Boolean(c && ((c.v === MATCH_VERSION && (c.status === "matched" || Date.now() - Date.parse(c.at) < 7 * 864e5)) || (c.v === 6 && c.status === "matched")));
+export const freshParcel = (c) => Boolean(c && ((c.v === MATCH_VERSION && (c.status === "matched" || Date.now() - Date.parse(c.at) < 7 * 864e5)) || (c.v === 6 && c.status === "matched")));
 /** An older match the current rules agree with, saved as such; null = look it up. */
 async function keepOld(cached, listing) {
   if (cached?.status !== "matched" || !cached.parcel || !stillFits(listing, cached.parcel)) return null;
@@ -213,7 +213,7 @@ const forPage = (l, hidden) => (l && (hidden || l.AddressHidden)
 export async function getParcel(key, { later } = {}) {
   const [cached, hidden] = await Promise.all([getJSON(`parcel/${key}`), addressHidden(key)]);
   // County records would give the address away, also ones saved before the seller chose to hide it.
-  if (hidden) { if (cached) await del(`parcel/${key}`); return { status: "no_match", parcel: null }; }
+  if (hidden) { if (cached) await Promise.all([del(`parcel/${key}`), del(`land/${key}`)]); return { status: "no_match", parcel: null }; }
   if (freshParcel(cached)) return given(cached);
   const listing = await listingFromIndex(key);
   if (!listing) return { status: "gone", parcel: null };

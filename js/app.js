@@ -1,3 +1,4 @@
+import { landEligible, lotUnits } from "./lotsize.js";
 import * as store from "./store.js";
 import { latestSale, stateSales } from "./sales.js";
 import { groupBySpot, fanOrder, photoFanPlan } from "./spots.js";
@@ -2072,13 +2073,13 @@ document.addEventListener("click", (e) => {
   location.hash = `#/home/${a.dataset.id}`;
 });
 
-// Listing page: 1 acre or more in acres (with square feet), smaller lots in square feet.
-const lotDetail = (sq) => (sq >= 43560 ? `${+(sq / 43560).toFixed(2)} acres (${fmtN(sq)} sqft)` : `${fmtN(sq)} sqft`);
+// Show both units on the property page and land cards.
+const lotDetail = sq => esc(lotUnits(sq, isEs));
 // Beds/baths/size for homes; lot size for land (and anything without a house on it).
-const lotText = (sq) => !sq ? null : sq >= 21780 ? `<b>${+(sq / 43560).toFixed(sq >= 435600 ? 0 : 2)}</b> acres` : `<b>${fmtN(sq)}</b> sqft lot`;
+const lotText = sq => sq ? `<b class="lot-both">${lotDetail(sq)}</b>` : null;
 function factsHTML(l, where) {
   const lot = lotText(l.demo.LotSizeSquareFeet);
-  if (l.PropertyType === "Land" || (!l.BedroomsTotal && !l.LivingArea)) return lot ? `<span>${lot}</span>` : `<span>${l.demo.LotSizeListedAcres != null ? "Lot size unclear" : "Vacant land"}</span>`;
+  if (l.PropertyType === "Land" || (!l.BedroomsTotal && !l.LivingArea)) return lot ? `<span class="lot-pair">${lot}</span>` : `<span>${l.demo.LotSizeListedAcres != null ? "Lot size unclear" : "Vacant land"}</span>`;
   const b = where === "detail" ? ["beds", "baths"] : ["bd", "ba"];
   const n = (v) => (v == null ? `<b title="${isEs ? "No indicado en el anuncio" : "Not given in the listing"}">n/a</b>` : `<b>${v}</b>`);
   const units = l.PropertyType === "Multi-Family" && l.demo?.Units > 1 ? `<span><b>${l.demo.Units}</b> units</span>` : "";
@@ -2971,7 +2972,7 @@ function renderDetail(l) {
   ].filter(Boolean) : [
     ["Property type", esc(l.PropertyType)],
     ["Year built", d.YearBuilt + " " + (fromPR("YearBuilt") ? pr : est)],
-    ["Lot size", d.LotSizeSquareFeet ? `${fmtN(d.LotSizeSquareFeet)} sqft ${fromPR("LotSizeSquareFeet") ? pr : est}` : "—"],
+    ["Lot size", d.LotSizeSquareFeet ? `${lotDetail(d.LotSizeSquareFeet)} ${fromPR("LotSizeSquareFeet") ? pr : est}` : "—"],
     ["Price / sqft", fmt$(l.PricePerSqFt)],
     ["HOA", (d.AssociationFee ? `${fmt$(d.AssociationFee)}/mo` : "None") + " " + est],
     ["Garage", (d.GarageSpaces ? `${d.GarageSpaces} space${d.GarageSpaces > 1 ? "s" : ""}` : "None") + " " + est],
@@ -3077,6 +3078,7 @@ function renderDetail(l) {
           <h2>Key facts</h2>
           <div class="keyfacts">${keyFacts.map(([k, v]) => `<div class="kf" data-f="${HL_FACT[k] || ""}"><div><small>${k}</small><strong>${v}</strong></div></div>`).join("")}</div>
         </section>
+        <div id="landRecords"></div>
         ${structureHTML(l)}
         ${reviewsSection}
         ${publicRecordsHTML(l)}
@@ -3155,7 +3157,7 @@ function renderDetail(l) {
     galleryMaps.push(street);
   }
 
-  if (mls) loadMlsExtras(l);
+  if (mls) { loadMlsExtras(l); showLand(l); }
   if (!l.NoPin) { // nothing that depends on the map point when the listing's point is wrong
     loadElevationFor(l);
     loadFloodFor(l);
@@ -3199,6 +3201,15 @@ async function detailsNow(id) {
   const no = S.feedNo, r = await store.loadListingDetail(id);
   return !r.gone && no !== S.feedNo && store.detailsOutdated(r, S.byId.get(id)) ? store.loadListingDetail(id) : r;
 }
+function showLand(l) {
+  const root = $("#landRecords"), id = l.ListingId;
+  if (!root) return;
+  if (!landEligible(l)) { root.replaceChildren(); return; }
+  const current = () => location.hash === "#/home/" + id && !S.byId.get(id)?.AddressHidden;
+  import("./land.js").then(({ mountLand }) => {
+    if (root.isConnected && current()) mountLand(root,l,!!S.details.get(id)?.fields,isEs,current);
+  }).catch(() => {}); // A failure of the optional maps must not block the listing.
+}
 async function loadMlsExtras(l) {
   const id = l.ListingId;
   const cached = S.details.get(id) || {};
@@ -3231,6 +3242,7 @@ async function loadMlsExtras(l) {
       if (!onThisListing()) return;
       const sec = $("#records");
       if (sec) sec.outerHTML = publicRecordsHTML(l);
+      showLand(l);
       const st = $("#structure");
       if (st) st.outerHTML = structureHTML(l);
       loadHistoryFor(l);
@@ -3462,7 +3474,7 @@ function renderPanelProperty(p) {
     ["Land use", esc(pc.LandUse || "—")],
     ["Year built", pc.YearBuilt || "—"],
     ["Living area (county)", pc.LivingAreaSqFt ? `${fmtN(pc.LivingAreaSqFt)} sqft` : "—"],
-    ["Lot size", pc.LotSqFt ? `${fmtN(pc.LotSqFt)} sqft` : "—"],
+    ["Lot size", pc.LotSqFt ? lotDetail(pc.LotSqFt) : "—"],
     ["Market (just) value", pc.JustValue ? fmt$(pc.JustValue) : "—"],
     ["Taxable value", pc.TaxableValueNonSchool ? fmt$(pc.TaxableValueNonSchool) : "—"],
     ["Homestead", pc.Homestead ? "Yes" : "No"],
@@ -3604,6 +3616,7 @@ function publicRecordsHTML(l) {
     showOwner && ["Owner of record", esc(p.Owner)],
     ["Parcel ID", `<span style="font-variant-numeric:tabular-nums">${esc(p.ParcelId)}</span>`],
     ["Land use", esc(p.LandUse)],
+    p.LotSqFt && ["Lot size", lotDetail(p.LotSqFt)],
     ["Market (just) value", `${fmt$(p.JustValue)}${listVsJust != null ? ` <span class="muted" style="font-size:12px">· list price is ${Math.abs(listVsJust)}% ${listVsJust >= 0 ? "above" : "below"}</span>` : ""}`],
     ["Assessed value", fmt$(p.AssessedValue)],
     ["Taxable value", fmt$(p.TaxableValueNonSchool)],

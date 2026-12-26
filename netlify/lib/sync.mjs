@@ -72,7 +72,7 @@ async function removeListing(index, key, remarks) {
   if (!index[key]) return false;
   delete index[key];
   await remarks?.remove(key);
-  await Promise.all([del(`listing/${key}`), del(`parcel/${key}`), del(`about/${key}`)]);
+  await Promise.all([del(`listing/${key}`), del(`parcel/${key}`), del(`land/${key}`), del(`about/${key}`)]);
   return true;
 }
 
@@ -205,7 +205,7 @@ export async function runSync({ budgetMs, force = false, reason = "scheduled" } 
         if (l && l.demo.StandardStatus === ACTIVE) {
           if (isWrongPoint(geoChecks, key, l.Latitude, l.Longitude)) l.NoPin = true;
           // The seller stopped showing the address: the county record saved for it would still give it away.
-          if (l.AddressHidden && index[key] && !((index[key][index[key].length - 1] || 0) & HIDDEN_BIT)) { withheld.push([key, index[key][INDEX_CITY]]); nowHidden[key] = recordHome(rec, l); await del(`parcel/${key}`); }
+          if (l.AddressHidden && index[key] && !((index[key][index[key].length - 1] || 0) & HIDDEN_BIT)) { withheld.push([key, index[key][INDEX_CITY]]); nowHidden[key] = recordHome(rec, l); await Promise.all([del(`parcel/${key}`), del(`land/${key}`)]); }
           if (l.AddressHidden) hiddenKeys[key] = recordHome(rec, l); // kept on the server only (visibility.mjs)
           index[key] = toRow(l);
           await remarks.set(key, searchText(rec));

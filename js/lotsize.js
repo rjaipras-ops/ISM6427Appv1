@@ -27,3 +27,22 @@ export function checkLot(l) {
   }
   return l;
 }
+
+// Preserve the distinction between a fraction just under an acre and a full acre.
+export function lotUnits(sq, es = false) {
+  if (!(Number.isFinite(sq) && sq > 0)) return "";
+  const ac = sq / SQFT_PER_ACRE;
+  const amount = ac < .001 ? "<0.001" : ac < 1 && ac > .999 ? "<1" :
+    ac > 1 && ac < 1.001 ? ">1" : (+ac.toFixed(3)).toLocaleString("en-US");
+  return amount + (sq === SQFT_PER_ACRE ? " acre" : " acres") + " (" +
+    Math.round(sq).toLocaleString("en-US") + (es ? " pies²)" : " sq ft)");
+}
+
+export function landEligible(l) {
+  if (!l || l.AddressHidden || l.NoPin) return false;
+  if (l.PropertyType === "Land") return true;
+  const sq = l.demo?.LotSizeSquareFeet;
+  // A condominium's tax parcel may be the entire complex, not the unit's own lot.
+  const fallback = !["Condo", "Townhouse"].includes(l.PropertyType) ? l.Parcel?.LotSqFt : null;
+  return (sq > 0 && !lotSizeSuspect(sq, l.ListPrice) ? sq : fallback) >= SQFT_PER_ACRE;
+}

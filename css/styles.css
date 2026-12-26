@@ -1926,3 +1926,38 @@ mark.hl-m { background: var(--hl); color: inherit; border-radius: 3px; padding: 
   .map-fan-bar .map-fan-close { font-size: 12px; padding: 8px; }
   .map-full:not([hidden]) { max-width: 106px; }
 }
+
+/* Acreage and public records on a listing. */
+.facts > .lot-pair, .d-facts > .lot-pair { white-space: normal; overflow-wrap: anywhere; }
+.land-panel { overflow-wrap: anywhere; }
+.land-panel dl { margin: 0; }
+.land-top { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1.15fr); gap: 20px; }
+.land-plain { display: block; }
+.land-sketch {
+  display: grid; place-items: center; border-radius: var(--radius-sm); border: 1px solid #cbded7;
+  background-color: #f3f8f5;
+  background-image: linear-gradient(#164f4210 1px,transparent 1px),linear-gradient(90deg,#164f4210 1px,transparent 1px);
+  background-size: 20px 20px;
+}
+.land-sketch svg { width: 100%; max-height: 265px; }
+.land-top dl, .land-bottom { display: grid; gap: 14px; }
+.land-bottom { grid-template-columns: repeat(auto-fit,minmax(min(185px,100%),1fr)); }
+.land-panel .land-bottom { margin: 18px 0 0; border-top: 1px solid var(--line); padding-top: 16px; }
+.land-panel dt, .land-id { font-size: 13px; color: var(--ink-2); }
+.land-panel dd { font-weight: 650; line-height: 1.4; margin: 3px 0 0; }
+.land-panel .land-note { font-size: 13px; font-weight: 400; line-height: 1.45; color: var(--ink-3); }
+.land-panel p { margin: 13px 0 0; }
+.land-wet::before, .land-water::before, .land-spot::before {
+  content: ""; display: inline-block; margin-right: 6px; width: 10px; height: 10px; border-radius: 2px; background: #52aeac;
+}
+.land-water::before { background: #6c9dd4; }
+.land-spot::before { background: #173847; border-radius: 50%; }
+.land-links { display: flex; flex-wrap: wrap; gap: 0 20px; margin: 8px 0 -6px; }
+.land-links a { display: inline-flex; align-items: center; min-height: 42px; font-size: 14px; color: var(--brand-ink); font-weight: 600; text-underline-offset: 3px; }
+.land-retry { margin-top: 12px; }
+@media(max-width: 610px) {
+  .land-top { grid-template-columns: minmax(0,1fr); gap: 14px; }
+  .land-sketch svg { max-height: 180px; }
+  .land-top dl, .land-bottom { gap: 12px; }
+  .land-links { column-gap: 15px; }
+}

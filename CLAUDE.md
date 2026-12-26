@@ -64,7 +64,19 @@ own phone before a batch goes live.
    Admin separates historical requests with supported filters from unmet requests.
    Keep visitor data private. Local verification included npm test (585 passed) and
    node scripts/qa/filter-controls.cjs with Playwright using stand-in responses.
-   Keep all three items together on codex/statewide-last-sold and preview until release
+4. Dec 26. Show lot sizes in acres and square feet. Add Land & property records in English
+   and Spanish after Key facts on visible vacant land and homes on at least one acre.
+   Estimate spans from a matched county boundary. Show explicit plat book/page references
+   where available and link to record searches. Sample zoning at one marked point in covered
+   parts of Palm Beach, Broward, Miami-Dade, St. Lucie, Okeechobee, Highlands and Lee.
+   Optional MLS zoning fallback depends on Spark field access and still needs live verification.
+   Clip USFWS inventory to the parcel and report open water separately. Missing results are
+   unknown. Neither the diagram nor the estimates are a survey or buildability determination.
+   Load maps near the viewport and reuse complete results for seven days. No new scheduled job.
+   npm test passed 592 tests. Local Playwright with sample data (node scripts/qa/land.cjs)
+   passed on desktop and phone before and after minification.
+
+   Keep all four items together on codex/statewide-last-sold and preview until release
    so the default branch does not start the statewide records job ahead of the site.
 
 ## Last deploy

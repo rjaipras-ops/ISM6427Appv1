@@ -11,6 +11,7 @@ import listings from "../netlify/functions/idx-listings.mjs";
 import listing from "../netlify/functions/idx-listing.mjs";
 import status from "../netlify/functions/idx-sync-status.mjs";
 import sync from "../netlify/functions/idx-sync.mjs";
+import land from "../netlify/functions/idx-land.mjs";
 import parcel from "../netlify/functions/idx-parcel.mjs";
 import propertyLookup from "../netlify/functions/property-lookup.mjs";
 import scheduled from "../netlify/functions/idx-sync-scheduled.mjs";
@@ -70,6 +71,7 @@ const routes = [
   [/^\/api\/idx\/(listings(-v[23])?|starter)$/, listings],
   [/^\/api\/idx\/listing\/([\w-]+)$/, listing, (m) => ({ key: m[1] })],
   [/^\/api\/idx\/parcel\/([\w-]+)$/, parcel, (m) => ({ key: m[1] })],
+  [/^\/api\/idx\/land\/([\w-]+)$/, land, (m) => ({ key: m[1] })],
   [/^\/api\/idx\/sync-status$/, status],
   [/^\/api\/idx\/search$/, idxSearch],
   [/^\/api\/idx\/sync$/, sync],

@@ -9,7 +9,7 @@
 // required disclaimer are included; listings with the address withheld are noindex and left out
 // of the sitemap; listings not displayable on the internet never reach the index at all.
 
-import { checkLot } from "../../js/lotsize.js";
+import { checkLot, lotUnits } from "../../js/lotsize.js";
 import { addressOf, hasCity } from "../../js/place.js";
 import { slotDay, slotTime } from "../../js/openhouse.js";
 import { readIndex, indexTag, indexReadAt } from "./store.mjs";
@@ -135,7 +135,7 @@ function keyFactRows(l) {
     l.LivingArea && ["Living area", `${n0(l.LivingArea)} sq ft`],
     l.LivingArea && l.ListPrice && ["Price per sq ft", money(l.ListPrice / l.LivingArea)],
     d.YearBuilt && ["Year built", esc(d.YearBuilt)],
-    lot && ["Lot size", lot >= 43560 ? `${n0(+(lot / 43560).toFixed(2))} acres (${n0(lot)} sq ft)` : `${n0(lot)} sq ft`],
+    lot && ["Lot size", esc(lotUnits(lot))],
     ["HOA", d.AssociationFee ? `${money(d.AssociationFee)}/mo${hoaOdd(l) ? " (looks wrong, ask the listing agent)" : ""}` : d.HoaMissing ? "Not given" : "None listed"],
     !land && d.GarageSpaces && ["Garage", `${n0(d.GarageSpaces)} space${d.GarageSpaces > 1 ? "s" : ""}`],
     !land && d.StoriesTotal && [l.PropertyType === "Condo" ? "Stories (building)" : "Stories", n0(d.StoriesTotal)],
@@ -169,7 +169,7 @@ function extraSections(l, x) {
   }
   const near = (x.nearby || []).map(([key, row]) => checkLot(rowToListing(key, row)));
   if (near.length) {
-    const acres = (h) => (h.demo.LotSizeSquareFeet ? `, ${n0(+(h.demo.LotSizeSquareFeet / 43560).toFixed(2))} acres` : "");
+    const acres = (h) => (h.demo.LotSizeSquareFeet ? `, ${esc(lotUnits(h.demo.LotSizeSquareFeet))}` : "");
     out.push(`<section><h2>${l.PropertyType === "Land" ? "Land" : "Homes"} for sale nearby</h2><ul class="home-list">${near.map((h) => `<li><a href="${esc(listingPath(h))}">${esc(h.Address)}</a> · <b>${money(h.ListPrice)}</b>${h.PropertyType === "Land" ? acres(h) : `${h.BedroomsTotal ? `, ${n0(h.BedroomsTotal)} bd` : ""}${h.BathroomsTotalInteger ? `, ${n0(h.BathroomsTotalInteger)} ba` : ""}${h.LivingArea ? `, ${n0(h.LivingArea)} sq ft` : ""}`} ${esc((h.PropertyType || "").toLowerCase())}<br><small>Listing courtesy of ${esc(h.ListOfficeName || "the listing brokerage")}</small></li>`).join("")}</ul></section>`);
   }
   return out.join("\n    ");
