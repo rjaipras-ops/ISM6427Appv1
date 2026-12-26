@@ -2,10 +2,10 @@
 // took off, whenever the page was made. Through the real sync, Netlify's own storage library and its test server.
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, cpSync, symlinkSync, writeFileSync } from "node:fs";
+import { mkdtempSync, cpSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { BlobsServer } from "@netlify/blobs/server";
 
 process.env.SPARK_API_BEARER_TOKEN = "x"; process.env.SPARK_API_BASE_URL = "http://mls.test/Reso/OData"; process.env.URL = "https://itoured.com";
@@ -105,13 +105,14 @@ test("3. Netlify is busy: its copies are cleared at the next run, also when noth
   assert.deepEqual(purges[2], ["city-stuart", "home-107"]);
   await sync({ due: false }); await sync(); assert.equal(purges.length, 3); // taken: not asked again
 });
-test("20. three servers starting together work the cities out once, and a round cut off halfway is never shown", async () => {
+test("20. three servers starting together work the cities out once, and a round cut off halfway is never shown", async (t) => {
   const root = fileURLToPath(new URL("..", import.meta.url));
   const servers = await Promise.all([1, 2, 3].map(async () => {
-    const dir = mkdtempSync(join(tmpdir(), "server-"));
+    // Separate module instances, with dependencies resolved from the same project on Windows and Unix.
+    const dir = mkdtempSync(join(root, ".city-test-"));
+    t.after(() => rmSync(dir, { recursive: true, force: true }));
     for (const d of ["netlify", "js"]) cpSync(join(root, d), join(dir, d), { recursive: true });
-    symlinkSync(join(root, "node_modules"), join(dir, "node_modules")); writeFileSync(join(dir, "package.json"), "{\"type\":\"module\"}");
-    return (await import(join(dir, "netlify/functions/seo-city.mjs"))).default;
+    return (await import(pathToFileURL(join(dir, "netlify/functions/seo-city.mjs")).href)).default;
   }));
   await S.del("cities/now"); await S.del("cities/lease"); writes = 0;
   for (const r of await Promise.all(servers.map((page) => html(page, "/fl/stuart")))) assert.match(r.text, /120 Main St/);

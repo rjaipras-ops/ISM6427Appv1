@@ -1,6 +1,6 @@
 // Less to download: Spanish only for Spanish visitors, scripts made smaller when Netlify builds the site, and one request
 // instead of three for a home's flood zone, parks, roads and schools.
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdtempSync, mkdirSync, readFileSync, writeFileSync, readdirSync, cpSync } from "node:fs";
@@ -23,7 +23,7 @@ test("the smaller files are the same names, valid, smaller, and a broken file is
   assert.equal(readFileSync(join(root, "js/broken.js"), "utf8"), "export const x = {;\n");
   assert.equal(said.filter((t) => t.includes("published as it is")).length, 1);
   // Every name another file asks for is still there.
-  const F = await import(join(root, "js/filters.js")), G = await import("../js/filters.js");
+  const F = await import(pathToFileURL(join(root, "js/filters.js")).href), G = await import("../js/filters.js");
   assert.deepEqual(Object.keys(F).sort(), Object.keys(G).sort());
   const f = { ...F.defaults(), q: "Miami", priceMax: 5e5 }; assert.equal(F.toQuery(f), G.toQuery(f));
   // Nothing older iPhones can't read (tests/old-iphones.test.mjs checks the files as written).
