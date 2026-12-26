@@ -1,6 +1,7 @@
 // Turns the compact listings file (/api/idx/listings-v3, -v2, /api/idx/starter) into listing objects. Used by the page
 // (js/store.js) and by the server when it applies an ad link's filters (netlify/functions/idx-listings.mjs), so both
 // start from exactly the same homes.
+import { marketDays } from "./listing-age.js";
 import { checkLot } from "./lotsize.js";
 import { addressOf } from "./place.js";
 import { openHouseFrom } from "./openhouse.js";
@@ -88,6 +89,7 @@ export function decodeIndex(data) {
     // A row saved before a field was added is shorter: its flags are still the last value.
     if (row.length < nf) row = [...row.slice(0, -1), ...Array(nf - row.length).fill(null), row[row.length - 1]];
     const l = make(row);
+    l.demo.DaysOnMarket = marketDays(l);
     l.Source = "mls";
     l.ListingKey = l.ListingId;
     l.StateOrProvince = "FL";

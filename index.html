@@ -169,6 +169,7 @@
           <div class="seg" data-seg="bedsMin"></div>
           <h4>Bathrooms</h4>
           <div class="seg" data-seg="bathsMin"></div>
+          <label class="check"><input type="checkbox" name="includeUnknown" /> Include unknown bed or bath counts</label>
           <div class="dd-foot"><button class="btn see-homes" type="button">See homes</button></div>
         </div>
       </div>
@@ -258,6 +259,7 @@
           <h1 class="list-title" id="listTitle">South Florida homes for sale</h1>
           <p class="muted" id="resultCount">Loading all homes…</p>
           <p class="data-note" id="dataNote" hidden></p>
+          <button class="linkbtn" id="retryFilters" type="button" hidden>Some filter data did not load. Retry</button>
         </div>
         <div class="list-tools">
           <button class="share-btn save-search" type="button" id="saveSearchBtn" aria-pressed="false" hidden><span class="share-ico"></span><span class="share-txt">Save search</span></button>
@@ -337,6 +339,7 @@
         <fieldset>
           <legend>Monthly payment</legend>
           <div class="rng" data-rng="pay" data-suffix="/mo max"></div>
+          <p class="hint">Flood insurance is estimated only where a high-risk zone is known.</p>
           <div class="pay-assume">
             <label>Down <input name="payDown" type="number" min="0" max="100" step="1" placeholder="20" />%</label>
             <label>Rate <input name="payRate" type="number" min="0" max="15" step="0.125" placeholder="7" />%</label>
@@ -350,6 +353,7 @@
         <fieldset>
           <legend>Bathrooms</legend>
           <div class="seg" data-seg="bathsMin"></div>
+          <label class="check"><input type="checkbox" name="includeUnknown" /> Include unknown bed or bath counts</label>
         </fieldset>
         <fieldset>
           <legend>Home type</legend>
@@ -375,12 +379,17 @@
           <p class="hint">Last known sale from public records. Broward and Palm Beach have longer histories. Other Florida counties may have only recent sales. “Sold in” excludes homes with unknown dates. “Not sold in” keeps them. <span class="sold-status"></span></p>
         </fieldset>
         <fieldset>
-          <legend>Max HOA fee / month</legend>
+          <legend>HOA fee / month</legend>
+          <label class="field-inline">Minimum HOA ($)
+            <input type="number" min="0" max="100000" name="hoaMin" placeholder="0" inputmode="numeric" />
+          </label>
+          <h4>Maximum HOA</h4>
           <div class="rng" data-rng="hoa"></div>
         </fieldset>
         <fieldset>
           <legend>Days on market</legend>
           <div class="seg" data-seg="domMax"></div>
+          <p class="hint">New (24h) uses the time entered in the MLS. Other ranges use reported days and the age of the last update.</p>
         </fieldset>
         <fieldset class="signals-fieldset">
           <legend>Seller signals</legend>
@@ -497,6 +506,7 @@
         </fieldset>
         <fieldset>
           <legend>Keywords</legend>
+          <label class="check"><input type="checkbox" name="basement" /> Description mentions basement</label>
           <input type="text" name="keyword" placeholder="e.g. new roof, &quot;hurricane shutters&quot;, seawall" />
         </fieldset>
       </form>

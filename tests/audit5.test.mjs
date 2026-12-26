@@ -157,8 +157,8 @@ test("19. searches: no auctions, square feet, HOA from an amount up, prices that
     const r = parseSearch(t, places); assert.deepEqual(r.patch, want, t); assert.equal(routeSearch(r, t, { ai: true }), "phrase", t); assert.deepEqual(r.left, [], t);
   }
   assert.equal(parseSearch("homes from 33101 to 33139", places).patch.priceMin, undefined); // two real ZIPs
-  for (const t of ["no condos", "casas sin apartamentos"]) { const r = parseSearch(t, places); assert.equal(r.patch.types, undefined, t); assert.match(r.skipped.join(), /^no condo /, t); } // it showed only condos
-  for (const t of ["homes with HOA > $300", "casas con HOA > $300", "homes with HOA of at least $300"]) { const r = parseSearch(t, places); assert.deepEqual(r.patch, {}, t); assert.match(r.skipped.join(), /HOA over \$300 \(the site can only set a maximum\)/, t); assert.equal(routeSearch(r, t, { ai: true }), "phrase", t); }
+  for (const t of ["no condos", "casas sin apartamentos"]) { const r = parseSearch(t, places); assert.deepEqual(r.patch.types, ["Single Family", "Townhouse", "Multi-Family", "Mobile/Manufactured", "Land"], t); assert.deepEqual(r.skipped, []); }
+  for (const t of ["homes with HOA > $300", "casas con HOA > $300", "homes with HOA of at least $300"]) { const r = parseSearch(t, places); assert.deepEqual(r.patch, { hoaMin: t.includes("at least") ? 300 : 301 }, t); assert.deepEqual(r.skipped, []); assert.equal(routeSearch(r, t, { ai: true }), "phrase", t); }
 });
 
 /* ---------- 4 and 21 ---------- */

@@ -93,7 +93,7 @@ test("12. how safe it feels and robberies are held, parts of the home aren't, re
 test("13. searches: 'no' for each thing named, the most as asked, and ranges of bedrooms", () => {
   const places = { cities: ["Miami", "Stuart"], counties: ["Martin"] }, none = { hoaMax: 0, noPool: true };
   for (const [t, patch, skipped = []] of [["homes with no HOA or pool", none], ["homes with no pool or HOA", none], ["casas sin piscina ni HOA", none], ["casas sin HOA ni piscina", none],
-    ["no condos or townhouses", {}, [/^no condo /, /^no townhouse /]], ["sin apartamentos ni adosados", {}, [/^no condo /, /^no townhouse /]],
+    ["no condos or townhouses", { types: ["Single Family", "Multi-Family", "Mobile/Manufactured", "Land"] }], ["sin apartamentos ni adosados", { types: ["Single Family", "Multi-Family", "Mobile/Manufactured", "Land"] }],
     ["casas con máximo 2 habitaciones", {}, [/^up to 2 beds /]], ["casas hasta 3 habitaciones", {}, [/^up to 3 beds /]], ["homes with 2 to 3 bedrooms", { bedsMin: 2 }, [/^up to 3 beds /]], ["casas de 2 a 3 habitaciones", { bedsMin: 2 }, [/^up to 3 beds /]], ["casas de dos a tres habitaciones", { bedsMin: 2 }, [/^up to 3 beds /]],
     ["condominios con HOA hasta $300 y precio hasta $250k", { hoaMax: 300, priceMax: 250000, types: ["Condo"] }], ["no HOA and a pool", { hoaMax: 0, pool: true }], ["pool or dock, no HOA", { hoaMax: 0, pool: true, boatDock: true }], ["terreno máximo 1 acre", { lotMax: 43560, types: ["Land"] }]]) {
     const r = parseSearch(t, places);

@@ -1,4 +1,5 @@
 // Search filter model (Realtor.com-style), matching, sorting and URL sync.
+import { listedWithin } from "./listing-age.js";
 import { monthlyCost, hoaUnknown } from "./payment.js";
 import { openThisWeek } from "./openhouse.js";
 
@@ -33,13 +34,16 @@ export const PLACES_COUNTIES = ["Miami-Dade", "Broward", "Palm Beach"];
 // "yes" phrase and none of the "no" phrases. Shown as "Description says…", since the association's
 // rules are what count. Loaded from the server's description search when used (see js/app.js).
 export const PHRASE_FILTERS = {
+  basement: {
+    yes: ["basement"], no: ["no basement", "without a basement", "no finished basement"],
+  },
   petsOk: {
-    yes: ["pet friendly", "pet-friendly", "pets allowed", "pets are allowed", "pets welcome", "pets are welcome", "pets ok", "pets okay", "pets permitted", "dog friendly", "dogs allowed", "allows pets"],
+    yes: ["no pet restrictions", "no restrictions on pets", "pet friendly", "pet-friendly", "pets allowed", "pets are allowed", "pets welcome", "pets are welcome", "pets ok", "pets okay", "pets permitted", "dog friendly", "dogs allowed", "allows pets"],
     no: ["no pets", "no pet", "pets not allowed", "pets are not allowed", "no dogs", "pets prohibited", "not pet friendly"],
   },
   rentalsOk: {
     yes: ["rentals allowed", "rental allowed", "rentals permitted", "leasing allowed", "annual rentals allowed", "rent immediately", "lease immediately", "rent right away", "lease right away", "can be rented", "rent from day one", "lease from day one", "investor friendly", "no rental restrictions", "no rental restriction", "no leasing restrictions"],
-    no: ["no rentals", "no rental ", "rentals not allowed", "rentals are not allowed", "no leasing", "leasing not allowed", "cannot be rented", "can not be rented", "no lease"],
+    no: ["no rentals", "no rental", "rentals not allowed", "rentals are not allowed", "no leasing", "leasing not allowed", "cannot be rented", "can not be rented", "no lease"],
   },
   // The seller's mortgage can be taken over by a buyer the lender approves (usually FHA or VA).
   assumable: {
@@ -113,7 +117,7 @@ export function annotateArea(listings) {
   const kz = new Array(listings.length), kc = new Array(listings.length); // group keys, built once per home
   const add = (k, v) => { const g = groups.get(k); if (g) g.push(v); else groups.set(k, [v]); };
   listings.forEach((l, i) => {
-    l.areaDiff = null; l.areaMedian = null;
+    l.areaPct = null; l.areaDiff = null; l.areaMedian = null;
     if (!ok(l)) return;
     kz[i] = `z|${String(l.PostalCode || "").slice(0, 5)}|${l.PropertyType}`; kc[i] = `c|${l.City}|${l.PropertyType}`;
     const v = l.ListPrice / l.LivingArea;
@@ -127,25 +131,28 @@ export function annotateArea(listings) {
     const m = medians.get(kz[i]) ?? medians.get(kc[i]);
     if (!m) continue;
     l.areaMedian = { ppsf: Math.round(m), by: medians.has(kz[i]) ? `ZIP ${String(l.PostalCode).slice(0, 5)}` : l.City };
-    l.areaDiff = Math.round(((l.ListPrice / l.LivingArea) / m - 1) * 100);
+    l.areaPct = +(((l.ListPrice / l.LivingArea) / m - 1) * 100).toFixed(8);
+    l.areaDiff = Math.round(l.areaPct);
   }
 }
+export const belowZip = l => /^ZIP [0-9]{5}$/.test(l.areaMedian?.by) && l.areaPct != null && l.areaPct <= -10;
+
 const BOOL_KEYS = [
-  "reviewedOnly",
+  "includeUnknown", "reviewedOnly",
   "openHouse", "priceReduced", "newConstruction", "foreclosure", "virtualTour", "hideSenior",
   "pool", "waterfront", "view", "fireplace", "centralAir", "basement", "gated", "solar", "ev",
   "impactWindows", "boatDock", "oceanAccess", "golf", "noFloodZone", "cbs", "str",
   "belowArea", "motivated", "hideOverpriced", "seniorOnly", "shortSale", "noPool", "petsOk", "rentalsOk", "assumable", "awayBusy",
   "auction", "hideAuction", "corner",
 ];
-const NUM_KEYS = ["floorMin", "floorMax", "soldFrom", "soldTo", "parkMax", "commuteMin", "cutMin", "priceMin", "priceMax", "bedsMin", "bathsMin", "sqftMin", "sqftMax", "lotMin", "lotMax", "yearMin", "yearMax", "hoaMax", "domMax", "garageMin", "photosMin", "minRating", "payMax", "payDown", "payRate"];
+const NUM_KEYS = ["floorMin", "floorMax", "soldFrom", "soldTo", "parkMax", "commuteMin", "cutMin", "priceMin", "priceMax", "bedsMin", "bathsMin", "sqftMin", "sqftMax", "lotMin", "lotMax", "yearMin", "yearMax", "hoaMin", "hoaMax", "domMax", "garageMin", "photosMin", "minRating", "payMax", "payDown", "payRate"];
 
 export function defaults() {
   return {
     q: "", keyword: "", sort: "relevant", types: [], counties: [], stories: "",
     priceMin: null, priceMax: null, bedsMin: null, bathsMin: null,
     sqftMin: null, sqftMax: null, lotMin: null, lotMax: null, yearMin: null, yearMax: null,
-    hoaMax: null, domMax: null, garageMin: null, floorPos: "", floorMin: null, floorMax: null, corner: false, photosMin: null, minRating: null, payMax: null, payDown: null, payRate: null,
+    includeUnknown: false, hoaMin: null, hoaMax: null, domMax: null, garageMin: null, floorPos: "", floorMin: null, floorMax: null, corner: false, photosMin: null, minRating: null, payMax: null, payDown: null, payRate: null,
     reviewedOnly: false, openHouse: false, priceReduced: false, newConstruction: false,
     foreclosure: false, shortSale: false, auction: false, hideAuction: false, virtualTour: false, hideSenior: false, seniorOnly: false,
     pool: false, waterfront: false, view: false, fireplace: false, centralAir: false,
@@ -178,7 +185,8 @@ export function defaults() {
 
 // Keys that live in the "More filters" drawer (for its count badge).
 export const DRAWER_KEYS = [
-  "sqftMin", "sqftMax", "lotMin", "lotMax", "yearMin", "yearMax", "hoaMax", "domMax", "stories", "garageMin", "photosMin", "payMax",
+  "includeUnknown",
+  "sqftMin", "sqftMax", "lotMin", "lotMax", "yearMin", "yearMax", "hoaMin", "hoaMax", "domMax", "stories", "garageMin", "photosMin", "payMax",
   "openHouse", "priceReduced", "newConstruction", "foreclosure", "virtualTour", "hideSenior",
   "pool", "waterfront", "view", "fireplace", "centralAir", "basement", "gated", "solar", "ev", "minRating", "keyword",
   "impactWindows", "boatDock", "oceanAccess", "golf", "noFloodZone", "cbs", "str", "schoolGrade",
@@ -312,9 +320,9 @@ export function matches(l, f, summary, kwKeys, motivatedKeys) {
   if (f.nearMi != null) { const m = milesAway(l); if (m == null || m > f.nearMi) return false; }
   if (f.priceMin != null && l.ListPrice < f.priceMin) return false;
   if (f.priceMax != null && l.ListPrice > f.priceMax) return false;
-  // Unknown beds/baths (null) aren't excluded: the card says "n/a" so the buyer can check. Land has none.
-  if (f.bedsMin != null && (l.PropertyType === "Land" || (l.BedroomsTotal != null && l.BedroomsTotal < f.bedsMin))) return false;
-  if (f.bathsMin != null && (l.PropertyType === "Land" || (l.BathroomsTotalInteger != null && l.BathroomsTotalInteger < f.bathsMin))) return false;
+  // Unknown counts only match by explicit choice. Land has no beds or baths.
+  if (f.bedsMin != null && (l.PropertyType === "Land" || (l.BedroomsTotal == null ? !f.includeUnknown : l.BedroomsTotal < f.bedsMin))) return false;
+  if (f.bathsMin != null && (l.PropertyType === "Land" || (l.BathroomsTotalInteger == null ? !f.includeUnknown : l.BathroomsTotalInteger < f.bathsMin))) return false;
   if (f.types.length && !f.types.includes(l.PropertyType)) return false;
   if (f.counties.length && !f.counties.includes(l.County)) return false;
   // Land has no size or year built, and a home that doesn't give one can't be said to fit: left out, whichever end is set.
@@ -329,18 +337,19 @@ export function matches(l, f, summary, kwKeys, motivatedKeys) {
   if (f.yearMin != null && d.YearBuilt < f.yearMin) return false;
   if (f.yearMax != null && d.YearBuilt > f.yearMax) return false;
   // HOA not given in the listing, or a figure that can't be right: unknown, so left out of HOA and monthly cost searches (it would look cheaper than it is).
-  if ((f.hoaMax != null || f.payMax != null) && hoaUnknown(l)) return false;
+  if ((f.hoaMin != null || f.hoaMax != null || f.payMax != null) && hoaUnknown(l)) return false;
   // Lot rent mentioned in the description without the amount: unknown, left out of monthly cost searches too.
   if (f.payMax != null && d.LotRentMissing) return false;
+  if (f.hoaMin != null && (d.AssociationFee ?? 0) < f.hoaMin) return false;
   if (f.hoaMax != null && d.AssociationFee > f.hoaMax) return false;
   if (f.payMax != null && monthlyCost(l, { down: f.payDown, rate: f.payRate }).total > f.payMax) return false;
-  if (f.domMax != null && d.DaysOnMarket > f.domMax) return false;
+  if (f.domMax != null && !listedWithin(l, f.domMax)) return false;
   if (f.stories === "single" && d.StoriesTotal !== 1) return false;
   if (f.stories === "multi" && d.StoriesTotal < 2) return false;
   if (f.garageMin != null && (d.GarageSpaces < f.garageMin || garageOdd(l))) return false;
   if (f.floorPos || f.floorMin != null || f.floorMax != null) {
     const fl = floorInfo(l);
-    if (!fl) return false;
+    if (!fl || ((f.floorMin != null || f.floorMax != null) && fl.floor == null)) return false;
     if (f.floorPos === "ground" && !fl.ground) return false;
     if (f.floorPos === "top" && !fl.top) return false;
     if (f.floorMin != null && !(fl.floor >= f.floorMin)) return false;
@@ -368,7 +377,6 @@ export function matches(l, f, summary, kwKeys, motivatedKeys) {
   if (need("view") && !d.View) return false;
   if (need("fireplace") && !d.FireplaceYN) return false;
   if (f.centralAir && !d.CentralAir) return false;
-  if (f.basement && !d.Basement) return false;
   if (need("gated") && !d.GatedCommunity) return false;
   if (need("solar") && !d.SolarPanels) return false;
   if (need("ev") && !d.EVCharging) return false;
@@ -385,15 +393,15 @@ export function matches(l, f, summary, kwKeys, motivatedKeys) {
 
   // Seller signals
   if (f.cutMin != null && cutPct(l) < f.cutMin) return false;
-  if (f.belowArea && !(l.areaDiff != null && l.areaDiff <= -10)) return false;
-  if (f.hideOverpriced && l.areaDiff != null && l.areaDiff >= 20 && d.DaysOnMarket >= 60 && cutPct(l) < 1) return false;
+  if (f.belowArea && !belowZip(l)) return false;
+  if (f.hideOverpriced && l.areaPct != null && l.areaPct >= 20 && d.DaysOnMarket >= 60 && !d.PriceReduced && cutPct(l) === 0) return false;
   if (f.motivated && !(motivatedKeys && motivatedKeys.has(l.ListingId))) return false;
 
   if (f.reviewedOnly && !summary) return false;
   if (f.minRating != null && (!summary || summary.avg < f.minRating)) return false;
 
   if (f.keyword) {
-    const hay = norm(`${l.UnparsedAddress} ${l.Neighborhood} ${l.PropertyType} ${d.ArchitecturalStyle} ${d.PublicRemarks} ${d.View || ""}`);
+    const hay = norm([l.UnparsedAddress, l.Neighborhood, l.PropertyType, d.ArchitecturalStyle, d.PublicRemarks, d.View].filter(Boolean).join(" "));
     const local = norm(f.keyword.replace(/"/g, "")).split(" ").every((t) => hay.includes(t));
     if (!local && !(kwKeys && kwKeys.has(l.ListingId))) return false;
   }
@@ -538,6 +546,21 @@ export function starterQuery(f) {
   if (f.bounds || f.nearMi != null || f.sort === "rating" || f.sort === "reviews" || NEEDS_PAGE.some((k) => f[k] !== d[k])) return "";
   return toQuery(f);
 }
+// One rule for controls, typed searches, saved searches and shared links.
+export function normalizeFilters(f, patch = {}) {
+  for (const [a, b] of [["pool", "noPool"], ["seniorOnly", "hideSenior"], ["auction", "hideAuction"]]) {
+    if (f[a] && f[b]) f[patch[a] ? b : a] = false;
+  }
+  for (const [key, min, max] of [["soldFrom",1900,2100],["soldTo",1900,2100],["floorMin",1,100],["floorMax",1,100],["payDown",0,100],["payRate",0,15],["hoaMin",0,100000]]) {
+    if (f[key] != null && !(f[key] >= min && f[key] <= max)) f[key] = null;
+  }
+  if (f.soldFrom != null && f.soldTo != null && f.soldFrom > f.soldTo) [f.soldFrom, f.soldTo] = [f.soldTo, f.soldFrom];
+  if (f.hoaMin != null && f.hoaMax != null && f.hoaMin > f.hoaMax) {
+    if (patch.hoaMin != null) f.hoaMax = null;
+    else f.hoaMin = null;
+  }
+  return f;
+}
 export function fromQuery(qs) {
   const f = defaults();
   const p = new URLSearchParams(qs);
@@ -553,8 +576,7 @@ export function fromQuery(qs) {
   if (!has(VIEW_KINDS, f.viewKind)) f.viewKind = "";
   if (!["ground", "top"].includes(f.floorPos)) f.floorPos = "";
   if (f.soldMode !== "hide") f.soldMode = "";
-  for (const k of ["soldFrom", "soldTo"]) if (f[k] != null && !(f[k] >= 1900 && f[k] <= 2100)) f[k] = null;
-  if (f.soldFrom != null && f.soldTo != null && f.soldFrom > f.soldTo) [f.soldFrom, f.soldTo] = [f.soldTo, f.soldFrom];
+  normalizeFilters(f);
   f.softQ = String(f.softQ || "").slice(0, 300); f.softLabel = String(f.softLabel || "").slice(0, 40);
   if (!has(SCHOOL_LEVELS, f.schoolLevel)) f.schoolLevel = "";
   f.opt = String(f.opt || "").split(",").filter((k) => OPT_KEYS.includes(k)).join(",");
@@ -562,7 +584,7 @@ export function fromQuery(qs) {
 }
 
 /* ---------- Chips ---------- */
-const money = (n) => n >= 1e6 ? `$${(n / 1e6).toFixed(n % 1e6 ? 2 : 0).replace(/\.?0+$/, "")}M` : `$${Math.round(n / 1e3)}K`;
+const money = (n) => n >= 1e6 ? `$${+(n / 1e6).toFixed(2)}M` : `$${Math.round(n / 1e3)}K`;
 export const shortMoney = money;
 
 /** Year of the last sale of record (demo.LastSale "YYYY-MM" or "~YYYY-MM"), or null (no priced sale / not known). */
@@ -571,7 +593,8 @@ export const lastSaleYear = (l) => { const v = l.demo?.LastSale; return v ? Numb
 export function soldOk(l, f) {
   if (f.soldFrom == null && f.soldTo == null) return true;
   const y = lastSaleYear(l);
-  const inRange = y != null && (f.soldFrom == null || y >= f.soldFrom) && (f.soldTo == null || y <= f.soldTo);
+  const from = f.soldFrom ?? -Infinity, to = f.soldTo ?? Infinity;
+  const inRange = y != null && y >= Math.min(from, to) && y <= Math.max(from, to);
   return f.soldMode === "hide" ? !inRange : inRange;
 }
 export const soldRange = (f) => f.soldFrom != null && f.soldFrom === f.soldTo ? `${f.soldFrom}` : f.soldTo == null ? `${f.soldFrom} or later` : f.soldFrom == null ? `${f.soldTo} or earlier` : `${f.soldFrom}–${f.soldTo}`;
@@ -611,6 +634,7 @@ export function chipsFor(f) {
   if (f.q) add(`“${f.q}”`, { q: "" });
   if (f.priceMin != null || f.priceMax != null)
     add(`${f.priceMin != null ? money(f.priceMin) : "Any"} – ${f.priceMax != null ? money(f.priceMax) : "Any"}`, { priceMin: null, priceMax: null });
+  if (f.includeUnknown) add("Include unknown bed or bath counts", { includeUnknown: false });
   if (f.bedsMin != null) add(`${f.bedsMin}+ beds`, { bedsMin: null });
   if (f.bathsMin != null) add(`${f.bathsMin}+ baths`, { bathsMin: null });
   for (const c of f.counties) add(`${c} County`, { counties: f.counties.filter((x) => x !== c) });
@@ -621,6 +645,7 @@ export function chipsFor(f) {
     add(f.lotMin == null ? `Lot under ${lotLabel(f.lotMax)}` : f.lotMax == null ? `Lot ${lotLabel(f.lotMin)}+` : `Lot ${lotLabel(f.lotMin)}–${lotLabel(f.lotMax)}`, { lotMin: null, lotMax: null });
   if (f.yearMin != null || f.yearMax != null) add(`Built ${f.yearMin ?? "…"}–${f.yearMax ?? "…"}`, { yearMin: null, yearMax: null });
   if (f.payMax != null) add(`≤ $${Math.round(f.payMax).toLocaleString()}/mo`, { payMax: null });
+  if (f.hoaMin != null) add(`HOA ≥ $${f.hoaMin}`, { hoaMin: null });
   if (f.hoaMax != null) add(f.hoaMax === 0 ? "No HOA" : `HOA ≤ $${f.hoaMax}`, { hoaMax: null });
   if (f.parkMax != null) add(`Within ${PARK_LABELS[f.parkMax] || `${(f.parkMax / 1609).toFixed(1)} mi`} of a park`, { parkMax: null });
   if (f.awayBusy) add(opt.has("awayBusy") ? "Away from busy roads (optional)" : "Away from busy roads", { awayBusy: false });
@@ -637,7 +662,7 @@ export function chipsFor(f) {
     foreclosure: "Foreclosure", shortSale: "Short sale", auction: "Auctions", hideAuction: "No auctions", virtualTour: "Virtual tour", hideSenior: "No 55+", seniorOnly: "55+ communities",
     noPool: "No pool", petsOk: "Description: pets allowed", rentalsOk: "Description: rentals allowed", assumable: "Description: assumable loan",
     pool: "Pool", waterfront: "Waterfront", view: "View", fireplace: "Fireplace", centralAir: "Central air",
-    basement: "Basement", gated: "Gated", solar: "Solar", ev: "EV charging", reviewedOnly: "Has tour reviews",
+    basement: "Description mentions basement", gated: "Gated", solar: "Solar", ev: "EV charging", reviewedOnly: "Has tour reviews",
     impactWindows: "Impact windows", boatDock: "Boat dock", oceanAccess: "Ocean access", golf: "Golf community", noFloodZone: "Outside flood zone",
     cbs: "CBS", str: "STR allowed", corner: "Corner unit",
   };
@@ -680,7 +705,7 @@ export function searchChecks(l, f, { summary = null, kwKeys = null, motivatedKey
     if ((key === "parkMax" || key === "awayBusy") && !d.PlacesKnown) ok = null;
     if (key === "keyword" && !ok && !kwKeys) ok = null;
     if (key === "motivated" && !motivatedKeys) ok = null;
-    if ((key === "hoaMax" || key === "payMax") && hoaUnknown(l)) ok = null; // HOA not given or impossible
+    if ((key === "hoaMin" || key === "hoaMax" || key === "payMax") && hoaUnknown(l)) ok = null; // HOA not given or impossible
     if (key === "payMax" && d.LotRentMissing) ok = null; // lot rent amount not given
     if ((key === "floorPos" || key === "floorMin") && l.PropertyType === "Condo" && (!d.UnitFloor || floorInfo(l)?.conflict)) ok = null; // floor not given or doesn't fit
     out.push({ label: c.label, key: key === "viewKind" ? "view" : key === "floorMin" ? "floorPos" : key, ok });

@@ -12,7 +12,7 @@ import { createHash } from "node:crypto";
 import { getJSON, updateJSON, flDay } from "./store.mjs";
 import { takePlace } from "./limits.mjs";
 import { tally, geminiTokens, isResting, rest } from "./ai-usage.mjs";
-import { BLOCKED, signsToWords } from "../../js/nlsearch.js";
+import { BLOCKED, signsToWords, parseSearch, supportedRequest } from "../../js/nlsearch.js";
 import { OPT_KEYS } from "../../js/filters.js";
 import { reasonWithTools, SECOND_LOOK, LOOKUPS } from "./reasoner.mjs";
 import { SEARCH_TOOLS, makeToolRunner, descriptionSafetyNet, needsCloserLook } from "./search-tools.mjs";
@@ -22,7 +22,7 @@ const DAILY_LIMIT = () => Number(process.env.AI_SEARCH_DAILY_LIMIT) || 800;
 const PER_VISITOR = () => Number(process.env.AI_SEARCH_PER_VISITOR) || 30; // per day
 
 const HOME_TYPES = ["Single Family", "Condo", "Townhouse", "Multi-Family", "Mobile/Manufactured", "Land"];
-const BOOLS = ["belowArea", "motivated", "hideOverpriced", "reviewedOnly", "openHouse", "priceReduced", "newConstruction", "foreclosure", "virtualTour", "hideSenior",
+const BOOLS = ["includeUnknown", "belowArea", "motivated", "hideOverpriced", "reviewedOnly", "openHouse", "priceReduced", "newConstruction", "foreclosure", "virtualTour", "hideSenior",
   "pool", "waterfront", "view", "fireplace", "centralAir", "basement", "gated", "solar", "ev",
   "impactWindows", "boatDock", "oceanAccess", "golf", "noFloodZone", "cbs", "str",
   "seniorOnly", "shortSale", "noPool", "petsOk", "rentalsOk", "assumable", "awayBusy", "auction", "hideAuction", "corner"];
@@ -30,7 +30,7 @@ const VIEW_KINDS = ["ocean", "water", "golf", "city"];
 const COMMUTE_MODES = ["drive", "bike", "walk"];
 const NUMS = { priceMin: [1000, 5e8], priceMax: [1000, 5e8], payMax: [200, 5e5], bedsMin: [1, 10], bathsMin: [1, 10],
   sqftMin: [100, 1e5], sqftMax: [100, 1e5], lotMin: [100, 5e7], lotMax: [100, 5e7], yearMin: [1850, 2100], yearMax: [1850, 2100],
-  hoaMax: [0, 1e5], garageMin: [1, 10], floorMin: [1, 100], floorMax: [1, 100], domMax: [1, 365], cutMin: [1, 80], parkMax: [100, 5000],
+  hoaMin: [0, 1e5], hoaMax: [0, 1e5], garageMin: [1, 10], floorMin: [1, 100], floorMax: [1, 100], domMax: [1, 365], cutMin: [1, 80], parkMax: [100, 5000],
   soldFrom: [1900, 2100], soldTo: [1900, 2100], photosMin: [1, 100], payDown: [0, 100] };
 const YEAR = new Date().getFullYear();
 const SORTS = ["relevant", "newest", "cutPct", "priceAsc", "priceDesc", "ppsf", "sqft", "lot", "rating", "reviews"];
@@ -49,7 +49,8 @@ Allowed keys (omit any that the request doesn't mention; never guess):
 - "sqftMin", "sqftMax": living area in square feet.
 - "lotMin", "lotMax": lot size in square feet (1 acre = 43560). "big yard" -> lotMin 10890 (a quarter acre). "acreage", "on acreage" or "some land" -> lotMin 43560 (1 acre) unless a size is given; "5 acres" -> lotMin 217800.
 - "yearMin", "yearMax": year built.
-- "hoaMax": maximum monthly HOA fee in dollars. "no HOA" -> 0. "low HOA" -> 300.
+- "hoaMin", "hoaMax": inclusive monthly HOA fee limits in whole dollars. "HOA over $300" -> hoaMin 301. "at least $300 HOA" -> hoaMin 300. "no HOA" -> 0. "low HOA" -> 300.
+- "no condo": use all allowed types except Condo, or just the types explicitly requested. "assumable loans" -> assumable true (description only). "basement" uses descriptions. These are supported filters.
 - "garageMin": minimum garage spaces.
 - "stories": "single" or "multi".
 - "floorPos": "ground" ("ground floor", "first floor unit", "bottom floor", "planta baja") or "top" ("top floor", "no units above", "nobody upstairs", "no neighbors above"). Condos by their unit floor; townhouses and villas count as no units above. "First floor master/bedroom" is a room, not a ground-floor unit: don't set floorPos for it.
@@ -83,6 +84,18 @@ Rules: set only what the buyer asked for. Never add a home type, county, price, 
 export const FILTER_GUIDE = INSTRUCTIONS.slice(INSTRUCTIONS.indexOf("Allowed keys"));
 
 const clean = (s, n) => String(s ?? "").replace(/[^\p{L}\p{N} .,'&/+-]/gu, " ").replace(/\s+/g, " ").trim().slice(0, n);
+
+// A model can put a supported wish into unsupported even after applying the filter.
+export function checkedWishes(result) {
+  const open = w => {
+    const key = supportedRequest(w);
+    if (!key) return true;
+    if (key === "types") return !result.patch.types?.length || result.patch.types.includes("Condo");
+    if (key === "hoaMin") return result.patch.hoaMin !== parseSearch(w).patch.hoaMin;
+    return result.patch[key] !== true;
+  };
+  return { ...result, ideas: (result.ideas || []).filter(x => open(x.w)), unsupported: result.unsupported.filter(open) };
+}
 
 /** Keeps only known filters with sane values. Never trust the model's output directly. */
 export function sanitize(raw) {
@@ -152,10 +165,30 @@ export function sanitize(raw) {
  * keeps them when refining). Returns the patch without what wasn't asked for.
  */
 const ASKED_55 = /\b55 ?(\+|plus)|\b(over|55 and over|55 and older|55 y m[aá]s|mayores de) ?55\b|\b(senior|seniors|retirement|age[- ]restricted|active adult|adult)\s+(communit|living|condo|home|housing|development|park)|\bcomunidad(es)? (de |para )?(jubilados|mayores|retirados|55)/i;
-const NAMED_TYPE = /\b(house|houses|single[- ]family|sfh|condos?|condominiums?|condominio|apartments?|apartamentos?|townhou?ses?|townhomes?|town homes?|villas?|duplex|triplex|fourplex|quadplex|multi[- ]?family|multifamily|income property|investment property|rental property|land|lots?|acres?|acreage|parcel|terreno|mobile|manufactured|trailer|casa|casas)\b/i;
+const NAMED_TYPE = /\b(house|houses|single[- ]family|sfh|condos?|condominiums?|condominios?|apartments?|apartamentos?|townhou?ses?|townhomes?|town homes?|villas?|duplex|triplex|fourplex|quadplex|multi[- ]?family|multifamily|income property|investment property|rental property|land|lots?|acres?|acreage|parcel|terreno|mobile|manufactured|trailer|casa|casas)\b/i;
 export function guardPatch(patch, texts, current = {}) {
   const said = (Array.isArray(texts) ? texts : [texts]).join(" \n ");
   const out = { ...patch };
+  const last = String(Array.isArray(texts) ? texts.at(-1) : texts);
+  const parsed = parseSearch(last);
+  const local = parsed.blocked ? {} : parsed.patch;
+  if (local.hoaMin != null && local.hoaMin <= 100000 && !(local.hoaMax > 100000)) {
+    out.hoaMin = local.hoaMin;
+    if (local.hoaMax != null) out.hoaMax = local.hoaMax;
+    else if (out.hoaMax < local.hoaMin) delete out.hoaMax;
+  }
+  if (local.hoaMax != null && local.hoaMax <= 100000 && /\bno hoa (?:over|above|more than|greater than|>)/i.test(last)) {
+    out.hoaMax = local.hoaMax;
+    delete out.hoaMin;
+  }
+  if (local.assumable) {
+    out.assumable = true;
+    if (/^assumable(?: loans?| mortgages?)?$/i.test(out.keyword || "")) delete out.keyword;
+  }
+  if (local.types && /\b(?:no|without|sin|excluding) (?:condos?|condominios?|apartamentos?)\b/i.test(last) && !local.types.includes("Condo")) {
+    const keep = Array.isArray(current?.types) ? current.types.filter(t => local.types.includes(t)) : [];
+    out.types = keep?.length ? keep : local.types;
+  }
   if (out.seniorOnly && !ASKED_55.test(said) && !current?.seniorOnly) delete out.seniorOnly;
   if (out.types && !NAMED_TYPE.test(said) && !(Array.isArray(current?.types) && current.types.length)) delete out.types;
   // "No carpet": a keyword or description phrase for something the buyer wants to avoid would find homes WITH it.
@@ -283,7 +316,7 @@ export async function aiSearch(text, visitor) {
         if (Object.keys(s.patch).length >= Object.keys(first.patch).length) out = { ...s, second: true };
       }
     }
-    out = { ...out, patch: guardPatch(out.patch, t) };
+    out = checkedWishes({ ...out, patch: guardPatch(out.patch, t) });
     // Still a wish no filter or phrase covers: if listing descriptions mention it, show those homes first.
     out = await descriptionSafetyNet(out).catch(() => out);
     if (whole) await remember(t, out); // (without its second look, another day may do better)

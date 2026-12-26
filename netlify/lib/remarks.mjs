@@ -84,7 +84,15 @@ export async function searchRemarksAny(phrases, not = []) {
   if (!terms.length) return { keys: [], terms: [] };
   const entries = await loadAll();
   const keys = [];
-  for (const [k, t] of entries) if (terms.some((term) => t.includes(term)) && !nots.some((term) => t.includes(term))) keys.push(k);
+  const pets = nots.includes(" no pet"), rentals = nots.includes(" no rental") || nots.includes(" no leasing");
+  for (const [k, t] of entries) {
+    if (!terms.some(term => t.includes(term))) continue;
+    // "No rental restrictions" is positive. Still veto a separate prohibition in the same description.
+    const vetoText = pets || rentals ? t.replace(/ no (?:pet|rental|leasing) restrictions?\b/g, " ") : t;
+    if (nots.some(term => vetoText.includes(term))) continue;
+    if ((pets && / pets allowed no\s*$/.test(t)) || (rentals && / (?:rentals?|leasing) allowed no\s*$/.test(t))) continue;
+    keys.push(k);
+  }
   return { keys, terms: terms.map((t) => t.trim()), searched: entries.length };
 }
 

@@ -2,7 +2,7 @@
 // Boca Raton" into the site's normal filters. This is pattern matching, not AI: it recognises
 // common phrases and reports back exactly what it understood and what it skipped.
 
-import { OPT_KEYS, soldRange } from "./filters.js";
+import { OPT_KEYS, soldRange, HOME_TYPES } from "./filters.js";
 
 const SQFT_PER_ACRE = 43560;
 const WORD_NUM = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, twenty: 20, a: 1, an: 1, single: 1, dos: 2, tres: 3, cinco: 5, diez: 10 };
@@ -85,13 +85,13 @@ const FEATURES = [
   [/\bshort sales?\b/, "shortSale", "Short sale"],
   [/\b(pet|dog|cat)[- ]friendly\b|\b(allows?|accepts?|permits?|welcomes?|ok with|okay with) (pets|dogs|cats|a dog|a cat|my dogs?|my cats?)\b|\b(pets|dogs|cats) (allowed|ok|okay|welcome|permitted)\b/, "petsOk", "Pets allowed (description)"],
   [/\b(rentals?|leasing|renting) (allowed|permitted|ok)\b|\b(can|could) (i |we )?(rent|lease)( it)?( out)?\b|\brent (it )?out\b|\binvestor[- ]friendly\b|\bno (rental|leasing) restrictions?\b|\b(rent|lease) (right away|immediately)\b/, "rentalsOk", "Rentals allowed (description)"],
-  [/\b((fha|va|conventional) )?assumable( (fha|va|conventional|low[- ]rate|low interest|\d+(\.\d+)? ?%))*( (loans?|mortgages?|rates?|financing))?\b|\bassum(e|ing|ption of) (the |a |an |their |seller s |sellers |existing )*(low[- ]rate |fha |va )*(loans?|mortgages?)\b|\b(take|taking) over (the |a |their |seller s |sellers |existing )*(low[- ]rate |fha |va )*(loans?|mortgages?)\b|\b(hipoteca|pr stamo|prestamo|cr dito|credito) asumible\b|\basumir (la |el )(hipoteca|pr stamo|prestamo)\b/, "assumable", "Assumable loan (description)"],
+  [/\b((fha|va|conventional) )?assumable( (fha|va|conventional|low[- ]rate|low interest|\d+(\.\d+)? ?%))*( (loans?|mortgages?|rates?|financing))?\b|\bassum(e|ing|ption of) (the |a |an |their |seller s |sellers |existing )*(low[- ]rate |fha |va )*(loans?|mortgages?)\b|\b(take|taking) over (the |a |their |seller s |sellers |existing )*(low[- ]rate |fha |va )*(loans?|mortgages?)\b|\b(hipotecas?|pr stamos?|prestamos?|cr ditos?|creditos?) asumibles?\b|\basumir (la |el )(hipoteca|pr stamo|prestamo)\b/, "assumable", "Assumable loan (description)"],
   [/\b(virtual|3d) tour\b/, "virtualTour", "Virtual tour"],
   [/\b(water|ocean|lake|golf|city|skyline|bay) views?\b|\bwith (a )?views?\b/, "view", "Has a view"],
   [/\b(cbs|concrete block)( construction)?\b/, "cbs", "CBS construction"],
   [/\b(short term rentals?|airbnb|vrbo|str allowed)\b/, "str", "Short-term rentals allowed"],
   [/\b(central (air|a c|ac)|air conditioning)\b/, "centralAir", "Central air"],
-  [/\bbasement\b/, "basement", "Basement"],
+  [/\b(basement|s tano|sotano)\b/, "basement", "Description mentions basement"],
 ];
 
 // Wishes no filter covers but listing descriptions often mention: homes that say so are shown first, nothing is hidden
@@ -455,19 +455,38 @@ export function parseSearch(text, { cities = [], counties = [], now = new Date()
   // ----- HOA (before the monthly payment, so "HOA under 400 a month" isn't read as a payment) -----
   const PER_MONTH = String.raw`(?:\s?(?:\/|per |a |each )\s?(?:mo|month)\b)?`;
   const MORE = "(?:over|above|more than|at least|min(?:imum)?(?: of)?|greater than)";
-  if (take(/\b(no|without|zero|w o)( an| any| monthly)? (?:(?:hoa|h o a|association)( fees?| dues)?|(?:condo|maintenance) (?:fees?|dues))\b|\bhoa free\b|\bno fees?\b/)) hit({ hoaMax: 0 }, "No HOA fee");
+  // A fee comparison belongs to HOA, even if the buyer phrases it as a ceiling.
+  if ((m = take(new RegExp(String.raw`\bno (?:hoa|association|condo fees?)(?: fees?| dues)? (?:over|above|more than|greater than)\s?${MONEY}${PER_MONTH}`)))) {
+    const hoaMax = toMoney(m[1], m[2]);
+    hit({ hoaMax }, `HOA up to ${money(hoaMax)}/mo`);
+  } else if ((m = take(new RegExp(String.raw`\b(?:hoa|association|condo fees?)(?: fees?| dues)? (over|above|more than|at least|greater than)\s?${MONEY}${PER_MONTH} (?:and )?(under|below|less than|up to|at most)\s?${MONEY}${PER_MONTH}`)))) {
+    const lo = toMoney(m[2], m[3]) + (m[1] === "at least" ? 0 : 1);
+    const hi = toMoney(m[5], m[6]) - (/^(up to|at most)$/.test(m[4]) ? 0 : 1);
+    if (lo <= hi) hit({ hoaMin: lo, hoaMax: hi }, `HOA ${money(lo)}–${money(hi)}/mo`);
+    else { skipped.push("Conflicting HOA limits"); settled++; }
+  } else if (take(/\b(no|without|zero|w o)( an| any| monthly)? (?:(?:hoa|h o a|association)( fees?| dues)?|(?:condo|maintenance) (?:fees?|dues))\b|\bhoa free\b|\bno fees?\b/)) hit({ hoaMax: 0 }, "No HOA fee");
   else if ((m = take(new RegExp(String.raw`\b(?:hoa|association|condo fees?|maintenance)(?: fees?| dues)?\s?(?:is |of )?(?:between |from )?${MONEY}\s?(?:and|to|-)\s?${MONEY}${PER_MONTH}`)))) {
     const [lo, hi] = [toMoney(m[1], m[2]), toMoney(m[3], m[4])].sort((a, b) => a - b);
-    hit({ hoaMax: hi }, `HOA up to ${money(hi)}/mo`); skipped.push(`HOA of at least ${money(lo)} (the site can only set a maximum)`); settled++;
+    hit({ hoaMin: lo, hoaMax: hi }, `HOA ${money(lo)}–${money(hi)}/mo`);
   } else if ((m = take(new RegExp(String.raw`\b(?:hoa|association|condo fees?|maintenance)(?: fees?| dues)?\s?(?:is |of )?${MORE}\s?${MONEY}${PER_MONTH}`)))
     || (m = take(new RegExp(String.raw`\b${MORE}\s?${MONEY}${PER_MONTH} ?(?:hoa(?: fees?| dues)?|(?:association|condo|maintenance) (?:fees?|dues))\b`)))) {
-    skipped.push(`HOA over ${money(toMoney(m[1], m[2]))} (the site can only set a maximum)`); settled++; // (not a home price)
+    const amount = toMoney(m[1], m[2]);
+    const inclusive = /\b(at least|min(?:imum)?)\b/.test(m[0]);
+    if (amount != null) {
+      const hoaMin = amount + (inclusive ? 0 : 1); // MLS monthly fees are whole dollars.
+      hit({ hoaMin }, `HOA at least ${money(hoaMin)}/mo`);
+    }
   }
   else if ((m = take(new RegExp(String.raw`\b(?:low |cheap )?(?:hoa|association|condo fees?|maintenance)(?: fees?| dues)?\s?(?:is |of )?(?:under|below|less than|up to|max(?:imum)?(?: of)?|no more than)\s?${MONEY}${PER_MONTH}`)))) {
     const n = toMoney(m[1], m[2]); if (n != null) hit({ hoaMax: n }, `HOA up to ${money(n)}/mo`);
   } else if ((m = take(new RegExp(String.raw`\b(?:under|below|less than|up to|max(?:imum)?(?: of)?|no more than) \$?\s?(\d{2,4})${PER_MONTH} ?(?:hoa(?: fees?| dues)?|(?:association|condo|maintenance) (?:fees?|dues))\b`)))) {
     hit({ hoaMax: +m[1] }, `HOA up to ${money(+m[1])}/mo`); // "under $300 HOA"
   } else if (take(/\blow (hoa|association|condo|maintenance)( fees?| dues)?\b/)) hit({ hoaMax: 300 }, "HOA up to $300/mo");
+
+  // Loan transfer rates are not searchable. Never treat "under 3%" as a $3,000 price cap.
+  if (/\b(?:assumable|asumibles?)\b/.test(t) && (m = take(/\b(?:under|below|less than|up to|at most|above|over|more than|at least) \d{1,2}(?:\.\d+)? ?(?:%|percent\b)(?! down\b)(?: (?:interest )?rate\b)?/))) {
+    skipped.push("Assumable loan rate " + m[0]); settled++;
+  }
 
   // ----- down payment and rate for the monthly payment ("with 10% down", "at a 6.5% rate") -----
   if ((m = take(/\b(?:with |putting |put |pay )?(\d{1,2}(?:\.\d)?) ?(?:%|percent) (?:down|down payment)\b|\bdown payment (?:of )?(\d{1,2}(?:\.\d)?) ?(?:%|percent)/))) {
@@ -630,17 +649,24 @@ export function parseSearch(text, { cities = [], counties = [], now = new Date()
   else if (take(/\b(city|skyline) views?\b/)) hit({ viewKind: "city" }, "City / skyline view");
 
   // ----- home type ("house" alone is a single-family home, as the AI reads it) -----
+  const excluded = new Set();
   for (const [re, type] of TYPES) {
     const not = new RegExp(String.raw`\b(?:no|not|without|w o|except|excluding)(?: an?| any)? (?:${re.source})`);
     if (!take(not)) continue; // "no condos" isn't "condos"
     while (take(not)); // "no townhouses or villas"
-    skipped.push(`no ${type.toLowerCase()} (choose the home types you want in Filters)`); settled++;
+    excluded.add(type);
   }
   for (const [re, type] of TYPES) if (take(re)) { patch.types = [...(patch.types || []), type]; understood.push(type); filterHits++; }
   const house = /\b(?:(open|guest|club|pool|whole|carriage) )?houses?\b(?! (?:hunt|payment|boat))/; // not "open house", "guest house"
   if (!patch.types && (m = t.match(house)) && !m[1] && take(house)) hit({ types: ["Single Family"] }, "Single Family");
 
-  // ----- features ("no pool" can't be filtered: say so rather than doing the opposite) -----
+  if (excluded.size) {
+    const types = (patch.types || HOME_TYPES).filter(type => !excluded.has(type));
+    if (types.length) { patch.types = types; understood.push(...types.filter(type => !understood.includes(type))); filterHits++; }
+    else { delete patch.types; skipped.push("Conflicting home types"); settled++; }
+  }
+
+  // ----- features -----
   for (const [re, key, label] of FEATURES) {
     const neg = new RegExp(String.raw`\b(no|not|without|w o)( a| an| any)? (?:` + re.source.replace(/^\\b/, "") + ")");
     if (take(neg)) {
@@ -686,4 +712,14 @@ export function parseSearch(text, { cities = [], counties = [], now = new Date()
   // (A number nobody used means something was missed.)
   const complete = (filterHits > 0 || settled > 0) && skipped.length === settled && !left.length && !patch.keyword && !blocked;
   return { patch, understood, skipped, blocked, soft, isPrompt: filterHits > 0 || blocked || settled > 0, complete, left, words: norm(text).split(" ").filter(Boolean).length };
+}
+
+// Only exact, testable requests move out of the unsupported list. Keep more
+// specific wishes (for example "assumable loans under 3%") for owner review.
+export function supportedRequest(text) {
+  const q = String(text || "").trim().toLowerCase();
+  if (/^(?:assumable (?:loans?|mortgages?)|(?:hipotecas?|pr[ée]stamos?) asumibles?)$/.test(q)) return "assumable";
+  if (/^(?:no|without|sin) (?:condos?|condominios?|apartamentos?)$/.test(q)) return "types";
+  if (/^hoa (?:over|above|at least|more than|>|m[áa]s de) \$?[\d,]+$/.test(q) && parseSearch(q).patch.hoaMin != null) return "hoaMin";
+  return null;
 }

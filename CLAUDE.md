@@ -53,6 +53,19 @@ own phone before a batch goes live.
 2. Dec 26. Saved shows unread price drops and the number of distinct new listings across
    supported saved searches in English and Spanish. Opening Saved clears price alerts.
    Opening a saved search clears its new matches. The same listing counts once across searches.
+3. Dec 26. Search filters and request reporting. Require known bed and bath counts for
+   requested minimums unless the buyer opts into unknown counts. Fix floor limits,
+   listing age, exact ZIP comparisons, price cuts, price labels, conflicting filters,
+   reversed sale years, slider precision and Reset during a commute lookup. Check flood
+   costs consistently for payment limits. Offer Retry for unavailable filter data.
+   Support monthly HOA minimums, property type exclusions and assumable loan wording
+   in English and Spanish. Loan availability, pet and rental policies and basements
+   depend on listing descriptions. An interest rate on an existing loan is not verified.
+   Admin separates historical requests with supported filters from unmet requests.
+   Keep visitor data private. Local verification included npm test (585 passed) and
+   node scripts/qa/filter-controls.cjs with Playwright using stand-in responses.
+   Keep all three items together on codex/statewide-last-sold and preview until release
+   so the default branch does not start the statewide records job ahead of the site.
 
 ## Last deploy
 

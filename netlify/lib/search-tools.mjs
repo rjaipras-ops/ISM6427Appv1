@@ -10,7 +10,8 @@
 import { getIndex, getState } from "./store.mjs";
 import { INDEX_FIELDS, INDEX_FLAGS } from "./index-format.mjs";
 import { searchRemarks, searchRemarksAny } from "./remarks.mjs";
-import { defaults, matches, setCities, setPhraseKeys, PHRASE_FILTERS, MOTIVATED_PHRASES } from "../../js/filters.js";
+import { loadFlood } from "./flood.mjs";
+import { defaults, applyFlood, matches, setCities, setPhraseKeys, PHRASE_FILTERS, MOTIVATED_PHRASES } from "../../js/filters.js";
 import { BLOCKED } from "../../js/nlsearch.js";
 import { addressOf } from "../../js/place.js";
 import { openHouseFrom } from "../../js/openhouse.js";
@@ -73,14 +74,14 @@ export async function countHomes(patch) {
   // Description-based filters: the same phrase lists the site uses.
   for (const [name, set] of Object.entries(PHRASE_FILTERS)) {
     if (!f[name]) continue;
-    const [yes, no] = await Promise.all([searchRemarksAny(set.yes), searchRemarksAny(set.no)]);
-    const nos = new Set(no.keys);
-    setPhraseKeys(name, new Set(yes.keys.filter((k) => !nos.has(k))));
+    const { keys } = await searchRemarksAny(set.yes, set.no);
+    setPhraseKeys(name, new Set(keys));
   }
   const kwKeys = f.keyword ? new Set((await searchRemarks(f.keyword)).keys) : null;
   const mk = f.motivated ? new Set((await searchRemarksAny(MOTIVATED_PHRASES)).keys) : null;
   let count = 0;
   const all = await allListings();
+  if (f.payMax != null) applyFlood(all, (await loadFlood()).zones);
   setCities(all);
   for (const l of all) if (matches(l, f, null, kwKeys, mk)) count++;
   return { count, notCounted };

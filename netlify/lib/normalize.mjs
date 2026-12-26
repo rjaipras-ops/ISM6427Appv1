@@ -213,7 +213,7 @@ export function normalizeListing(rec, { syncedAt } = {}) {
       OriginalListPrice: original,
       PriceReduced: original > price,
       ListingContractDate: listed ? String(listed).slice(0, 10) : null,
-      DaysOnMarket: Number.isFinite(Number(rec.DaysOnMarket)) ? Number(rec.DaysOnMarket) : daysSince(listed),
+      DaysOnMarket: rec.DaysOnMarket != null && rec.DaysOnMarket !== "" && Number.isFinite(Number(rec.DaysOnMarket)) ? Number(rec.DaysOnMarket) : daysSince(listed),
       YearBuilt: Number(rec.YearBuilt) || null,
       NewConstructionYN: yes(rec.NewConstructionYN),
       StoriesTotal: Number(rec.StoriesTotal) || null,

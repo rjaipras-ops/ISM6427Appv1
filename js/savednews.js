@@ -8,11 +8,8 @@ import { matches, fromQuery, defaults, PHRASE_FILTERS } from "./filters.js";
 // Filters that need more than the listings (files of their own, a server search, reviews): no count for those searches.
 const NEEDS_MORE = ["keyword", "commuteQ", "motivated", "soldFrom", "soldTo", "noFloodZone", "parkMax", "awayBusy", "schoolGrade", "reviewedOnly", "minRating", ...Object.keys(PHRASE_FILTERS)];
 export const countable = (qs) => { const f = fromQuery(qs), d = defaults(); return NEEDS_MORE.every((k) => f[k] === d[k]); };
-/** When a listing was entered in the MLS (its ID starts with that time, UTC), in ms; 0 when the ID says nothing. */
-export function enteredAt(id) {
-  const m = /^(20\d\d)(\d\d)(\d\d)(\d\d)(\d\d)(\d\d)\d{12}$/.exec(id || "");
-  return m ? Date.UTC(+m[1], m[2] - 1, +m[3], +m[4], +m[5], +m[6]) : 0;
-}
+import { enteredAt } from "./listing-age.js";
+export { enteredAt };
 /** The newest home on the page: what's entered after it is new. (Not a clock: the page is some minutes behind the MLS.) */
 export function newestOf(listings) { let id = ""; for (const l of listings) if (l.ListingId > id && enteredAt(l.ListingId)) id = l.ListingId; return enteredAt(id); }
 

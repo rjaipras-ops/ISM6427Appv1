@@ -92,7 +92,13 @@ const rows = Array.from({ length: 400 }, (_, i) => {
 const memo = () => ({ etag: "t", head: { fields: [...INDEX_FIELDS, "_flags"], flags: INDEX_FLAGS }, rows: rows.map((r) => r.slice()), reviewed: new Set(["20261004"]) });
 const rate = async () => ({ rate30: 7 });
 
+test("searches the server can't answer wait for the full file", async () => {
+  for (const q of ["payMax=2400&payRate=6", "schoolGrade=A", "noFloodZone=1&q=Miami", "commuteQ=x&commuteMin=30", "minRating=4", "sort=rating", "belowArea=1", "utm_source=reddit", ""]) assert.equal(await filteredStarter(memo(), q, { rate }), null, q);
+});
+
 test("an ad link's first homes are the ones the page would show, with the exact count", async () => {
+  const { saveFlood } = await import("../netlify/lib/flood.mjs");
+  await saveFlood({ date: "2026-12-22", zones: { "20261004000000000000000000": "X" } });
   for (const q of ["q=Boca%20Raton&types=Condo", "priceMax=400000&counties=Broward|Palm%20Beach", "bedsMin=3&sort=priceAsc&utm_source=reddit&rdt_cid=1", "payMax=2400", "q=Nowhere"]) {
     const m = memo(), r = await filteredStarter(m, q, { rate });
     const f = F.fromQuery(q); if (f.payMax != null) f.payRate = 7;
@@ -102,10 +108,6 @@ test("an ad link's first homes are the ones the page would show, with the exact 
     assert.deepEqual(r.rows.map((x) => x[at("ListingId")]), want.slice(0, 120), q);
     assert.equal(r.filters, F.toQuery(F.fromQuery(q)), q); // the page compares it with the search on screen
   }
-});
-
-test("searches the server can't answer wait for the full file", async () => {
-  for (const q of ["schoolGrade=A", "noFloodZone=1&q=Miami", "commuteQ=x&commuteMin=30", "minRating=4", "sort=rating", "belowArea=1", "utm_source=reddit", ""]) assert.equal(await filteredStarter(memo(), q, { rate }), null, q);
 });
 
 test("description filters (assumable loans, a keyword) work for an ad link too, and wait if descriptions aren't there", async () => {
@@ -140,7 +142,7 @@ test("sale dates, flood zones, parks and school grades: the same first homes and
   // Past the copies this process kept from the tests above.
   const now = Date.now; Date.now = () => now() + 3600e3;
   try {
-    for (const q of ["soldFrom=2022&soldTo=2023&priceMax=900000", "soldFrom=2020&soldMode=hide", "noFloodZone=1&bedsMin=3", "parkMax=805", "awayBusy=1&bedsMin=3", "schoolGrade=A", "soldFrom=2015&noFloodZone=1&parkMax=1609"]) {
+    for (const q of ["payMax=3000&payRate=6", "soldFrom=2022&soldTo=2023&priceMax=900000", "soldFrom=2020&soldMode=hide", "noFloodZone=1&bedsMin=3", "parkMax=805", "awayBusy=1&bedsMin=3", "schoolGrade=A", "soldFrom=2015&noFloodZone=1&parkMax=1609"]) {
       const m = memo(), r = await filteredStarter(m, q, { rate }), f = F.fromQuery(q);
       const all = decodeIndex({ fields: m.head.fields, flags: m.head.flags, rows: rows.map((x) => x.slice()) });
       F.applySales(all, sales); F.applyFlood(all, zones); F.applyPlaces(all, compact({ near }));

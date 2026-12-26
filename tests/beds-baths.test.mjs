@@ -22,8 +22,10 @@ test("other homes: a studio keeps 0 beds; missing values are null; land has none
 
 const home = (o) => ({ ListingId: "x", ListPrice: 225000, PropertyType: "Multi-Family", County: "Broward", UnparsedAddress: "3774 Inverrary Blvd", demo: { StandardStatus: "Active" }, ...o });
 
-test("bed and bath filters don't silently drop homes whose counts are unknown", () => {
+test("bed and bath filters include unknowns only on request", () => {
   const f = { ...defaults(), bedsMin: 2, bathsMin: 2 };
+  assert.equal(matches(home({ BedroomsTotal: null, BathroomsTotalInteger: null }), f, null), false);
+  f.includeUnknown = true;
   assert.equal(matches(home({ BedroomsTotal: null, BathroomsTotalInteger: null }), f, null), true);
   assert.equal(matches(home({ BedroomsTotal: 1, BathroomsTotalInteger: null }), f, null), false);
   assert.equal(matches(home({ BedroomsTotal: 2, BathroomsTotalInteger: 3 }), f, null), true);

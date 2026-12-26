@@ -36,7 +36,7 @@ export function monthlyCost(l, opts = {}) {
   const pi = loan <= 0 ? 0 : r ? (loan * r) / (1 - (1 + r) ** -n) : loan / n;
   const tax = (opts.useListingTax && d.TaxAnnualAmount ? d.TaxAnnualAmount : price * TAX_RATE) / 12;
   const ins = (price * (d.ImpactWindows ? 0.011 : 0.014)) / 12;
-  const flood = d.FloodZone && d.FloodZone !== "X" ? (price * 0.003) / 12 : 0;
+  const flood = /^[AV]/.test(d.FloodZone || "") ? (price * 0.003) / 12 : 0;
   const hoa = hoaOdd(l) ? 0 : Number(d.AssociationFee) || 0; // an impossible fee is left out (the page says so)
   const lot = Number(d.LotRent) || 0; // lot rent / land lease the description gives (js/remarks.js)
   return { pi, tax, ins, flood, hoa, lot, total: pi + tax + ins + flood + hoa + lot };

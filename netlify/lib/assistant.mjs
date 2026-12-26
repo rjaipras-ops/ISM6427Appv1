@@ -14,7 +14,7 @@
 
 import { getJSON, flDay } from "./store.mjs";
 import { takePlace } from "./limits.mjs";
-import { FILTER_GUIDE, sanitize, parseJSON, guardPatch } from "./ai-search.mjs";
+import { FILTER_GUIDE, sanitize, parseJSON, guardPatch, checkedWishes } from "./ai-search.mjs";
 import { reasonWithTools, SECOND_LOOK, LOOKUPS } from "./reasoner.mjs";
 import { SEARCH_TOOLS, makeToolRunner, descriptionSafetyNet, needsCloserLook } from "./search-tools.mjs";
 import { tally, geminiTokens, isResting, rest } from "./ai-usage.mjs";
@@ -171,7 +171,7 @@ export async function askAssistant({ messages, current } = {}, visitor) {
       return { ok: true, reply: "Sorry, I can't help with that one. I'm happy to help you search for a home or answer questions about buying in South Florida.", patch: null, unsupported: [], declined: false };
     }
     let s = out.search && typeof out.search === "object" ? sanitize(out.search) : null;
-    if (s) s = { ...s, patch: guardPatch(s.patch, msgs.filter((m) => m.role === "user").map((m) => m.content), current) };
+    if (s) s = checkedWishes({ ...s, patch: guardPatch(s.patch, msgs.filter((m) => m.role === "user").map((m) => m.content), current) });
     // A wish no filter or phrase covers: if listing descriptions mention it, those homes are shown first.
     if (s?.unsupported.length) s = await descriptionSafetyNet(s).catch(() => s);
     return {

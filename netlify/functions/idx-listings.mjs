@@ -89,7 +89,7 @@ export async function filteredStarter(m, search, { rate = mortgageRate, n = STAR
     if ((m.facts ||= {})[name] !== data) { apply(listings, data); m.facts[name] = data; }
     return true;
   };
-  if (f.noFloodZone && !(await put("flood", async () => (await loadFlood()).zones, applyFlood))) return null;
+  if ((f.noFloodZone || f.payMax != null) && !(await put("flood", async () => (await loadFlood()).zones, applyFlood))) return null;
   if ((f.parkMax != null || f.awayBusy) && !(await put("places", async () => (await loadPlaces()).near, (ls, near) => applyPlaces(ls, compact({ near }))))) return null;
   if ((f.soldFrom != null || f.soldTo != null) && !(await put("sales", async () => (await loadLastSale()).sales, applySales))) return null;
   if (f.schoolGrade) {

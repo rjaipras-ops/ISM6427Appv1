@@ -3,7 +3,7 @@ import { latestSale, stateSales } from "./sales.js";
 import { groupBySpot, fanOrder, photoFanPlan } from "./spots.js";
 import {
   PRICE_STEPS, SQFT_STEPS, LOT_STEPS, LOT_LABELS, HOME_TYPES, SEGMENTS, DRAWER_KEYS,
-  defaults, matches, sortListings, toQuery, fromQuery, chipsFor, shortMoney, cutPct, annotateArea, MOTIVATED_PHRASES,
+  defaults, normalizeFilters, belowZip, matches, sortListings, toQuery, fromQuery, chipsFor, shortMoney, cutPct, annotateArea, MOTIVATED_PHRASES,
   setCommuteArea, commuteArea, COMMUTE_MODES, setSchoolGrades, schoolGradesLoaded, SCHOOL_COUNTIES,
   applyFlood, applyPlaces, applySales, setFemaZone,
   unjudged, usesPublicData,
@@ -764,7 +764,9 @@ function noteSearch(text) {
 }
 
 function setFilters(patch, { fromMap = false } = {}) {
-  Object.assign(S.f, patch);
+  if (!fromMap) clearFailedFilters();
+  normalizeFilters(Object.assign(S.f, patch), patch);
+  if (patch.q || patch.commuteQ === "" || patch.nearMi != null) commuteSeq++;
   if ((patch.q || patch.commuteQ) && patch.nearMi == null) S.f.nearMi = null; // another place was asked for
   if (S.f.nearMi == null && S.f.sort === "near") S.f.sort = defaults().sort;
   if (S.f.opt) S.f.opt = [...optKeys(S.f)].join(","); // an unticked feature forgets Optional (ticked again, it's a Must)
@@ -798,6 +800,8 @@ function searchPlaces() {
   return placesCache.v;
 }
 async function applyPhraseSearch(r, { aiFailed = false, near = null } = {}) {
+  const seq = ++commuteSeq;
+  clearFailedFilters();
   if (r.patch.commuteQ && !(await loadCommuteArea(r.patch.commuteQ, r.patch.commuteMin || 30, r.patch.commuteMode || "drive"))) {
     const { commuteQ, commuteMin, commuteMode, ...rest } = r.patch;
     r = { ...r, patch: rest, understood: r.understood.filter((u) => !u.startsWith("Within ")), skipped: [...r.skipped, `within ${commuteMin} min of ${commuteQ} (that place wasn't found)`] };
@@ -810,6 +814,7 @@ async function applyPhraseSearch(r, { aiFailed = false, near = null } = {}) {
       r = { ...r, patch: rest, understood: r.understood.filter((u) => !/last sold/i.test(u)), skipped: [...r.skipped, "last sold date (sale dates are still being gathered)"] };
     }
   }
+  if (seq !== commuteSeq) return;
   if (r.skipped.length) insight.unmet = r.skipped.map((s) => ({ w: s.replace(/ \(.*$/, "") }));
   if (near) r = { ...r, understood: [...(near.mi ? [`Within ${near.mi} mi of you`] : []), ...r.understood], skipped: [...r.skipped, ...near.skipped], note: near.note };
   if (r.understood.length) { S.f = { ...defaults(), ...r.patch }; setFilters({ bounds: null, ...nearPatch(near) }); }
@@ -838,6 +843,8 @@ async function countMatches(f) {
 // have" parts one at a time (description keyword first, then lot and size minimums).
 // Returns { f, dropped } or null when nothing usable was understood.
 async function resolveAiPatch(rawPatch) {
+  const seq = ++commuteSeq;
+  clearFailedFilters();
   const patch = { ...(rawPatch || {}) };
   // A filter this copy of the page doesn't know: the site was updated while the page was open (the AI on the
   // server knows the new filter). Reload once and apply the request then, instead of quietly showing every home.
@@ -876,7 +883,7 @@ async function resolveAiPatch(rawPatch) {
     if (await countMatches(f)) break;
   }
   if (dropped.length && !(await countMatches(f))) { f = { ...defaults(), ...patch }; dropped.length = 0; } // relaxing didn't help: show what was asked
-  return { f, dropped };
+  return seq === commuteSeq ? { f, dropped } : null;
 }
 // After a reload for a site update (see resolveAiPatch): apply the AI's request that started it.
 const REAPPLY = "itoured-reapply";
@@ -1065,17 +1072,19 @@ async function initOptionalFeatures() {
     e.preventDefault();
     applyCommute($("#commuteQ").value.trim(), Number($("#commuteMin").value), $("#commuteMode").value);
   });
-  $("#commuteClear").addEventListener("click", () => { $("#commuteQ").value = ""; setFilters({ commuteQ: "", commuteMin: null, commuteMode: "" }); });
+  $("#commuteClear").addEventListener("click", () => { commuteSeq++; $("#commuteNote").textContent = ""; $("#commuteQ").value = ""; setFilters({ commuteQ: "", commuteMin: null, commuteMode: "" }); });
   // A shared link or reload with a commute search: load its area again (cached on the server).
   if (S.f.commuteQ) applyCommute(S.f.commuteQ, S.f.commuteMin || 30, S.f.commuteMode || "drive", { quiet: true });
 }
 
 // The travel-time area for a commute filter set by the search box or chat. Returns the area, or null.
+let commuteSeq = 0;
 async function loadCommuteArea(q, minutes, mode) {
+  const seq = commuteSeq;
   try {
     const res = await fetch(`/api/commute?${new URLSearchParams({ q, min: String(minutes), mode })}`, { signal: AbortSignal.timeout(15000) });
     const r = await res.json();
-    if (!res.ok || r.error || !r.rings) return null;
+    if (seq !== commuteSeq || !res.ok || r.error || !r.rings) return null;
     setCommuteArea(r.rings);
     drawCommute(r);
     $("#commuteQ").value = q; $("#commuteMin").value = String(minutes); $("#commuteMode").value = mode;
@@ -1085,6 +1094,7 @@ async function loadCommuteArea(q, minutes, mode) {
 }
 
 async function applyCommute(q, minutes, mode, { quiet = false } = {}) {
+  const seq = ++commuteSeq;
   const note = $("#commuteNote");
   const setNote = (text, err) => { note.textContent = text; note.classList.toggle("is-error", !!err); };
   if (q.length < 3) { setNote("Type an address or place.", true); return; }
@@ -1095,6 +1105,7 @@ async function applyCommute(q, minutes, mode, { quiet = false } = {}) {
     const res = await fetch(`/api/commute?${new URLSearchParams({ q, min: String(minutes), mode })}`);
     r = await res.json();
   } catch { r = { error: "The travel-time service didn't answer. Please try again." }; }
+  if (seq !== commuteSeq) return;
   if (r.error) {
     setNote(r.error, true);
     if (quiet) setFilters({ commuteQ: "", commuteMin: null, commuteMode: "" });
@@ -1144,8 +1155,6 @@ function wireEvents() {
     const box = el.closest("#moreForm, #filterbar");
     if (el.name === "type") return setFilters({ types: $$("[name=type]:checked", box).map((i) => i.value) });
     if (el.name === "county") return setFilters({ counties: $$("[name=county]:checked", box).map((i) => i.value) });
-    // "Auctions only" and "Hide auctions" can't both be on: ticking one clears the other.
-    if (el.type === "checkbox" && el.checked && (el.name === "auction" || el.name === "hideAuction")) return setFilters({ [el.name]: true, [el.name === "auction" ? "hideAuction" : "auction"]: false });
     if (el.type === "checkbox") return setFilters({ [el.name]: el.checked });
     if (el.name === "keyword") return setFilters({ keyword: el.value.trim() });
     if (el.name === "schoolGrade" || el.name === "schoolLevel" || el.name === "viewKind") return setFilters({ [el.name]: el.value });
@@ -1158,6 +1167,9 @@ function wireEvents() {
       const v = parseMoney(el.value);
       if (el.value.trim() && v == null) { toast("Enter an amount like 450k, $1.2M or 3,000"); syncControls(); return; }
       return setFilters({ [el.name]: v });
+    }
+    if (el.type === "number" && (el.validity.rangeOverflow || el.validity.rangeUnderflow || el.validity.badInput)) {
+      toast(el.validationMessage); syncControls(); return;
     }
     const v = el.value === "" ? null : Number(el.value);
     setFilters({ [el.name]: Number.isFinite(v) ? v : null });
@@ -1185,7 +1197,7 @@ function wireEvents() {
     s.textContent = on ? `${lo != null ? shortMoney(lo) : "Any"} – ${hi != null ? shortMoney(hi) : "Any"}` : "Price";
     s.closest(".pill").classList.toggle("is-set", on);
     drawHistogram(lo, hi);
-  });
+  }, () => S.f);
   // Tidy typed amounts ("450k" → "$450,000") when leaving the field.
   document.addEventListener("focusout", (e) => { if (e.target.classList?.contains("money")) setTimeout(syncControls, 0); });
   $("#moreForm").addEventListener("submit", (e) => e.preventDefault());
@@ -1303,7 +1315,12 @@ function wireEvents() {
   $("#nlNote").addEventListener("click", (e) => { if (e.target.closest("[data-nlclose]")) { nearSeq++; hideSearchNote(); } });
   $("#sort").addEventListener("change", (e) => setFilters({ sort: e.target.value }));
 
-  const reset = () => { startRecent(); S.f = defaults(); S.group = null; hideSearchNote(); setFilters({}); };
+  const reset = () => {
+    commuteSeq++; aiSearch.seq++; nearSeq++; clearTimeout(qTimer);
+    $("#commuteQ").value = $("#commuteNote").textContent = "";
+    startRecent(); S.f = defaults(); S.group = null; hideSearchNote(); setFilters({});
+  };
+  $("#retryFilters").addEventListener("click", () => { clearFailedFilters(); renderResults(); });
   $("#resetBtn").addEventListener("click", reset);
   $("#drawerReset").addEventListener("click", reset);
   document.addEventListener("click", (e) => { if (e.target.closest("[data-action=reset]")) reset(); });
@@ -2037,7 +2054,7 @@ function badgesFor(l) {
   if (d.DaysOnMarket <= 7) b.push(`<span class="badge badge-new">New · ${d.DaysOnMarket === 0 ? "today" : d.DaysOnMarket + "d"}</span>`);
   const cut = cutPct(l);
   if (d.PriceReduced || cut >= 1) b.push(`<span class="badge badge-reduced" title="Down ${cut.toFixed(1)}% from the original list price">↓ ${shortMoney(d.OriginalListPrice - l.ListPrice)}${cut >= 1 ? ` · ${Math.round(cut)}%` : ""}</span>`);
-  if (l.areaDiff != null && l.areaDiff <= -10) b.push(`<span class="badge badge-below" title="Price per sq ft is ${-l.areaDiff}% below the median for ${esc(l.PropertyType)} homes in ${esc(l.areaMedian.by)}">${-l.areaDiff}% below area</span>`);
+  if (belowZip(l)) b.push(`<span class="badge badge-below" title="Price per sq ft is ${-l.areaDiff}% below the median for ${esc(l.PropertyType)} homes in ${esc(l.areaMedian.by)}">${-l.areaDiff}% below area</span>`);
   return b.slice(0, 3).join("");
 }
 
@@ -2241,7 +2258,7 @@ function motivatedKeys(f = S.f) {
   motivated.version = S.feed.version; motivated.keys = null;
   const p = motivated.pending = store.searchDescriptionsAny(MOTIVATED_PHRASES).then((keys) => {
     if (motivated.pending !== p) return;
-    motivated.keys = keys || new Set();
+    motivated.failed = !keys; motivated.keys = keys || new Set();
     renderResults();
   });
   return null;
@@ -2253,12 +2270,12 @@ const DATA_NAMES = { school: "school grades", flood: "flood zones", places: "par
 // Applied again whenever the listings file is replaced (as are parks, roads and sale dates below).
 const flood = { pending: null, loaded: false, zones: null, appliedTo: null };
 function ensureFloodZones(f = S.f) {
-  if (!f.noFloodZone || S.feed.mode === "demo") return null;
+  if ((!f.noFloodZone && f.payMax == null) || S.feed.mode === "demo") return null;
   if (flood.loaded) {
     if (flood.appliedTo !== S.listings) { applyFlood(S.listings, flood.zones); flood.appliedTo = S.listings; }
     return null;
   }
-  flood.pending ||= store.loadFloodZones().then((d) => { flood.loaded = true; flood.zones = d?.zones || {}; renderResults(); });
+  flood.pending ||= store.loadFloodZones().then((d) => { flood.loaded = true; flood.failed = !d; flood.zones = d?.zones || {}; renderResults(); });
   return flood.pending;
 }
 
@@ -2272,7 +2289,7 @@ function ensurePlaces(f = S.f) {
     return null;
   }
   places.pending ||= store.loadPlaces().then((d) => {
-    places.loaded = true;
+    places.failed = !d; places.loaded = true;
     places.near = d?.near || {};
     places.unavailable = !Object.keys(places.near).length; // not loaded yet by the daily check, or the server is down
     renderResults();
@@ -2298,7 +2315,7 @@ function ensureLastSale(f = S.f) {
     return null;
   }
   lastSale.pending ||= store.loadLastSale().then((d) => {
-    lastSale.sales = d?.sales || {};
+    lastSale.failed = !d; lastSale.sales = d?.sales || {};
     ensureLastSale(f);
     renderResults();
   });
@@ -2307,13 +2324,14 @@ function ensureLastSale(f = S.f) {
 
 // Description-phrase filters (pets, rentals): listings whose description has a "yes" phrase and no
 // "no" phrase, from the server's description search. Loaded the first time each is used.
-const phrases = {};
+const phrases = {}, failedPhrases = new Set();
 function ensurePhraseKeys(f = S.f) {
   const waits = [];
   for (const [name, set] of Object.entries(PHRASE_FILTERS)) {
     if (!f[name] || phraseKeysLoaded(name)) continue;
     if (S.feed.mode === "demo") { setPhraseKeys(name, new Set()); continue; }
     phrases[name] ||= store.searchDescriptionsAny(set.yes, set.no).then((keys) => {
+      if (!keys) failedPhrases.add(name);
       setPhraseKeys(name, keys || new Set());
       phrases[name] = null;
       renderResults();
@@ -2350,15 +2368,37 @@ function softKeys() {
   return null;
 }
 
+// A failed load must settle for this render without becoming a permanent empty result.
+function clearFailedFilters() {
+  for (const state of [flood, places, lastSale, schools]) {
+    if (!state.failed) continue;
+    state.pending = null; state.failed = false;
+    if (state === schools) setSchoolGrades(null);
+    else {
+      state.appliedTo = null;
+      if (state === lastSale) state.sales = null;
+      else state.loaded = false;
+    }
+  }
+  for (const name of failedPhrases) setPhraseKeys(name, null);
+  failedPhrases.clear();
+  if (motivated.failed) { motivated.version = null; motivated.failed = false; }
+  if (kw.failed) { kw.q = ""; kw.failed = false; }
+}
+function filterLoadFailed(f) {
+  return (schools.failed && f.schoolGrade) || (flood.failed && (f.noFloodZone || f.payMax != null)) ||
+    (places.failed && (f.parkMax != null || f.awayBusy)) || (lastSale.failed && (f.soldFrom != null || f.soldTo != null)) ||
+    (motivated.failed && f.motivated) || (kw.failed && f.keyword) || [...failedPhrases].some(k => f[k]);
+}
 function keywordKeys() {
   const q = S.f.keyword || "";
   if (!q || S.feed.mode === "demo") return null;
   if (kw.q === q) return kw.keys;
-  kw.q = q; kw.keys = null; kw.waiting = true;
+  kw.q = q; kw.keys = null; kw.waiting = true; kw.failed = false;
   const p = kw.pending = store.searchDescriptions(q).then((keys) => {
     if (kw.pending !== p) return; // a newer search replaced this one
-    kw.keys = keys; kw.waiting = false;
-    if (keys) renderResults(); else seeCount(S.results.length);
+    kw.keys = keys; kw.waiting = false; kw.failed = !keys;
+    renderResults();
   });
   return null;
 }
@@ -2416,8 +2456,9 @@ function renderResults({ fitMap = false } = {}) {
   // Every file a filter needs is asked for at once, not one after another.
   const waits = [ensureSchoolGrades(), ensureFloodZones(), ensurePlaces(), ensureLastSale(), ensurePhraseKeys()].filter(Boolean);
   const schoolWait = waits.length > 0 && !ready;
+  $("#retryFilters").hidden = !filterLoadFailed(S.f);
   const meets = (l, f) => matches(l, f, S.summaries[l.ListingId], kwKeys, mk) && (!S.group || S.group.has(l.ListingId));
-  let rows = ready ? S.listings.slice() : sortListings(S.listings.filter((l) => meets(l, S.f)), S.f.sort, S.summaries);
+  let rows = ready ? S.listings.slice() : S.f.payMax != null && !flood.loaded && S.feed.mode !== "demo" ? [] : sortListings(S.listings.filter((l) => meets(l, S.f)), S.f.sort, S.summaries);
   // Homes left out only because no school grade, flood zone, park or sale record is on file for them.
   const left = S.partial || S.onlyFirst || waits.length ? null : unjudged(S.listings, S.f, meets);
   const leftText = left && `${fmtN(left.count)} ${rows.length ? "more " : ""}${left.count === 1 ? "home matches" : "homes match"} your other filters, but we don't have ${left.kinds.map((k) => DATA_NAMES[k]).join(" or ")} for ${left.count === 1 ? "it" : "them"}.`;
@@ -2480,7 +2521,7 @@ function renderResults({ fitMap = false } = {}) {
   }
   if (S.listings.length && !schoolWait) { homesShown(); if (rows.length) step("results"); else signal("zero", filterNames(S.f)); } // (visit steps)
   const reviewed = rows.filter((l) => S.summaries[l.ListingId]).length;
-  $("#resultCount").textContent = schoolWait ? (S.f.schoolGrade && !schoolGradesLoaded() ? "Checking school zones…" : S.f.noFloodZone && !flood.loaded ? "Checking flood zones…" : (S.f.parkMax != null || S.f.awayBusy) && !places.loaded ? "Checking parks and roads…" : (S.f.soldFrom != null || S.f.soldTo != null) && !lastSale.sales ? "Checking sale records…" : "Checking descriptions…")
+  $("#resultCount").textContent = schoolWait ? (S.f.schoolGrade && !schoolGradesLoaded() ? "Checking school zones…" : (S.f.noFloodZone || S.f.payMax != null) && !flood.loaded ? "Checking flood zones…" : (S.f.parkMax != null || S.f.awayBusy) && !places.loaded ? "Checking parks and roads…" : (S.f.soldFrom != null || S.f.soldTo != null) && !lastSale.sales ? "Checking sale records…" : "Checking descriptions…")
     : `${fmtN(rows.length)} home${rows.length === 1 ? "" : "s"}${reviewed ? ` · ${reviewed} with tour reviews` : ""}${S.f.schoolGrade && schools.failed ? " · school data unavailable right now" : ""}${(S.f.parkMax != null || S.f.awayBusy) && places.unavailable ? " · park and traffic data isn't available yet" : ""}`;
   // The one-line pitch: on the default search only (a visitor from an ad sees what iToured is for).
   { const pitch = $("#listPitch"); if (pitch) pitch.hidden = filtersActive(S.f); }
@@ -4322,7 +4363,7 @@ document.addEventListener("click", (e) => {
   renderAdmin();
 });
 
-const FEATURE_LABELS = { pool: "Pool", waterfront: "Waterfront", view: "View", fireplace: "Fireplace", centralAir: "Central air", basement: "Basement",
+const FEATURE_LABELS = { hoaMin: "Minimum HOA", assumable: "Assumable loan", pool: "Pool", waterfront: "Waterfront", view: "View", fireplace: "Fireplace", centralAir: "Central air", basement: "Basement",
   gated: "Gated community", solar: "Solar panels", ev: "EV charging", impactWindows: "Impact windows", boatDock: "Boat dock", oceanAccess: "Ocean access",
   golf: "Golf community", noFloodZone: "Not in a flood zone", cbs: "CBS construction", str: "Short-term rentals OK", newConstruction: "New construction",
   priceReduced: "Price reduced", openHouse: "Open house this week", foreclosure: "Foreclosure", virtualTour: "Virtual tour", hideSenior: "Hide 55+ communities",
@@ -4447,7 +4488,8 @@ async function renderInsights() {
       const rows = d.unmet || [], idea = Object.fromEntries(rows.map(([w, , n]) => [w, n]));
       return `<div class="ins-wide">${table("Requests we can't filter yet", rows.map(([w, n]) => [w, n]),
         (w) => `${esc(w)}${idea[w] ? `<span class="ins-idea">Needs: ${esc(idea[w])}</span>` : ""}`,
-        "Parts of searches and chat requests that no filter covers, most asked first, with what the AI thinks a filter would need. Pick the ones worth building.")}</div>`;
+        "Parts of searches and chat requests that no filter covers, most asked first, with what the AI thinks a filter would need. Pick the ones worth building.")}
+        ${d.supported?.length ? table("Previously missed requests with filters", d.supported, esc, "Includes older searches. Check recurring misses in search and chat.") : ""}</div>`;
     })()}
     <div class="ins-grid">
       ${table("Typed requests", d.typed, esc, "Exactly what people typed in the search box.")}
@@ -4962,6 +5004,11 @@ async function checkNews() {
   if (S.partial || S.onlyFirst || !S.listings.length || (!S.saved.size && !searches.length)) { if (news.fresh) { clearTimeout(news.timer); news = emptyNews(); updateSavedBadge(); } return; }
   const N = await import("./savednews.js").catch(() => null);
   if (!N) return;
+  if (searches.some(q => new URLSearchParams(q).has("payMax"))) {
+    const budget = { payMax: 0 };
+    const pending = ensureFloodZones(budget);
+    if (pending) { await pending; return checkNews(); }
+  }
   const r = N.savedNews(store.getSeen(), { saved: S.saved, searches, byId: S.byId, listings: S.listings, day: new Date().toLocaleDateString("en-CA") });
   store.putSeen(r.seen);
   const same = r.drops === news.drops && r.newHomes === news.newHomes && String([...r.searches]) === String([...news.searches]) && JSON.stringify([...r.homes]) === JSON.stringify([...news.homes]);
@@ -5067,7 +5114,7 @@ const termRe = (t, flags = "i") => new RegExp(`(?:^|\\b)${String(t).trim().split
 function hlWords(key) {
   const f = S.f;
   if (key === "keyword") return keywordTerms(f.keyword);
-  if (key === "petsOk" || key === "rentalsOk" || key === "assumable") return PHRASE_FILTERS[key].yes;
+  if (Object.prototype.hasOwnProperty.call(PHRASE_FILTERS, key)) return PHRASE_FILTERS[key].yes;
   if (key === "motivated") return MOTIVATED_PHRASES;
   return [];
 }

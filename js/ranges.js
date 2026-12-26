@@ -112,7 +112,7 @@ function tip(el, c, thumb, pos, isHi) {
 
 /** Wires slider events. `apply(patch)` updates the filters (called when a thumb is released);
  * `slide(key, lo, hi)`, if given, is called on every move so labels elsewhere can follow the thumb. */
-export function wireRanges(apply, slide) {
+export function wireRanges(apply, slide, current = () => ({})) {
   const read = (el) => {
     const c = RANGES[el.dataset.rng];
     const lo = el.querySelector(".rng-lo"), hi = el.querySelector(".rng-hi");
@@ -132,12 +132,15 @@ export function wireRanges(apply, slide) {
     paint(el, r.c, r.loPos, r.hiPos);
     const moving = e.target === r.lo ? "lo" : "hi";
     tip(el, r.c, e.target, moving === "lo" ? r.loPos : r.hiPos, moving === "hi");
-    slide?.(el.dataset.rng, r.c.lo ? valOf(r.c, r.loPos, false) : null, valOf(r.c, r.hiPos, true));
-    // Live-update the text boxes while dragging.
+    // Positions are approximate for typed values. Only the moving thumb changes its bound.
+    const f = current();
+    const lv = !r.c.lo ? null : moving === "lo" ? valOf(r.c, r.loPos, false) : f[r.c.lo];
+    const hv = moving === "hi" ? valOf(r.c, r.hiPos, true) : f[r.c.hi];
+    slide?.(el.dataset.rng, lv, hv);
     if (r.c.input) {
-      const lv = r.c.lo ? valOf(r.c, r.loPos, false) : null, hv = valOf(r.c, r.hiPos, true);
-      if (r.c.lo) el.querySelector(`[name=${r.c.lo}]`).value = lv == null ? "" : r.c.inputFmt(lv);
-      el.querySelector(`[name=${r.c.hi}]`).value = hv == null ? "" : r.c.inputFmt(hv);
+      const input = el.querySelector(`[name=${r.c[moving]}]`);
+      const value = moving === "lo" ? lv : hv;
+      input.value = value == null ? "" : r.c.inputFmt(value);
     }
   });
   document.addEventListener("change", (e) => {
@@ -148,8 +151,7 @@ export function wireRanges(apply, slide) {
     delete el.dataset.dragging;
     const t = el.querySelector(".rng-tip"); if (t) setTimeout(() => { if (!el.dataset.dragging) t.hidden = true; }, 700);
     const r = read(el);
-    const patch = { [r.c.hi]: valOf(r.c, r.hiPos, true) };
-    if (r.c.lo) patch[r.c.lo] = valOf(r.c, r.loPos, false);
-    apply(patch);
+    const hi = e.target === r.hi;
+    apply({ [hi ? r.c.hi : r.c.lo]: valOf(r.c, hi ? r.hiPos : r.loPos, hi) });
   }, true);
 }

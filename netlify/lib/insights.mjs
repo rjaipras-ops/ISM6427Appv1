@@ -5,14 +5,14 @@
 // Counts are approximate: two visitors saving at the same instant can overwrite one tick.
 
 import { getJSON, setJSON, flDay } from "./store.mjs";
-import { BLOCKED } from "../../js/nlsearch.js";
+import { BLOCKED, supportedRequest } from "../../js/nlsearch.js";
 
 const KEEP_DAYS = 120;
 const MAX_KEYS = 300; // per table per day
 const BOOLS = ["pool", "waterfront", "view", "fireplace", "centralAir", "basement", "gated", "solar", "ev", "impactWindows",
   "boatDock", "oceanAccess", "golf", "noFloodZone", "cbs", "str", "newConstruction", "priceReduced", "openHouse",
   "foreclosure", "virtualTour", "hideSenior", "reviewedOnly", "belowArea", "motivated", "hideOverpriced",
-  "shortSale", "seniorOnly", "noPool", "petsOk", "rentalsOk", "auction", "hideAuction", "corner"];
+  "shortSale", "seniorOnly", "noPool", "petsOk", "rentalsOk", "assumable", "auction", "hideAuction", "corner"];
 const TYPES = ["Single Family", "Condo", "Townhouse", "Multi-Family", "Mobile/Manufactured", "Land"];
 const PRICE_BUCKETS = [[300e3, "Under $300K"], [500e3, "$300K–$500K"], [750e3, "$500K–$750K"], [1e6, "$750K–$1M"], [2e6, "$1M–$2M"], [Infinity, "$2M+"]];
 // Automated visitors (search engines, link previews, scripts) aren't counted.
@@ -58,6 +58,7 @@ export async function record(ev, { userAgent = "" } = {}) {
     if (["ocean", "water", "golf", "city"].includes(f.viewKind)) bump(d.features, `view_${f.viewKind}`);
     if (typeof f.commuteQ === "string" && f.commuteQ) bump(d.features, "commute");
     if (Number(f.nearMi) > 0) bump(d.features, "nearMe"); // (that it was used; where someone is never leaves their device)
+    if (Number(f.hoaMin) > 0) bump(d.features, "hoaMin");
     if (f.hoaMax === 0) bump(d.features, "noHoa");
     if (f.floorPos === "ground" || f.floorPos === "top") bump(d.features, `floor_${f.floorPos}`);
     if (Number(f.floorMin) > 0 || Number(f.floorMax) > 0) bump(d.features, "floorRange");
@@ -100,6 +101,9 @@ export async function summary(days = 30) {
     for (const t of TABLES) for (const [k, v] of Object.entries(x[t] || {})) out[t][k] = (out[t][k] || 0) + v;
     for (const [k, v] of Object.entries(x.ideas || {})) if (!(k in ideas)) ideas[k] = v; // newest day first
   }
+  // Retain the original counts for the owner, including historical misses.
+  out.supported = Object.entries(out.unmet).filter(([w]) => supportedRequest(w)).sort((a, b) => b[1] - a[1]);
+  for (const [w] of out.supported) delete out.unmet[w];
   for (const t of TABLES) out[t] = Object.entries(out[t]).sort((a, b) => b[1] - a[1]).slice(0, t === "listings" ? 20 : t === "unmet" ? 40 : 25);
   out.unmet = out.unmet.map(([w, n]) => [w, n, ideas[w] || ""]);
   out.byDay.reverse();

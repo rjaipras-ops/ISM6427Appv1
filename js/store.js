@@ -1041,7 +1041,7 @@ export function loadSchoolGrades() {
   schoolGradesP ||= fetch("/api/schools", { signal: AbortSignal.timeout(20000) })
     .then((r) => (r.ok && (r.headers.get("content-type") || "").includes("json") ? r.json() : null))
     .catch(() => null)
-    .then((d) => { if (!d) schoolGradesP = null; return d; });
+    .then((d) => { if (!d?.grades) { schoolGradesP = null; return null; } return d; });
   return schoolGradesP;
 }
 
@@ -1051,7 +1051,7 @@ export function loadFloodZones() {
   floodP ||= fetch("/api/flood?all=1", { signal: AbortSignal.timeout(20000) })
     .then((r) => (r.ok && (r.headers.get("content-type") || "").includes("json") ? r.json() : null))
     .catch(() => null)
-    .then((d) => { if (!d) floodP = null; return d; });
+    .then((d) => { if (!d?.zones) { floodP = null; return null; } return d; });
   return floodP;
 }
 
@@ -1061,7 +1061,7 @@ export function loadPlaces() {
   placesP ||= fetch("/api/places?all=1", { signal: AbortSignal.timeout(20000) })
     .then((r) => (r.ok && (r.headers.get("content-type") || "").includes("json") ? r.json() : null))
     .catch(() => null)
-    .then((d) => { if (!d) placesP = null; return d; });
+    .then((d) => { if (!d?.near) { placesP = null; return null; } return d; });
   return placesP;
 }
 /** Last sold dates: { date, source, sales: { [ListingId]: "YYYY-MM" | "~YYYY-MM" | "" } } or null. */
@@ -1070,7 +1070,7 @@ export function loadLastSale() {
   lastSaleP ||= fetch("/api/lastsale?all=1", { signal: AbortSignal.timeout(20000) })
     .then((r) => (r.ok && (r.headers.get("content-type") || "").includes("json") ? r.json() : null))
     .catch(() => null)
-    .then((d) => { if (!d) lastSaleP = null; return d; });
+    .then((d) => { if (!d?.sales) { lastSaleP = null; return null; } return d; });
   return lastSaleP;
 }
 
@@ -1083,18 +1083,23 @@ export function searchDescriptionsAny(phrases, not = []) {
   if (!asking.has(url)) {
     asking.set(url, (async () => {
       try {
-        const res = await fetch(url);
+        const res = await fetch(url, { signal: AbortSignal.timeout(20000) });
         if (!res.ok || !(res.headers.get("content-type") || "").includes("json")) return null;
-        return new Set((await res.json()).keys || []);
-      } catch { return null; } finally { setTimeout(() => asking.delete(url), 5000); }
+        const { keys } = await res.json();
+        return Array.isArray(keys) ? new Set(keys) : null;
+      } catch { return null; }
     })());
+    asking.get(url).then(keys => {
+      if (!keys) asking.delete(url);
+      else setTimeout(() => asking.delete(url), 5000);
+    });
   }
   return asking.get(url);
 }
 /** Starts loading what a search's filters need, for a page that has to wait for the full listings file anyway. */
 export function warmSearch(f) {
   if (f.schoolGrade) loadSchoolGrades();
-  if (f.noFloodZone) loadFloodZones();
+  if (f.noFloodZone || f.payMax != null) loadFloodZones();
   if (f.parkMax != null || f.awayBusy) loadPlaces();
   if (f.soldFrom != null || f.soldTo != null) loadLastSale();
   for (const [name, set] of Object.entries(PHRASE_FILTERS)) if (f[name]) searchDescriptionsAny(set.yes, set.no);
