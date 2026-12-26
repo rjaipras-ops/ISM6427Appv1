@@ -1696,8 +1696,18 @@ function initMap() {
   // While a group is fanned out, the other pins fade so the fanned ones stand out. Each fanned pin gets a dot on
   // its home's real spot and a line to it, so the true locations stay visible. Ways back: the "✕ Close group"
   // button at the top of the map, a tap on the map, or Esc.
-  map.on("click dragstart zoomstart", () => closePhotoFan());
-  map.on("resize", resizePhotoFan);
+  // A double-click starts with a single click. Give Leaflet time to recognize
+  // the zoom before treating it as a tap outside the cards.
+  let closeTap;
+  map.on("click", () => {
+    const group = photoGroup;
+    if (!group) return;
+    clearTimeout(closeTap);
+    closeTap = setTimeout(() => { if (photoGroup === group) closePhotoFan(); }, 320);
+  });
+  map.on("dblclick zoomstart", () => clearTimeout(closeTap));
+  map.on("dragstart", () => closePhotoFan());
+  map.on("resize zoomend", resizePhotoFan);
   const fanBar = $("#fanBar");
   let fanSpots = null;
   markerLayer.on?.("spiderfied", (e) => {
@@ -1800,7 +1810,12 @@ function renderMarkers(rows, fit) {
   if (!map) return;
   // Back from a home opened out of an open group: the same homes are on the map, so the group (and its card) stays.
   if (fanOpen && !fit && rows.length === drawnRows.length && rows.every((l, i) => l === drawnRows[i])) return;
-  closePhotoFan();
+  // Zooming with "Search as I move" can replace surrounding pins. Keep the
+  // selection only while every original listing still matches and is unchanged.
+  if (photoGroup) {
+    const visible = new Set(rows);
+    if (fit || !photoGroup.homes.every((home) => visible.has(home))) closePhotoFan();
+  }
   drawnRows = rows;
   markerLayer.unspiderfy?.(); // a fanned-out group can't stay open while its pins are replaced
   // The cluster layer puts pins up a few at a time, and clearing it doesn't stop a batch that isn't all in yet: a search
@@ -2605,7 +2620,8 @@ function openPhotoFan(pin) {
   if (homes.length < 2 || !homes.some((l) => l.primaryPhotoUrl)) return false;
   closePhotoFan();
   map.closePopup();
-  photoGroup = { pin, homes, trigger: pin.getElement(), start: 0 };
+  // A zoom can split or merge the original cluster, removing its marker.
+  photoGroup = { origin: pin.getLatLng(), homes, trigger: pin.getElement(), start: 0 };
   fanIds = homes.map((l) => l.ListingId);
   fanOpen = true;
   $("#map").classList.add("fan-on", "photo-open");
@@ -2624,7 +2640,7 @@ function resizePhotoFan() {
 }
 
 function drawPhotoFan() {
-  const { pin, homes } = photoGroup;
+  const { origin, homes } = photoGroup;
   const pane = $("#photoFan"), size = map.getSize(), rect = $("#map").getBoundingClientRect();
   const edge = 10;
   const top = Math.ceil(Math.max(82, ...[$("#fanBar"), $("#mapFull")].map((el) => el.getBoundingClientRect().bottom - rect.top + 10)));
@@ -2635,7 +2651,7 @@ function drawPhotoFan() {
   const start = Math.floor(photoGroup.start / capacity) * capacity;
   photoGroup.start = start;
   const page = homes.slice(start, start + capacity);
-  const center = map.latLngToContainerPoint(pin.getLatLng());
+  const center = map.latLngToContainerPoint(origin);
   const clamp = (v, a, b) => Math.max(a, Math.min(v, b));
   const x = clamp(center.x, edge + halfX, size.x - edge - halfX);
   const y = clamp(center.y, top + halfY, bottom - pager - halfY);
@@ -2650,7 +2666,9 @@ function drawPhotoFan() {
   const anchors = slots.map((s) => s.y !== y
     ? { x: s.x, y: s.y - Math.sign(s.y - y) * h / 2 }
     : { x: s.x - Math.sign(s.x - x) * w / 2, y: s.y });
-  const order = fanOrder(points, anchors);
+  const layout = [start, page.length, w, h, pager].join(":");
+  const reuse = photoGroup.layout === layout;
+  const order = reuse ? photoGroup.order : fanOrder(points, anchors);
   const lines = points.map((p, i) => {
     const end = anchors[order[i]];
     return `<line x1="${p.x}" y1="${p.y}" x2="${end.x}" y2="${end.y}"/>`;
@@ -2660,6 +2678,21 @@ function drawPhotoFan() {
     if (points.slice(0, i).some((q) => p.distanceTo(q) < 5)) return "";
     return `<circle cx="${p.x}" cy="${p.y}" r="${closest < 5 ? 4 : Math.min(5, closest / 2 - 1)}"/>`;
   }).join("");
+  // Project the same cards onto the new map without resetting focus, swipes,
+  // the current photo, or a gallery request that's still in progress.
+  if (reuse) {
+    pane.querySelector("svg").innerHTML = lines + dots;
+    pane.querySelectorAll(".pf-home").forEach((card, i) => {
+      const p = slots[order[i]];
+      card.style.left = `${p.x - w / 2}px`;
+      card.style.top = `${p.y - h / 2}px`;
+    });
+    const pages = pane.querySelector(".pf-pages");
+    if (pages) { pages.style.left = x + "px"; pages.style.top = (y + halfY + 7) + "px"; }
+    return true;
+  }
+  photoGroup.layout = layout;
+  photoGroup.order = order;
   const controls = pager ? `<div class="pf-pages" style="top:${y + halfY + 7}px;left:${x}px">
     <button type="button" data-page="-1" aria-label="${isEs ? "Casas anteriores" : "Previous homes"}" ${!start ? "disabled" : ""}>‹</button>
     <span aria-live="polite">${start + 1}–${start + page.length} ${isEs ? "de" : "of"} ${homes.length}</span>

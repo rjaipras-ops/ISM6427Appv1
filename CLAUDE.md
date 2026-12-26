@@ -45,6 +45,7 @@ own phone before a batch goes live.
 
 1. Browse photos on the map. Tapping a cluster or building pin shows up to six homes at once, usually four on phones.
    Swipe a picture, use the arrows, or focus the photo and press Left/Right. Tap the price or address to open that home.
+   Zooming the map keeps the compact cards, current photo and page of units open while those homes still match.
    Larger groups have pages. Groups without photos or with too little space keep their pin/list fallback. Extra photos load
    on interaction, and the list and map share requests and retry after a failure. Tests in tests/spots.test.mjs and
    scripts/qa/photo-fan.cjs (stand-in data, Playwright). No production deploy requested.

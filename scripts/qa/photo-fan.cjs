@@ -19,7 +19,9 @@ async function check(browser, width, height, count, building, expected) {
     BedroomsTotal: 2, BathroomsTotalInteger: 2, LivingArea: 1000, ListOfficeName: "Sample Realty",
     primaryPhotoUrl: "/sample/0", photoCount: 3, "demo.StandardStatus": "Active", _flags: 0,
   }));
-  const feed = { mode: "live", version: 1, lastSyncTimestamp: new Date().toISOString(), total: count,
+  // An unrelated home leaves the search bounds at zoom 16, redrawing the pins.
+  if (!phone) homes.push({ ...homes[0], ListingId: "outside", Longitude: -80.180 });
+  const feed = { mode: "live", version: 1, lastSyncTimestamp: new Date().toISOString(), total: homes.length,
     fields: Object.keys(homes[0]), flags: [], rows: homes.map(Object.values) };
   let requests = 0;
   await page.route("**/*", async (route) => {
@@ -35,7 +37,7 @@ async function check(browser, width, height, count, building, expected) {
       return route.fulfill({ json: { ...home, photos: [0, 1, 2].map((n) => ({ medium: "/sample/" + n })) } });
     }
     if (p.startsWith("/api/")) return route.fulfill({ json: p.includes("/listings") || p.endsWith("/starter") ? feed :
-      p.endsWith("/sync-status") ? { ...feed, activeListings: count } : { reviews: [], summaries: {}, user: null } });
+      p.endsWith("/sync-status") ? { ...feed, activeListings: homes.length } : { reviews: [], summaries: {}, user: null } });
     const file = path.resolve("." + (p === "/" ? "/index.html" : p));
     if (!file.startsWith(process.cwd() + path.sep) || !fs.existsSync(file) || !fs.statSync(file).isFile()) return route.abort();
     return route.fulfill({ path: file });
@@ -47,6 +49,7 @@ async function check(browser, width, height, count, building, expected) {
   await page.locator("#map").waitFor({ state: "visible" });
   await page.waitForFunction(() => window.__itMap.getSize().x > 0);
   await page.evaluate(() => window.__itMap.setView([25.764, -80.192], 15, { animate: false }));
+  if (!phone) await page.locator("#boundsToggle").check();
   await page.locator(building ? ".pin-stack" : ".pin-cluster").first().click();
   const cards = page.locator(".pf-home"), first = cards.first();
   await first.waitFor();
@@ -76,6 +79,48 @@ async function check(browser, width, height, count, building, expected) {
   await first.getByText("3 / 3", { exact: true }).waitFor();
   assert.equal(new URL(page.url()).hash, "");
   assert.equal(requests, phone ? 1 : 2);
+  async function zoom(action) {
+    const before = await cards.evaluateAll((els) => els.map((el) => el.dataset.id));
+    const oldZoom = await page.evaluate(() => {
+      const map = window.__itMap;
+      window.zoomDone = false;
+      map.once("zoomend", () => { window.zoomDone = true; });
+      return map.getZoom();
+    });
+    await action();
+    await page.waitForFunction((z) => window.zoomDone && window.__itMap.getZoom() !== z, oldZoom);
+    await page.waitForTimeout(400); // include any delayed map tap and marker refresh
+    assert.deepEqual(await cards.evaluateAll((els) => els.map((el) => el.dataset.id)), before, "zoom keeps this page of homes");
+    assert.ok(await page.evaluate((data) => [...document.querySelectorAll("#photoFan line")].every((line, i) => {
+      const home = data.find((h) => h.ListingId === document.querySelectorAll(".pf-home")[i].dataset.id);
+      const point = window.__itMap.latLngToContainerPoint([home.Latitude, home.Longitude]);
+      return Math.abs(point.x - line.getAttribute("x1")) <= 1 && Math.abs(point.y - line.getAttribute("y1")) <= 1;
+    }), homes), "connectors follow the zoomed map");
+    assert.equal(await page.locator("#photoFan line").count(), before.length);
+  }
+  await zoom(() => page.locator(".leaflet-control-zoom-in").click());
+  if (!phone) assert.equal(await page.locator("#cards .card").count(), count);
+  await zoom(() => page.locator(".leaflet-control-zoom-out").click());
+  if (!phone) {
+    assert.equal(await page.locator("#cards .card").count(), count + 1);
+    const rect = await page.locator("#map").boundingBox();
+    await page.mouse.move(rect.x + 90, rect.y + 110);
+    await zoom(() => page.mouse.wheel(0, -100));
+    await zoom(() => page.mouse.dblclick(rect.x + 90, rect.y + 110));
+  } else if (building) {
+    const rect = await page.locator("#map").boundingBox();
+    const cdp = await page.context().newCDPSession(page);
+    // Two fingers on the exposed map between the rows.
+    const pinch = (type, radius) => cdp.send("Input.dispatchTouchEvent", { type, touchPoints: radius ?
+      [-radius, radius].map((dx, id) => ({ id, x: rect.x + rect.width / 2 + dx, y: rect.y + rect.height / 2 })) : [] });
+    await zoom(async () => {
+      await pinch("touchStart", 48);
+      for (const radius of [58, 72, 96]) await pinch("touchMove", radius);
+      await pinch("touchEnd");
+    });
+  }
+  assert.equal(await first.locator(".photo-count").textContent(), "3 / 3");
+  assert.equal(requests, phone ? 1 : 2, "zoom does not reload galleries");
   const ids = new Set();
   for (;;) {
     const pageIds = await cards.evaluateAll((els) => els.map((el) => el.dataset.id));
@@ -91,9 +136,12 @@ async function check(browser, width, height, count, building, expected) {
     const next = page.locator('.pf-pages [data-page="1"]:enabled');
     if (!await next.count()) break;
     await next.click();
+    if (ids.size === expected) await zoom(() => page.locator(".leaflet-control-zoom-in").click());
   }
   assert.equal(ids.size, count);
-  await page.keyboard.press("Escape");
+  if (building) await page.locator("#map").click({ position: { x: 20, y: 130 } });
+  else await page.keyboard.press("Escape");
+  await first.waitFor({ state: "detached" });
   assert.equal(await cards.count(), 0);
   assert.deepEqual(errors, []);
   await page.close();
