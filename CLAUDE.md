@@ -43,14 +43,13 @@ own phone before a batch goes live.
 
 ## Pending for the next deploy
 
-1. The limit per visitor, so it really works. The 25 limits deployed on Dec 25 don't: Netlify allows 2 per project on the smaller plans, 5 on Pro (docs: rate limiting, Availability), its build tool
-   doesn't say so, and 160 to 260 requests from one address were all answered. Now two: the listings file (netlify/functions/idx-listings.mjs, 60 per 3 minutes) and, together, listing, city and
-   review pages, home details and county records (netlify/edge-functions/blocked-visitors.js, 200: a person swiping card photos asked for 15 homes in 36 seconds). Check BEFORE deploying: the preview's deploy log in Netlify lists valid rules under
-   "Post-processing" (free; Claude can't open it, and the preview's login answers 401 first). Check after: send 200 requests over ONE connection (`curl "https://itoured.com/homes/x?t=[1-300]"`);
-   separate requests from here leave from many addresses and prove nothing.
-2. Clearing Netlify's saved pages (homes taken off, hidden addresses) seems to fail every minute since Dec 24: each minute's sync took 4.2 s, the 4 s limit of that request (owner's Observability PDF,
-   Dec 25), about 17 credits a day. Not confirmed in the function logs. Now in groups of 40 tags, newest first, 6 s each, and after 3 refusals in a row it waits 4 to 60 minutes (at once for a new one):
-   visibility.mjs clearPages. /api/idx/sync-status says `clearing` (how many wait, why refused) while any do. After the deploy: read it, and look for idle runs well under a second.
+1. Traffic limits. The production log for 43252e0 rejected all 25 rules (account maximum 2). Preview d873f92 accepted both replacements.
+   Per IP and domain in 180 seconds, allow 60 requests to the listings files and starter, 200 across home, city, review, sitemap part, listing detail and parcel routes.
+   Check Post-processing on preview and production for both rules. Use Observability to check actual 429s without generating a traffic spike.
+2. Cached pages for hidden addresses and removed listings. Send newest tags first in groups of 40 sharing one four-second network timeout.
+   Keep unconfirmed tags queued. After three failures retry after 4, 8, 16, 32, then 60 minutes. Newly queued pages get an immediate attempt.
+   Check /api/idx/sync-status for clearing and the scheduled sync logs for [purge]. The 4.2-second calls in the Dec 25 reports alone do not prove a purge failure.
+   Tests: tests/audit6-server.test.mjs and tests/rate-limits.test.mjs.
 
 Not a site change (already active, no deploy needed): the daily site check on GitHub
 (.github/workflows/site-check.yml) runs the smoke test against itoured.com at 11:23 UTC, opens or updates a

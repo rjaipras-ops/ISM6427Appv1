@@ -237,6 +237,34 @@ test("5. without the token the pages stay on the list, and go when it's back", a
   assert.equal(await V.clearPages(), 0);
 });
 
+test("5. all groups share four seconds and only confirmed tags leave the queue", async (t) => {
+  await fresh(rec("A"));
+  const timer = new AbortController(), budgets = [], sends = [];
+  t.mock.method(AbortSignal, "timeout", (ms) => { budgets.push(ms); return timer.signal; });
+  await withPurge(async () => {
+    await V.noteOff([], Array.from({ length: 95 }, (_, i) => `home-${i}`));
+    const request = t.mock.method(globalThis, "fetch", async (_, o) => {
+      sends.push(JSON.parse(o.body).cache_tags);
+      if (sends.length === 1) return new Response("", { status: 202 });
+      timer.abort(new DOMException("deadline", "TimeoutError"));
+      o.signal.throwIfAborted();
+    });
+    assert.equal(await V.clearPages(), -1);
+    assert.deepEqual(budgets, [4000]);
+    assert.deepEqual(sends.map((tags) => tags.length), [40, 40]);
+    const pending = Object.keys((await S.getJSON("off-pages")).purge);
+    assert.equal(pending.length, 55);
+    assert.ok(sends[0].every((tag) => !pending.includes(tag)));
+    assert.ok(sends[1].every((tag) => pending.includes(tag)));
+    assert.equal((await V.clearing()).refused, "no answer in time");
+    request.mock.restore();
+    t.mock.restoreAll();
+    assert.equal(await V.clearPages(), 55);
+    assert.deepEqual(purged, pending);
+    assert.equal(await V.clearing(), null);
+  });
+});
+
 test("5. a long list goes in small groups, and a Netlify that keeps refusing isn't asked every minute", async () => {
   await fresh(rec("A"));
   const before = globalThis.fetch, sizes = []; let answer = 200;
