@@ -4927,31 +4927,45 @@ function adminReviewHTML(r) {
 }
 
 /* ---------------- saved / my reviews ---------------- */
-// Count on the Saved tab (phones) and the "Saved homes" menu link, once something is saved.
+// The badge describes unread changes. Once seen, go back to the saved-home count.
 function updateSavedBadge() {
-  const n = S.saved.size;
+  const n = S.saved.size, { drops, newHomes } = news;
+  const cap = count => count > 99 ? "99+" : String(count);
+  const parts = [], label = [isEs ? "Casas guardadas" : "Saved homes"];
+  if (n) label[0] += ` (${n})`;
+  if (drops) {
+    parts.push(isEs ? (drops === 1 ? "Rebaja" : `${cap(drops)} rebajas`) : (drops === 1 ? "Price drop" : `${cap(drops)} drops`));
+    label.push(isEs ? `${drops} rebaja${drops === 1 ? "" : "s"} de precio` : `${drops} price drop${drops === 1 ? "" : "s"}`);
+  }
+  if (newHomes) {
+    parts.push(isEs ? `${cap(newHomes)} nueva${newHomes === 1 ? "" : "s"}` : `${cap(newHomes)} new`);
+    label.push(isEs ? `${newHomes} ${newHomes === 1 ? "casa nueva" : "casas nuevas"} en búsquedas guardadas` :
+      `${newHomes} new ${newHomes === 1 ? "listing" : "listings"} in saved searches`);
+  }
   for (const a of $$('a[href="#/saved"]')) {
     let b = a.querySelector(".saved-badge");
     if (!b) { b = document.createElement("span"); b.className = "saved-badge"; b.setAttribute("aria-hidden", "true"); a.append(b); }
-    b.textContent = news.fresh ? "New" : n > 99 ? "99+" : String(n);
-    b.hidden = !n && !news.fresh;
-    a.classList.toggle("has-news", news.fresh > 0);
-    a.setAttribute("aria-label", n ? (news.fresh ? `Saved homes (${n}), with news` : `Saved homes (${n})`) : news.fresh ? "Saved homes, with news" : "Saved homes");
+    b.textContent = parts.length ? parts.join(a.closest(".tabbar") ? "\n" : " · ") : cap(n);
+    b.hidden = !n && !parts.length;
+    a.classList.toggle("has-news", parts.length > 0);
+    a.classList.toggle("has-both", parts.length === 2);
+    a.setAttribute("aria-label", label.join(", "));
   }
   clearTimeout(news.timer);
   news.timer = setTimeout(checkNews, 300);
 }
 // Price changes on saved homes and new homes in saved searches (js/savednews.js), once every home is here.
-let news = { homes: new Map(), searches: new Map(), fresh: 0, timer: 0 };
+const emptyNews = () => ({ homes: new Map(), searches: new Map(), drops: 0, newHomes: 0, fresh: 0, timer: 0 });
+let news = emptyNews();
 async function checkNews() {
   const searches = store.getSavedSearches();
-  if (S.partial || S.onlyFirst || !S.listings.length || (!S.saved.size && !searches.length)) { if (news.fresh) { news = { ...news, homes: new Map(), searches: new Map(), fresh: 0 }; updateSavedBadge(); } return; }
+  if (S.partial || S.onlyFirst || !S.listings.length || (!S.saved.size && !searches.length)) { if (news.fresh) { clearTimeout(news.timer); news = emptyNews(); updateSavedBadge(); } return; }
   const N = await import("./savednews.js").catch(() => null);
   if (!N) return;
   const r = N.savedNews(store.getSeen(), { saved: S.saved, searches, byId: S.byId, listings: S.listings, day: new Date().toLocaleDateString("en-CA") });
   store.putSeen(r.seen);
-  const same = r.fresh === news.fresh && String([...r.searches]) === String([...news.searches]) && JSON.stringify([...r.homes]) === JSON.stringify([...news.homes]);
-  news = { ...news, homes: r.homes, searches: r.searches, fresh: r.fresh };
+  const same = r.drops === news.drops && r.newHomes === news.newHomes && String([...r.searches]) === String([...news.searches]) && JSON.stringify([...r.homes]) === JSON.stringify([...news.homes]);
+  news = { ...news, homes: r.homes, searches: r.searches, drops: r.drops, newHomes: r.newHomes, fresh: r.fresh };
   if (same) return;
   updateSavedBadge();
   if (location.hash === "#/saved") renderSaved();

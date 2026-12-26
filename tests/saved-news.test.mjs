@@ -43,3 +43,22 @@ test("every filter's name on a saved search has Spanish", async () => {
   for (const [k, v] of Object.entries(defaults())) if (v === false) for (const c of chipsFor({ ...defaults(), [k]: true })) if (translate(c.label) == null) missing.push(c.label);
   assert.deepEqual(missing, []);
 });
+
+test("badge counts distinct new listings across searches separately from unread price drops", () => {
+  const a = home(T, 1, 375000), b = home(T, 2, 280000), saved = [a.ListingId, b.ListingId];
+  const all = "q=Miami", cheaper = "priceMax=400000", searches = [all, cheaper];
+  const base = run({}, [a, b], saved, searches);
+  assert.equal(base.drops, 0); assert.equal(base.newHomes, 0);
+  a.ListPrice -= 10000; b.ListPrice -= 20000;
+  const listings = [a, b, home(T + 10000, 3, 390000), home(T + 20000, 4, 395000), home(T + 30000, 5, 410000)];
+  const both = run(base.seen, listings, saved, searches);
+  assert.deepEqual([...both.searches.values()], [3, 2]);
+  assert.equal(both.drops, 2); assert.equal(both.newHomes, 3);
+  const shown = pricesShown(both.seen, new Map(listings.map(l => [l.ListingId, l])));
+  const afterSaved = run(shown, listings, saved, searches);
+  assert.equal(afterSaved.drops, 0); assert.equal(afterSaved.newHomes, 3);
+  const afterOne = searchOpened(shown, all, listings);
+  assert.equal(run(afterOne, listings, saved, searches).newHomes, 2);
+  const done = run(searchOpened(afterOne, cheaper, listings), listings, saved, searches);
+  assert.equal(done.newHomes, 0); assert.equal(done.fresh, 0);
+});

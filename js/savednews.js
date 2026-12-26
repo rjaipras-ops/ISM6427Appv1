@@ -17,29 +17,33 @@ export function enteredAt(id) {
 export function newestOf(listings) { let id = ""; for (const l of listings) if (l.ListingId > id && enteredAt(l.ListingId)) id = l.ListingId; return enteredAt(id); }
 
 /**
- * @returns {{ seen, homes: Map, searches: Map, fresh: number }} seen: what to remember now. homes: id -> { from, to, since }
+ * @returns {{ seen, homes: Map, searches: Map, drops: number, newHomes: number, fresh: number }} seen: what to remember now. homes: id -> { from, to, since }
  * for each saved home whose price changed. searches: query -> homes listed since it was last opened. fresh: how many price
  * drops haven't been shown yet, plus searches with new homes.
  */
 export function savedNews(seen, { saved, searches, byId, listings, day }) {
   const next = { homes: {}, searches: {} }, homes = new Map(), found = new Map();
-  let fresh = 0;
+  let drops = 0;
+  const newIds = new Set(); // a new listing can match several saved searches
   const newest = searches.length ? newestOf(listings) : 0;
   for (const id of saved) {
     const was = seen.homes?.[id], now = byId.get(id)?.ListPrice;
     if (!(now > 0)) { if (was) next.homes[id] = was; continue; } // off the market, for now or for good
     const [from, since, shown] = next.homes[id] = was || [now, day, now];
-    if (now !== from) { homes.set(id, { from, to: now, since }); if (now < shown) fresh++; } // (back at the first price: nothing to tell)
+    if (now !== from) { homes.set(id, { from, to: now, since }); if (now < shown) drops++; } // (back at the first price: nothing to tell)
   }
   for (const qs of searches) {
     const since = next.searches[qs] = seen.searches?.[qs] || newest;
     if (!countable(qs)) continue;
     const f = fromQuery(qs);
     let n = 0;
-    for (const l of listings) if (enteredAt(l.ListingId) > since && matches(l, f)) n++;
-    if (n) { found.set(qs, n); fresh++; }
+    for (const l of listings) if (enteredAt(l.ListingId) > since && matches(l, f)) {
+      n++;
+      newIds.add(l.ListingId);
+    }
+    if (n) found.set(qs, n);
   }
-  return { seen: next, homes, searches: found, fresh };
+  return { seen: next, homes, searches: found, drops, newHomes: newIds.size, fresh: drops + found.size };
 }
 /** The Saved page was opened: these prices have been shown. */
 export const pricesShown = (seen, byId) => ({ ...seen, homes: Object.fromEntries(Object.entries(seen.homes || {}).map(([id, [from, since, shown]]) => [id, [from, since, byId.get(id)?.ListPrice || shown]])) });

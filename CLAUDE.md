@@ -50,6 +50,9 @@ own phone before a batch goes live.
    The scheduled job runs from the default branch, independently of Netlify. Release both together.
    The first successful statewide record check after release populates the expanded snapshot.
    Older roll files are optional and have not been supplied. See scripts/records/last-sold.md.
+2. Dec 26. Saved shows unread price drops and the number of distinct new listings across
+   supported saved searches in English and Spanish. Opening Saved clears price alerts.
+   Opening a saved search clears its new matches. The same listing counts once across searches.
 
 ## Last deploy
 
