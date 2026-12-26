@@ -1104,7 +1104,7 @@ async function applyCommute(q, minutes, mode, { quiet = false } = {}) {
   drawCommute(r);
   closeDropdowns();
   setFilters({ commuteQ: q, commuteMin: minutes, commuteMode: mode, bounds: null });
-  if (commuteLayer) map.fitBounds(commuteLayer.getBounds(), { padding: [20, 20] });
+  if (commuteLayer && mapVisible()) frameSearch(commuteLayer.getBounds(), 20);
 }
 
 let commuteLayer = null;
@@ -1565,6 +1565,39 @@ function addBasemap(m) {
     }).addTo(m);
   });
 }
+// Keep the search area independent of the moving viewport. In particular,
+// "Search as I move" can narrow the list to just one home or even none.
+let searchView = null;
+function syncMapReset() {
+  if (!searchView) return;
+  const { center, zoom } = searchView;
+  // Leaflet rounds pan offsets to whole pixels.
+  $("#resetMapView").hidden = map.getZoom() === zoom &&
+    map.project(center, zoom).distanceTo(map.project(map.getCenter(), zoom)) <= 1;
+}
+
+function resetMapView() {
+  if (!searchView) return;
+  // A zoom animation can otherwise finish after the reset and undo it.
+  if (map._animatingZoom) { map.once("zoomend", resetMapView); return; }
+  closePhotoFan();
+  markerLayer.unspiderfy?.();
+  map.closePopup();
+  ownMove = false;
+  map.setView(searchView.center, searchView.zoom, { animate: false });
+  map.getContainer().focus({ preventScroll: true });
+}
+
+// Use the same symmetric padding and projected center as Leaflet fitBounds.
+// A wider search can leave a closer view in place until Reset view is tapped.
+function frameSearch(bounds, padding, maxZoom = map.getMaxZoom(), keepCloser = false) {
+  const zoom = Math.min(map.getBoundsZoom(bounds, false, L.point(padding * 2, padding * 2)), maxZoom);
+  const sw = map.project(bounds.getSouthWest(), zoom), ne = map.project(bounds.getNorthEast(), zoom);
+  searchView = { center: map.unproject(sw.add(ne).divideBy(2), zoom), zoom };
+  if (!keepCloser || zoom >= map.getZoom()) map.setView(searchView.center, zoom);
+  syncMapReset();
+}
+
 // Fit the map to the current results. Skipped while the map is hidden (phones),
 // because Leaflet can't size a hidden map; it runs again when the map is shown.
 let needsFit = false;
@@ -1575,7 +1608,7 @@ function fitToResults() {
   needsFit = false;
   map.invalidateSize();
   if (!S.results.some((l) => !l.NoPin)) return;
-  if (S.f.nearMi != null && here()) { map.fitBounds(L.latLng(here().lat, here().lng).toBounds(S.f.nearMi * 1609.34 * 2), { padding: [8, 8] }); return; }
+  if (S.f.nearMi != null && here()) { frameSearch(L.latLng(here().lat, here().lng).toBounds(S.f.nearMi * 1609.34 * 2), 8); return; }
   // A house number on its own (an address being typed: "9", "99", "993") matches homes all over Florida: keep the map
   // where it is until the street name narrows it down.
   if (/^\d+$/.test((S.f.q || "").trim())) return;
@@ -1594,10 +1627,8 @@ function fitToResults() {
   const bounds = L.latLngBounds(rows.map((l) => [l.Latitude, l.Longitude])), maxZoom = close ? 17 : 14;
   // Never zoom out while matching homes are already on screen (the owner, Dec 20: picking Palm Beach County while
   // looking at Boca must keep Boca). The map moves out only when nothing that matches is in view.
-  const target = Math.min(map.getBoundsZoom(bounds, false, L.point(80, 80)), maxZoom);
   const view = map.getBounds();
-  if (target < map.getZoom() && rows.some((l) => view.contains([l.Latitude, l.Longitude]))) return;
-  map.fitBounds(bounds, { padding: [40, 40], maxZoom });
+  frameSearch(bounds, 40, maxZoom, rows.some((l) => view.contains([l.Latitude, l.Longitude])));
 }
 /** The homes without far-away strays: drops points much farther from the middle than nearly all the others. */
 function mapCore(rows) {
@@ -1626,6 +1657,10 @@ function initMap() {
   }).setView(SITE.mapCenter, SITE.mapZoom);
   window.__itMap = map; // (browser tests read the view)
   addBasemap(map);
+  searchView = { center: map.getCenter(), zoom: map.getZoom() };
+  $("#resetMapView span").textContent = isEs ? "Vista inicial" : "Reset view";
+  $("#resetMapView").addEventListener("click", resetMapView);
+  map.on("moveend", syncMapReset);
   // On phones the cluster layer drops pins the moment they leave the screen, which also closes their card. A
   // building's list is sized to the map's height so the card and its pin always fit on screen together.
   const setMapH = () => map.getContainer().style.setProperty("--map-h", `${map.getSize().y}px`);
@@ -2643,7 +2678,7 @@ function drawPhotoFan() {
   const { origin, homes } = photoGroup;
   const pane = $("#photoFan"), size = map.getSize(), rect = $("#map").getBoundingClientRect();
   const edge = 10;
-  const top = Math.ceil(Math.max(82, ...[$("#fanBar"), $("#mapFull")].map((el) => el.getBoundingClientRect().bottom - rect.top + 10)));
+  const top = Math.ceil(Math.max(isPhone() ? 82 : 96, ...[$("#fanBar"), $("#mapFull")].map((el) => el.getBoundingClientRect().bottom - rect.top + 10)));
   const bottom = Math.floor(Math.min(size.y - 24, isPhone() ? $("#mobileMapBtn").getBoundingClientRect().top - rect.top - 10 : size.y));
   const plan = photoFanPlan(homes.length, size.x - 2 * edge, bottom - top);
   if (!plan) return false;

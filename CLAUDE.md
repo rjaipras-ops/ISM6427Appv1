@@ -49,6 +49,8 @@ own phone before a batch goes live.
    Larger groups have pages. Groups without photos or with too little space keep their pin/list fallback. Extra photos load
    on interaction, and the list and map share requests and retry after a failure. Tests in tests/spots.test.mjs and
    scripts/qa/photo-fan.cjs (stand-in data, Playwright). No production deploy requested.
+2. Reset view / Vista inicial beside the zoom controls returns to the current search area in one tap.
+   It closes an expanded group and leaves search filters and the existing zoom increments alone.
 
 Audit follow-up for d16984e (Dec 25): sync status still showed 178 tags awaiting confirmation after repeated timeouts.
 With the first group failing every time in a local stand-in, 138 tags never got a turn. Check the purge response and

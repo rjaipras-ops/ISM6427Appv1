@@ -48,6 +48,16 @@ async function check(browser, width, height, count, building, expected) {
   if (phone) await page.locator("#mobileMapBtn").click();
   await page.locator("#map").waitFor({ state: "visible" });
   await page.waitForFunction(() => window.__itMap.getSize().x > 0);
+  const reset = page.locator("#resetMapView");
+  await page.locator(building ? ".pin-stack" : ".pin-cluster").first().waitFor({ state: "attached" });
+  await page.waitForFunction(() => window.__itMap.getZoom() === 14 && !window.__itMap._animatingZoom);
+  const view = () => page.evaluate(() => {
+    const map = window.__itMap;
+    return [map.getZoom(), map.getCenter().lat, map.getCenter().lng];
+  });
+  const original = await view();
+  assert.ok(await reset.isHidden());
+  assert.equal((await reset.textContent()).trim(), building ? "Vista inicial" : "Reset view");
   await page.evaluate(() => window.__itMap.setView([25.764, -80.192], 15, { animate: false }));
   if (!phone) await page.locator("#boundsToggle").check();
   await page.locator(building ? ".pin-stack" : ".pin-cluster").first().click();
@@ -127,7 +137,7 @@ async function check(browser, width, height, count, building, expected) {
     for (const id of pageIds) { assert.ok(!ids.has(id)); ids.add(id); }
     const collisions = await page.evaluate(() => {
       const rect = document.querySelector("#map").getBoundingClientRect();
-      const boxes = [...document.querySelectorAll(".pf-home,.pf-pages,#fanBar,#mapFull,#mobileMapBtn,.leaflet-control-zoom,.leaflet-control-attribution,.asst-bubble")]
+      const boxes = [...document.querySelectorAll(".pf-home,.pf-pages,#fanBar,#mapFull,#resetMapView,#mobileMapBtn,.leaflet-control-zoom,.leaflet-control-attribution,.asst-bubble")]
         .map((el) => el.getBoundingClientRect()).filter((b) => b.width && b.height);
       return boxes.some((a, i) => a.left < rect.left || a.right > rect.right || a.top < rect.top || a.bottom > rect.bottom ||
         boxes.slice(i + 1).some((b) => a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top));
@@ -143,6 +153,18 @@ async function check(browser, width, height, count, building, expected) {
   else await page.keyboard.press("Escape");
   await first.waitFor({ state: "detached" });
   assert.equal(await cards.count(), 0);
+  // Search-as-I-move may show zero homes at the new zoom. Reset still uses
+  // the original search area, and does not turn that filter off.
+  for (const zoom of [18, 5]) {
+    await page.evaluate((z) => window.__itMap.setView([27.1, -80.4], z, { animate: false }), zoom);
+    if (!phone && zoom === 18) await page.waitForFunction(() => !document.querySelector("#cards .card"));
+    await reset.click();
+    await reset.waitFor({ state: "hidden" });
+    const restored = await view();
+    assert.equal(restored[0], original[0]);
+    assert.ok(Math.abs(restored[1] - original[1]) < .0001 && Math.abs(restored[2] - original[2]) < .0001);
+    assert.equal(await page.locator("#boundsToggle").isChecked(), !phone);
+  }
   assert.deepEqual(errors, []);
   await page.close();
   console.log("ok", width, height, count, "homes");

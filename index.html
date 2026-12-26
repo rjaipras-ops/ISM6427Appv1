@@ -237,6 +237,10 @@
     <section class="map-wrap" aria-label="Map">
       <div id="map"></div>
       <label class="map-toggle"><input type="checkbox" id="boundsToggle" /> Search as I move the map</label>
+      <button id="resetMapView" class="map-reset" type="button" aria-controls="map" translate="no" hidden>
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 4v6h6M3.5 10A9 9 0 1 1 5 18"/></svg>
+        <span>Reset view</span>
+      </button>
       <div class="map-fan-bar" id="fanBar" hidden><button class="map-fan-close" id="fanClose" type="button">✕ Close group</button><button class="map-fan-close" id="fanList" type="button">☰ List homes</button></div>
       <button class="map-full" id="mapFull" type="button" hidden>Return to full list</button>
       <section id="photoFan" class="photo-fan" aria-label="Homes in this group" hidden></section>
