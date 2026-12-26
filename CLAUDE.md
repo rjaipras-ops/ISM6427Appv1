@@ -43,14 +43,11 @@ own phone before a batch goes live.
 
 ## Pending for the next deploy
 
-1. Browse photos on the map. Tapping a cluster or building pin shows up to six homes at once, usually four on phones.
-   Swipe a picture, use the arrows, or focus the photo and press Left/Right. Tap the price or address to open that home.
-   Zooming the map keeps the compact cards, current photo and page of units open while those homes still match.
-   Larger groups have pages. Groups without photos or with too little space keep their pin/list fallback. Extra photos load
-   on interaction, and the list and map share requests and retry after a failure. Tests in tests/spots.test.mjs and
-   scripts/qa/photo-fan.cjs (stand-in data, Playwright). No production deploy requested.
-2. Reset view / Vista inicial beside the zoom controls returns to the current search area in one tap.
-   It closes an expanded group and leaves search filters and the existing zoom increments alone.
+Nothing yet.
+
+## Last deploy
+
+Dec 25, 2026. Compact photo cards on the map, groups that stay open during zoom, and Reset view / Vista inicial.
 
 Audit follow-up for d16984e (Dec 25): sync status still showed 178 tags awaiting confirmation after repeated timeouts.
 With the first group failing every time in a local stand-in, 138 tags never got a turn. Check the purge response and
@@ -64,6 +61,12 @@ Held back by the owner (Dec 10): the rental income filter (reported rent and gro
 commit 7569754, pending the owner's IDX research. See knowledge/idx-compliance-expert/open-questions.md.
 
 ## Dec 25, 2026 release history
+
+Map batch. Open up to six homes at once (usually four on phones), page through larger buildings, and swipe
+or use arrows to browse photos. The current photo and page survive zooming. Reset view closes the group
+and restores the search area without clearing filters. Preserve the initial map fit when the full feed
+replaces the starter before the first phone map draw. A full ZIP with matching homes sets the reset area.
+Tests in tests/spots.test.mjs and scripts/qa/photo-fan.cjs.
 
 1. Traffic limits. The production log for 43252e0 rejected all 25 rules (account maximum 2). Preview d873f92 accepted both replacements.
    Per IP and domain in 180 seconds, allow 60 requests to the listings files and starter, 200 across home, city, review, sitemap part, listing detail and parcel routes.
@@ -404,6 +407,8 @@ Deploy log (billing period from Dec 12, 2026):
 - Dec 24 2026, fourth (the 15 findings of the fifth code audit)
 - Dec 24 2026, fifth (Near me, map pins that match the search, searches made while the page loads, own audit)
 - Dec 25 2026 (limit per visitor, one crawler's address blocked, sale history without the long wait)
+- Dec 25 2026, second (traffic limits and bounded retries for cached pages)
+- Dec 25 2026, third (compact map galleries, zoom persistence, Reset view and initial phone map fit)
 
 Previous period (to Dec 11): Nov 25, Nov 26, Nov 27, Dec 3 (x2), Dec 9 (x2), Dec 10 (x3), Dec 11 (x2).
 

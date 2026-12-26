@@ -6,7 +6,7 @@ const assert = require("node:assert/strict");
 const path = require("node:path");
 const fs = require("node:fs");
 
-async function check(browser, width, height, count, building, expected) {
+async function check(browser, width, height, count, building, expected, zipSearch = false) {
   const phone = width <= 860;
   const page = await browser.newPage({ viewport: { width, height }, hasTouch: phone, isMobile: phone, serviceWorkers: "block" });
   const errors = [];
@@ -36,13 +36,14 @@ async function check(browser, width, height, count, building, expected) {
       await new Promise((done) => setTimeout(done, 180));
       return route.fulfill({ json: { ...home, photos: [0, 1, 2].map((n) => ({ medium: "/sample/" + n })) } });
     }
+    if (zipSearch && p.endsWith("/starter")) return route.fulfill({ status: 204 });
     if (p.startsWith("/api/")) return route.fulfill({ json: p.includes("/listings") || p.endsWith("/starter") ? feed :
       p.endsWith("/sync-status") ? { ...feed, activeListings: homes.length } : { reviews: [], summaries: {}, user: null } });
     const file = path.resolve("." + (p === "/" ? "/index.html" : p));
     if (!file.startsWith(process.cwd() + path.sep) || !fs.existsSync(file) || !fs.statSync(file).isFile()) return route.abort();
     return route.fulfill({ path: file });
   });
-  await page.goto("http://localhost/" + (building ? "?lang=es" : ""), { waitUntil: "domcontentloaded" });
+  await page.goto("http://localhost/" + (building ? "?lang=es" : zipSearch ? "?q=33131" : ""), { waitUntil: "domcontentloaded" });
   await page.locator("#cards .card").first().waitFor({ state: "attached" });
   await page.waitForFunction(() => window.__itMap);
   if (phone) await page.locator("#mobileMapBtn").click();
@@ -50,7 +51,7 @@ async function check(browser, width, height, count, building, expected) {
   await page.waitForFunction(() => window.__itMap.getSize().x > 0);
   const reset = page.locator("#resetMapView");
   await page.locator(building ? ".pin-stack" : ".pin-cluster").first().waitFor({ state: "attached" });
-  await page.waitForFunction(() => window.__itMap.getZoom() === 14 && !window.__itMap._animatingZoom);
+  await page.waitForFunction((z) => window.__itMap.getZoom() === z && !window.__itMap._animatingZoom, zipSearch ? 17 : 14);
   const view = () => page.evaluate(() => {
     const map = window.__itMap;
     return [map.getZoom(), map.getCenter().lat, map.getCenter().lng];
@@ -176,5 +177,6 @@ async function check(browser, width, height, count, building, expected) {
     await check(browser, 1440, 940, 6, false, 6);
     await check(browser, 390, 844, 19, true, 4);
     await check(browser, 320, 568, 3, false, 2);
+    await check(browser, 390, 844, 3, false, 3, true);
   } finally { await browser.close(); }
 })().catch((e) => { console.error(e); process.exitCode = 1; });

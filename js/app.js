@@ -1609,12 +1609,17 @@ function fitToResults() {
   map.invalidateSize();
   if (!S.results.some((l) => !l.NoPin)) return;
   if (S.f.nearMi != null && here()) { frameSearch(L.latLng(here().lat, here().lng).toBounds(S.f.nearMi * 1609.34 * 2), 8); return; }
-  // A house number on its own (an address being typed: "9", "99", "993") matches homes all over Florida: keep the map
-  // where it is until the street name narrows it down.
-  if (/^\d+$/.test((S.f.q || "").trim())) return;
+  // A number may be a house number in progress. Only frame a complete ZIP
+  // with actual matches, ignoring stray street numbers when setting Reset view.
+  const query = (S.f.q || "").trim();
+  let rows = S.results.filter((l) => !l.NoPin);
+  if (/^\d+$/.test(query)) {
+    if (query.length !== 5) return;
+    rows = rows.filter((l) => String(l.PostalCode || "").slice(0, 5) === query);
+    if (!rows.length) return;
+  }
   // With no place in the search, frame South Florida (Homestead to Port St. Lucie) instead of
   // zooming out to every listing in the state. Homes elsewhere are still there if you pan or search.
-  let rows = S.results.filter((l) => !l.NoPin);
   if (!S.f.q && !S.f.counties.length) {
     const [s, w, n, e] = SITE.focusBounds;
     const local = rows.filter((l) => l.Latitude >= s && l.Latitude <= n && l.Longitude >= w && l.Longitude <= e);
@@ -1823,7 +1828,10 @@ function pinPrice(p) { return p >= 1e6 ? `$${(p / 1e6).toFixed(p >= 1e7 ? 0 : 1)
 let pendingMarkers = null, markerFrame = 0, markersLoading = false;
 function scheduleMarkers(rows, fit) {
   if (!map) return;
-  pendingMarkers = [rows, fit];
+  // On a hidden phone map the full feed can replace the starter rows before
+  // the first draw. Keep the requested fit, unless a map view now takes priority.
+  const queuedFit = pendingMarkers?.[1] && !S.f.bounds && !location.hash.startsWith("#/map/");
+  pendingMarkers = [rows, fit || !!queuedFit];
   cancelAnimationFrame(markerFrame);
   // Checked after the list has been drawn: measuring the map right after the cards are written would make the
   // browser lay out the whole page an extra time before the homes show. On phones the map is usually closed;
